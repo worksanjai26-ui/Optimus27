@@ -6891,7 +6891,9 @@ export default function App() {
         ) : !active ? (
           /* ======================= HOME ======================= */
           <>
-            {homePhase !== 'explored' && (<>
+            {/* The hero page. While the techno-fest page is up it stays built but hidden (no size, not painted), so
+                going back (scrolling up, HOME) only reveals it instead of rebuilding it in the first frame. */}
+            <div className={homePhase === 'explored' ? 'page2-off' : undefined}>
             {/* Hero band — pointer-events pass through to the 3D scene except on controls */}
             {/* Phones: one stacked column. sm+: each block is pinned to the 3D gate ring, whose
                 landscape projection is fixed by the camera (48° FOV): top edge ≈ 18.9vh, centre ≈ 46.2vh,
@@ -7025,7 +7027,7 @@ export default function App() {
               </div>
             </section>
 
-            </>)}
+            </div>
 
             {/* Second page (EXPLORE). Built in advance and kept hidden while the hero page is up, so EXPLORE only
                 reveals it (no build-up hitch at the click) and the hero still has nothing to scroll to. */}
