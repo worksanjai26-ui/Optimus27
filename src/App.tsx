@@ -38,6 +38,7 @@ import {
   Youtube
 } from 'lucide-react';
 import QRCode from 'qrcode';
+import { CertLayout, cleanLayout, loadImg, drawOnTemplate } from './certificate';
 import { listOverrides, listAnnouncements, addRegistration, recordVisit, Announcement, Overrides } from './adminData';
 import {
   IDENTITY_DEMO, Profile, currentProfile, createProfile, signOutProfile, findProfile, qrPayload,
@@ -46,7 +47,8 @@ import {
 import {
   BACKEND_ENABLED, AuthUser, watchUser, signInWithGoogle, signOutUser, fetchMyProfile, createMyProfile,
   checkTeamMembers, submitRegistration, backendError, remoteOverrides, remoteAnnouncements, fetchMyPass, fetchQrToken,
-  cachedProfile, cacheProfile, cachedQr, cacheQr, clearLocalSession, fetchMyStaff, type StaffInfo
+  cachedProfile, cacheProfile, cachedQr, cacheQr, clearLocalSession, fetchMyStaff, type StaffInfo,
+  claimCertificates, fetchCertificateTemplate
 } from './backend';
 import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
@@ -4222,9 +4224,10 @@ const subPageFromHash = (): SubPage => {
 // Every event across the four arenas, for certificate titles.
 const ALL_EVENTS = HEROES.flatMap((h) => h.events.map((ev) => ({ ...ev, heroName: h.name, theme: h.theme })));
 
-// Certificates unlock once the fest is over (end of Feb 6, 2027). On the dev server,
-// add ?certdemo to the URL to preview them early with sample attendance.
-const CERTIFICATES_OPEN = new Date('2027-02-07T00:00:00');
+// Certificates unlock once the fest is over: Feb 7, 2027, 12:00 AM India time, the same moment for every
+// visitor whatever their time zone (the server enforces the same date). On the dev server, add ?certdemo
+// to the URL to preview them early.
+const CERTIFICATES_OPEN = new Date('2027-02-07T00:00:00+05:30');
 const certificatesOpen = () =>
   (import.meta.env.DEV && new URLSearchParams(window.location.search).has('certdemo')) || Date.now() >= CERTIFICATES_OPEN.getTime();
 
@@ -4484,45 +4487,47 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
       return;
     }
     const find = (eid: string) => ALL_EVENTS.find((ev) => ev.id === eid);
-    let id: string, nm: string;
-    let attended: (typeof ALL_EVENTS)[number][];
-    let missed: { id: string; title: string; arena: string }[] = [];
+    let id = optimusId.trim().toUpperCase();
+    let nm = normalizeName(name);
+    let attended: { id: string; title: string; heroName: string }[];
+    const missed: { id: string; title: string; arena: string }[] = [];
+    if (!isOptimusId(id)) {
+      window.alert('Please enter a valid Optimus ID, e.g. OPT27-4821.');
+      return;
+    }
+    if (!nm) {
+      window.alert('Please enter your full name.');
+      return;
+    }
+    if (!isCapsName(nm)) {
+      window.alert('Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).');
+      return;
+    }
+    let template: { img: HTMLImageElement; layout: CertLayout } | null = null;
     if (BACKEND_ENABLED) {
-      // The signed-in account decides who you are (no typing an ID or name); the server decides what you attended.
-      if (!profile) return;
-      id = profile.id;
-      nm = profile.name;
+      // The server checks the ID and name belong to the same person and lists the events of their passes.
       setBusy(true);
       try {
-        const mine = await fetchMyPass();
-        const known = mine.events.map((b) => ({ b, ev: find(b.eventId) })).filter((x): x is { b: typeof x.b; ev: (typeof ALL_EVENTS)[number] } => !!x.ev);
-        attended = known.filter((x) => x.b.attended).map((x) => x.ev);
-        missed = known.filter((x) => !x.b.attended).map((x) => ({ id: x.ev.id, title: x.ev.title, arena: x.ev.heroName }));
+        const [claim, tpl] = await Promise.all([claimCertificates(id, nm), fetchCertificateTemplate().catch(() => null)]);
+        id = claim.optimus_id;
+        nm = claim.name;
+        // Titles as shown on the site (admin edits included), falling back to the server's.
+        attended = claim.events.map((e) => {
+          const ev = find(e.event_id);
+          return { id: e.event_id, title: ev?.title ?? e.title.toUpperCase(), heroName: ev?.heroName ?? '' };
+        });
+        if (tpl?.image) template = { img: await loadImg(tpl.image), layout: cleanLayout(tpl.layout) };
       } catch (err) {
         setBusy(false);
         window.alert(backendError(err));
         return;
       }
-      if (!attended.length && !missed.length) {
+      if (!attended.length) {
         setBusy(false);
         setNotice('none');
         return;
       }
     } else {
-      id = optimusId.trim().toUpperCase();
-      nm = normalizeName(name);
-      if (!isOptimusId(id)) {
-        window.alert('Please enter a valid Optimus ID, e.g. OPT27-4821.');
-        return;
-      }
-      if (!nm) {
-        window.alert('Please enter your name.');
-        return;
-      }
-      if (!isCapsName(nm)) {
-        window.alert('Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).');
-        return;
-      }
       const owner = findProfile(id);
       if (owner && owner.name !== nm) {
         window.alert('This name does not match the name registered for this Optimus ID.');
@@ -4538,7 +4543,9 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
     try {
       const certs: CertResult[] = [];
       for (const ev of attended) {
-        const url = await canvasUrl(await drawCertificate(nm, id, ev.title));
+        // The admin's template when there is one, otherwise the built-in design.
+        const cv = template ? await drawOnTemplate(template.img, template.layout, { name: nm, event: ev.title, id }) : await drawCertificate(nm, id, ev.title);
+        const url = await canvasUrl(cv);
         certs.push({ eventId: ev.id, title: ev.title, arena: ev.heroName, url, file: `OPTIMUS27-${id}-${ev.id}.png` });
       }
       setResults({ name: nm, id, certs, missed });
@@ -4561,13 +4568,13 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
         </button>
         <div className="text-center max-w-2xl mx-auto mt-8 mb-10 space-y-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-mono font-bold border bg-amber-500/80 text-white border-amber-300">
-            <Award className="w-3.5 h-3.5" /> ATTENDANCE VERIFIED
+            <Award className="w-3.5 h-3.5" /> {BACKEND_ENABLED ? 'DETAILS VERIFIED' : 'ATTENDANCE VERIFIED'}
           </div>
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-cyan-400">
             Your Certificates
           </h1>
           <p className="text-slate-300 text-sm sm:text-base">
-            <span className="font-bold text-white">{results.name}</span> · <span className="font-mono">{results.id}</span> · {results.certs.length} event{results.certs.length === 1 ? '' : 's'} attended
+            <span className="font-bold text-white">{results.name}</span> · <span className="font-mono">{results.id}</span> · {results.certs.length} certificate{results.certs.length === 1 ? '' : 's'}
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -4621,28 +4628,11 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
           Get Your Certificate
         </h1>
         <p className="cert-in text-slate-300 text-sm sm:text-base" style={{ animationDelay: '1.05s' }}>
-          {BACKEND_ENABLED
-            ? 'Sign in with the Google account you registered with. You get one certificate for every event where your QR was scanned.'
-            : 'Enter your Optimus ID and your name in capital letters. You get one certificate for every event your attendance was recorded at.'}
+          Enter your Optimus ID and your full name in capital letters, exactly as registered. You get one certificate for every event of your pass.
         </p>
       </div>
 
       <form onSubmit={submit} noValidate className="cert-in max-w-xl mx-auto rounded-3xl bg-slate-950/85 border border-cyan-400/30 shadow-[0_30px_80px_-30px_rgba(34,211,238,.35)] p-6 sm:p-8 space-y-5" style={{ animationDelay: '1.15s' }}>
-        {BACKEND_ENABLED && (profile ? (
-          <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-center">
-            <p className="text-[10px] font-mono tracking-widest text-slate-500">CERTIFICATE FOR</p>
-            <p className="text-lg font-black tracking-wide text-white">{profile.name}</p>
-            <p className="text-xs font-mono text-amber-300">{profile.id}</p>
-          </div>
-        ) : (
-          <div className="text-center space-y-4">
-            <p className="text-sm text-slate-300">Sign in first so the certificates are issued to the right person.</p>
-            <button type="button" onClick={onMyPass} className="w-full py-3.5 rounded-xl bg-white text-slate-900 text-xs font-black tracking-widest">
-              SIGN IN WITH GOOGLE
-            </button>
-          </div>
-        ))}
-        {!BACKEND_ENABLED && <>
         <div>
           <label htmlFor="cert-id" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">OPTIMUS ID</label>
           <input
@@ -4669,10 +4659,9 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm tracking-wide focus:outline-none focus:border-cyan-400"
           />
         </div>
-        </>}
         <button
           type="submit"
-          disabled={busy || (BACKEND_ENABLED && !profile)}
+          disabled={busy}
           className="w-full py-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 hover:from-amber-300 hover:to-yellow-400 text-black text-xs font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-60"
         >
           <Award className="w-4 h-4" /> {busy ? 'CREATING CERTIFICATES…' : 'GET CERTIFICATE'}
@@ -4687,9 +4676,11 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
         )}
         {notice === 'none' && (
           <div role="status" className="rounded-2xl border border-rose-500/40 bg-rose-500/10 px-5 py-4 text-center space-y-1.5">
-            <p className="text-sm font-black tracking-widest text-rose-300">{BACKEND_ENABLED ? "YOU DIDN'T ATTEND ANY EVENT" : 'NO ATTENDANCE FOUND'}</p>
+            <p className="text-sm font-black tracking-widest text-rose-300">{BACKEND_ENABLED ? 'NO PASS FOUND' : 'NO ATTENDANCE FOUND'}</p>
             <p className="text-sm text-slate-300">
-              Certificates are issued only for events where your QR was scanned. Contact the organisers if this looks wrong.
+              {BACKEND_ENABLED
+                ? 'This Optimus ID has no registered pass, so there are no certificates. Contact the organisers if this looks wrong.'
+                : 'Certificates are issued only for events where your QR was scanned. Contact the organisers if this looks wrong.'}
             </p>
           </div>
         )}

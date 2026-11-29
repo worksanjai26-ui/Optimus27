@@ -97,6 +97,32 @@ export const createMock = () => {
         save();
         return ok({ ok: true });
       }
+      // Certificates: the preview participant is OPT27-1001 with the name on the preview profile.
+      case 'claim_certificates': {
+        const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
+        const nm = String(a.p_name ?? '').trim().replace(/\s+/g, ' ');
+        if (!s.profile || id !== 'OPT27-1001' || nm !== s.profile.name) {
+          return fail('This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
+        }
+        const passes = [...new Set(s.passes.map((p) => p.pass))].sort();
+        const ids = new Set<string>();
+        for (const p of passes) {
+          if (p === 'hackathon') ids.add('hackathon');
+          else if (p === 'exclusive') Object.keys(EVENT_SCHEDULE).filter((e) => e !== 'hackathon').forEach((e) => ids.add(e));
+        }
+        if (passes.some((p) => p === 'oneday' || p === 'twoday')) s.events.forEach((e) => { if (e.event_id !== 'hackathon' || passes.includes('hackathon')) ids.add(e.event_id); });
+        const events = [...ids].map((e) => ({ event_id: e, title: titleOf(e), day: EVENT_SCHEDULE[e]?.day ?? 0 })).sort((x, y) => x.day - y.day);
+        return ok({ optimus_id: id, name: s.profile.name, passes, events });
+      }
+      case 'certificate_template': {
+        try { return ok(JSON.parse(localStorage.getItem('optimus27.mock.certTemplate') ?? 'null')); } catch { return ok(null); }
+      }
+      case 'admin_save_certificate_template':
+        localStorage.setItem('optimus27.mock.certTemplate', JSON.stringify({ image: a.p_image, layout: a.p_layout, updated_at: new Date().toISOString() }));
+        return ok({ ok: true });
+      case 'admin_delete_certificate_template':
+        localStorage.removeItem('optimus27.mock.certTemplate');
+        return ok({ ok: true });
       case 'my_access':
         return ok({ admin: true, super: s.user?.email === SUPER, scanner: false, role: 'admin', event_ids: [] });
       case 'admin_list_scanners':

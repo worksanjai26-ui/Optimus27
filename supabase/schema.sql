@@ -120,6 +120,8 @@ create table if not exists public.event_overrides (
 -- Never readable from the website (RLS on, no policy).
 create table if not exists public.settings (key text primary key, value text not null);
 insert into public.settings values ('require_gate', 'false') on conflict (key) do nothing;
+-- When participants can claim certificates: after the fest, Feb 7, 2027, 12:00 AM India time.
+insert into public.settings values ('certificates_open_at', '2027-02-07 00:00:00+05:30') on conflict (key) do nothing;
 -- The super admin: always an admin with every permission, and nobody can remove or downgrade them.
 -- To hand it to someone else, change this value in the Supabase table editor (settings, key 'super_admin').
 insert into public.settings values ('super_admin', 'work.sanjai26@gmail.com') on conflict (key) do nothing;
@@ -528,6 +530,91 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+/* ---------------------------- certificates -------------------------- */
+-- The certificate template uploaded in the admin panel (Events tab): an image, plus where the name,
+-- event and Optimus ID are printed on it. One row. Read through certificate_template(), changed only
+-- by admins through the functions below.
+create table if not exists public.certificate_template (
+  id         int primary key default 1 check (id = 1),
+  image      text not null,
+  layout     jsonb not null default '{}'::jsonb,
+  updated_by text,
+  updated_at timestamptz not null default now()
+);
+alter table public.certificate_template enable row level security;
+revoke all on public.certificate_template from anon, authenticated;
+
+create or replace function public.certificate_template() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('image', image, 'layout', layout, 'updated_at', updated_at)
+  from public.certificate_template where id = 1
+$$;
+
+create or replace function public.admin_save_certificate_template(p_image text, p_layout jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  if coalesce(p_image, '') !~ '^data:image/(png|jpeg|webp);base64,' then raise exception 'Upload a PNG, JPG or WebP image.'; end if;
+  if length(p_image) > 6000000 then raise exception 'The template image is too large. Use a smaller image (under about 4 MB).'; end if;
+  if p_layout is null or jsonb_typeof(p_layout) <> 'object' then raise exception 'Missing text positions.'; end if;
+  insert into public.certificate_template (id, image, layout, updated_by, updated_at)
+  values (1, p_image, p_layout, public.jwt_email(), now())
+  on conflict (id) do update set image = excluded.image, layout = excluded.layout,
+                                 updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_delete_certificate_template() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  delete from public.certificate_template where id = 1;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Claiming certificates: the Optimus ID and the full name must belong to the same participant. The events
+-- come from the passes they hold:
+--   exclusive         every event except the hackathon
+--   hackathon         the hackathon only
+--   one-day, two-day  exactly the events they chose
+-- (A person can hold a hackathon pass and a fest pass; they get both sets.)
+create or replace function public.claim_certificates(p_optimus_id text, p_name text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_id text := upper(btrim(coalesce(p_optimus_id, '')));
+  v_nm text := public.norm_name(p_name);
+  v_p public.profiles;
+  v_passes text[];
+  v_events jsonb;
+begin
+  -- Closed until the fest is over (settings 'certificates_open_at'); admins may try it any time.
+  if now() < coalesce((select value::timestamptz from public.settings where key = 'certificates_open_at'), '2027-02-07 00:00:00+05:30')
+     and not public.is_admin() then
+    raise exception 'Certificates open after the fest, on Feb 7, 2027.';
+  end if;
+  if v_id !~ '^OPT27-[0-9]{4,5}$' then raise exception 'Enter a valid Optimus ID (for example OPT27-4821).'; end if;
+  if v_nm = '' then raise exception 'Enter your full name in capital letters.'; end if;
+  if v_nm !~ '^[A-Z][A-Z .''-]*$' then raise exception 'Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).'; end if;
+  select * into v_p from public.profiles where optimus_id = v_id and name = v_nm;
+  if not found then
+    raise exception 'This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.';
+  end if;
+
+  select coalesce(array_agg(distinct r.pass order by r.pass), '{}') into v_passes
+    from public.registration_members m join public.registrations r on r.id = m.registration_id
+    where m.user_id = v_p.user_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object('event_id', e.id, 'title', e.title, 'day', e.day) order by e.day, e.id), '[]'::jsonb)
+    into v_events
+    from public.events e
+    where (e.kind = 'hackathon' and 'hackathon' = any (v_passes))
+       or (e.kind <> 'hackathon' and 'exclusive' = any (v_passes))
+       or e.id in (select b.event_id from public.bookings b join public.registrations r on r.id = b.registration_id
+                   where b.user_id = v_p.user_id and r.pass in ('oneday', 'twoday'));
+
+  return jsonb_build_object('optimus_id', v_p.optimus_id, 'name', v_p.name, 'passes', to_jsonb(v_passes), 'events', v_events);
+end $$;
+
 /* --------------------------------- QR ------------------------------- */
 -- The QR holds the Optimus ID, the codes of the events the person booked, an expiry and a signature.
 -- The signature covers all of it, so the events cannot be edited. It changes every minute and expires
@@ -755,5 +842,11 @@ grant execute on function
   public.is_admin(),
   public.is_scanner(),
   public.is_super_admin(),
-  public.norm_name(text)
+  public.norm_name(text),
+  public.certificate_template(),
+  public.claim_certificates(text, text),
+  public.admin_save_certificate_template(text, jsonb),
+  public.admin_delete_certificate_template()
 to authenticated;
+-- Certificates are claimed with an Optimus ID and name, without signing in.
+grant execute on function public.certificate_template(), public.claim_certificates(text, text) to anon;

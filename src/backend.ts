@@ -168,6 +168,23 @@ export const adminListScanners = () => rpc<ScannerGrant[]>('admin_list_scanners'
 export const adminGrantScanner = (optimusId: string) => rpc<{ optimus_id: string; name: string }>('admin_grant_scanner', { p_optimus_id: optimusId });
 export const adminRevokeScanner = (optimusId: string) => rpc<{ ok: true }>('admin_revoke_scanner', { p_optimus_id: optimusId });
 
+/* ------------------------------ certificates --------------------------- */
+// No sign-in needed: the server checks that the Optimus ID and name belong to the same person, then
+// lists the events of the passes they hold (exclusive: all but the hackathon; hackathon: the hackathon;
+// one-day / two-day: the events they chose).
+export type CertificateClaim = {
+  optimus_id: string; name: string; passes: string[];
+  events: { event_id: string; title: string; day: number }[];
+};
+export const claimCertificates = (optimusId: string, name: string) =>
+  rpc<CertificateClaim>('claim_certificates', { p_optimus_id: optimusId, p_name: name });
+
+/** The template uploaded in the admin panel, or null when there is none (the built-in design is used). */
+export const fetchCertificateTemplate = () => rpc<{ image: string; layout: unknown; updated_at: string } | null>('certificate_template');
+export const adminSaveCertificateTemplate = (image: string, layout: unknown) =>
+  rpc<{ ok: true }>('admin_save_certificate_template', { p_image: image, p_layout: layout });
+export const adminDeleteCertificateTemplate = () => rpc<{ ok: true }>('admin_delete_certificate_template');
+
 /* ------------------------------ admins (admin) ------------------------- */
 export type AdminEntry = { email: string; optimus_id: string | null; name: string | null; me: boolean; super: boolean };
 export const adminListAdmins = () => rpc<AdminEntry[]>('admin_list_admins');

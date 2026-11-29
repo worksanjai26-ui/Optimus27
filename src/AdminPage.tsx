@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound
+  Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound, Upload
 } from 'lucide-react';
 import { Registration, Announcement, Overrides, VisitStats, getVisitStats } from './adminData';
 import {
@@ -9,8 +9,12 @@ import {
   AttendanceRow, remoteOverrides, remoteSaveOverride, remoteDeleteOverride,
   remoteAnnouncements, remoteAddAnnouncement, remoteSetAnnouncementActive, remoteDeleteAnnouncement,
   fetchMyAccess, adminListScanners, adminGrantScanner, adminRevokeScanner, ScannerGrant,
-  adminListAdmins, adminAddAdmin, adminRemoveAdmin, AdminEntry
+  adminListAdmins, adminAddAdmin, adminRemoveAdmin, AdminEntry,
+  fetchCertificateTemplate, adminSaveCertificateTemplate, adminDeleteCertificateTemplate
 } from './backend';
+import {
+  CertLayout, TextSpot, DEFAULT_LAYOUT, LAYOUT_FIELDS, cleanLayout, loadImg, drawOnTemplate, prepareTemplateImage
+} from './certificate';
 import { downloadWorkbook } from './exportExcel';
 import {
   HEROES, PASSES, THEME, FEST_DAYS, EDITABLE_EVENT_FIELDS, inr, EventItem, PassId,
@@ -353,6 +357,165 @@ function PrizePoolEditor({ heroKey, base, override, onSaved }: { heroKey: string
   );
 }
 
+// The certificate template: upload an image, place the name / event / Optimus ID on it, preview, save.
+// Participants' certificates are drawn on it with the same code (certificate.ts).
+function CertificateTemplateEditor() {
+  const [image, setImage] = useState('');            // data URL of the template ('' = none)
+  const [layout, setLayout] = useState<CertLayout>(DEFAULT_LAYOUT);
+  const [saved, setSaved] = useState<{ image: string; layout: string } | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [preview, setPreview] = useState('');
+  const fileRef = React.useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    fetchCertificateTemplate().then((t) => {
+      if (t) {
+        const l = cleanLayout(t.layout);
+        setImage(t.image);
+        setLayout(l);
+        setSaved({ image: t.image, layout: JSON.stringify(l) });
+      }
+      setStatus('ready');
+    }, () => setStatus('error'));
+  }, []);
+
+  // Live preview with sample details, drawn exactly as participants will get it.
+  useEffect(() => {
+    if (!image) { setPreview(''); return; }
+    let stop = false;
+    loadImg(image)
+      .then((img) => drawOnTemplate(img, layout, { name: 'JOSEPH VIJAY', event: 'IPL AUCTION', id: 'OPT27-4821' }))
+      .then((cv) => { if (!stop) setPreview(cv.toDataURL('image/jpeg', 0.85)); }, () => { if (!stop) setPreview(''); });
+    return () => { stop = true; };
+  }, [image, layout]);
+
+  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setMsg(null);
+    try {
+      setImage(await prepareTemplateImage(file));
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof Error && err.message !== 'image' ? err.message : 'Could not read that image.' });
+    }
+  };
+
+  const setSpot = (key: keyof CertLayout, patch: Partial<TextSpot>) => setLayout((l) => ({ ...l, [key]: { ...l[key], ...patch } }));
+  const dirty = !!image && (!saved || saved.image !== image || saved.layout !== JSON.stringify(layout));
+
+  const save = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await adminSaveCertificateTemplate(image, layout);
+      setSaved({ image, layout: JSON.stringify(layout) });
+      setMsg({ ok: true, text: 'Saved. New certificates use this template.' });
+    } catch (err) {
+      setMsg({ ok: false, text: backendError(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!confirm('Remove the certificate template? Certificates go back to the built-in OPTIMUS \'27 design.')) return;
+    setBusy(true);
+    try {
+      await adminDeleteCertificateTemplate();
+      setImage('');
+      setLayout(DEFAULT_LAYOUT);
+      setSaved(null);
+      setMsg({ ok: true, text: 'Template removed. Certificates use the built-in design.' });
+    } catch (err) {
+      setMsg({ ok: false, text: backendError(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const slider = (key: keyof CertLayout, field: 'x' | 'y' | 'size', name: string, min: number, max: number, step: number) => (
+    <label className="block">
+      <span className="flex justify-between text-[10px] font-mono tracking-widest text-slate-400"><span>{name}</span><span>{layout[key][field]}%</span></span>
+      <input
+        type="range" min={min} max={max} step={step} value={layout[key][field]}
+        onChange={(e) => setSpot(key, { [field]: Number(e.target.value) })}
+        className="w-full accent-amber-400"
+        aria-label={`${LAYOUT_FIELDS.find((f) => f.key === key)!.label} ${name.toLowerCase()}`}
+      />
+    </label>
+  );
+
+  return (
+    <section className="p-5 rounded-2xl bg-slate-900 border border-amber-500/40 space-y-4">
+      <div>
+        <div className="text-[10px] font-mono tracking-widest text-slate-400">CERTIFICATES</div>
+        <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Certificate template</h2>
+        <p className="text-xs text-slate-400 mt-1">
+          Upload the certificate design (PNG, JPG or WebP; leave the name, event and ID spaces blank), then place the text with the sliders.
+          Participants get one certificate per event of their pass, drawn on this template. With no template, the built-in OPTIMUS '27 design is used.
+        </p>
+      </div>
+      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load the saved template. Check your connection, or re-run supabase/schema.sql if it was not run yet.</p>}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={pick} className="hidden" />
+        <button onClick={() => fileRef.current?.click()} disabled={busy || status === 'loading'} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-800 text-slate-100 hover:text-white text-xs font-mono font-bold tracking-widest disabled:opacity-50">
+          <Upload className="w-3.5 h-3.5" /> {image ? 'CHANGE IMAGE' : 'UPLOAD TEMPLATE'}
+        </button>
+        {saved && <span className="text-[11px] font-mono text-emerald-400">A template is saved</span>}
+        {!saved && status === 'ready' && <span className="text-[11px] font-mono text-slate-500">No template saved: built-in design in use</span>}
+      </div>
+
+      {image && (
+        <div className="grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-5">
+          <div className="space-y-2">
+            <p className={label}>PREVIEW · SAMPLE DETAILS</p>
+            {preview
+              ? <img src={preview} alt="Certificate preview with sample details" className="w-full rounded-xl border border-slate-700 bg-white" />
+              : <div className="aspect-[1.414] rounded-xl border border-slate-800 bg-slate-950 flex items-center justify-center text-xs font-mono text-slate-500">Drawing preview…</div>}
+          </div>
+          <div className="space-y-4">
+            {LAYOUT_FIELDS.map(({ key, label: title }) => (
+              <fieldset key={key} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">{title}</legend>
+                <div className="flex items-center gap-4 text-xs text-slate-300">
+                  <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={layout[key].show} onChange={(e) => setSpot(key, { show: e.target.checked })} /> Show</label>
+                  <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={layout[key].bold} onChange={(e) => setSpot(key, { bold: e.target.checked })} /> Bold</label>
+                  <label className="inline-flex items-center gap-1.5">Colour <input type="color" value={layout[key].color} onChange={(e) => setSpot(key, { color: e.target.value })} className="w-7 h-6 bg-transparent border-0 p-0" /></label>
+                </div>
+                {layout[key].show && <>
+                  {slider(key, 'y', 'UP / DOWN', 0, 100, 0.5)}
+                  {slider(key, 'x', 'LEFT / RIGHT', 0, 100, 0.5)}
+                  {slider(key, 'size', 'SIZE', 0.5, 15, 0.1)}
+                </>}
+              </fieldset>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button onClick={save} disabled={busy || !dirty} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50">
+          <Save className="w-3.5 h-3.5" /> {busy ? 'SAVING…' : 'SAVE TEMPLATE'}
+        </button>
+        {image && (
+          <button onClick={() => setLayout(DEFAULT_LAYOUT)} disabled={busy} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono">
+            <RotateCcw className="w-3.5 h-3.5" /> RESET POSITIONS
+          </button>
+        )}
+        {saved && (
+          <button onClick={remove} disabled={busy} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 text-xs font-mono">
+            <Trash2 className="w-3.5 h-3.5" /> REMOVE TEMPLATE
+          </button>
+        )}
+        {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
+      </div>
+    </section>
+  );
+}
+
 // LinkedIn, Instagram and YouTube links for the site footer. A blank box hides that icon on the site.
 function SocialLinksEditor({ override, onSaved }: { override?: Record<string, unknown>; onSaved: () => void }) {
   const [links, setLinks] = useState<Record<SocialId, string>>(() =>
@@ -447,6 +610,7 @@ function EventsTab() {
         );
       })}
       <SocialLinksEditor override={overrides[SOCIAL_KEY]} onSaved={reload} />
+      <CertificateTemplateEditor />
     </div>
   );
 }
