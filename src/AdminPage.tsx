@@ -1,16 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck
+  Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound
 } from 'lucide-react';
 import { Registration, Announcement, Overrides, VisitStats, getVisitStats } from './adminData';
 import {
-  BACKEND_ENABLED, AuthUser, watchUser, signInWithGoogle, signOutUser, isAdminEmail, backendError,
+  BACKEND_ENABLED, AuthUser, watchUser, signInWithGoogle, signOutUser, backendError,
   adminListRegistrations, adminListProfiles, adminListAttendance, adminDeleteRegistration,
   AttendanceRow, remoteOverrides, remoteSaveOverride, remoteDeleteOverride,
-  remoteAnnouncements, remoteAddAnnouncement, remoteSetAnnouncementActive, remoteDeleteAnnouncement
+  remoteAnnouncements, remoteAddAnnouncement, remoteSetAnnouncementActive, remoteDeleteAnnouncement,
+  fetchMyAccess, adminListScanners, adminGrantScanner, adminRevokeScanner, ScannerGrant,
+  adminListAdmins, adminAddAdmin, adminRemoveAdmin, AdminEntry
 } from './backend';
 import { downloadWorkbook } from './exportExcel';
-import { HEROES, PASSES, THEME, FEST_DAYS, EDITABLE_EVENT_FIELDS, inr, EventItem, PassId } from './App';
+import {
+  HEROES, PASSES, THEME, FEST_DAYS, EDITABLE_EVENT_FIELDS, inr, EventItem, PassId,
+  SOCIAL_KEY, SOCIAL_NETWORKS, SocialId, cleanSocialUrl
+} from './App';
 
 /* ------------------------------------------------------------------ *
  *  /admin — OPTIMUS '27 control room (frontend-only, see adminData.ts).
@@ -348,6 +353,71 @@ function PrizePoolEditor({ heroKey, base, override, onSaved }: { heroKey: string
   );
 }
 
+// LinkedIn, Instagram and YouTube links for the site footer. A blank box hides that icon on the site.
+function SocialLinksEditor({ override, onSaved }: { override?: Record<string, unknown>; onSaved: () => void }) {
+  const [links, setLinks] = useState<Record<SocialId, string>>(() =>
+    Object.fromEntries(SOCIAL_NETWORKS.map((n) => [n.id, typeof override?.[n.id] === 'string' ? (override[n.id] as string) : ''])) as Record<SocialId, string>);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    const data: Record<string, string> = {};
+    for (const n of SOCIAL_NETWORKS) {
+      const raw = links[n.id].trim();
+      if (!raw) continue;
+      const url = cleanSocialUrl(n.id, raw);
+      if (!url) { setMsg({ ok: false, text: `The ${n.label} link must point to ${n.hosts[0]}.` }); return; }
+      data[n.id] = url;
+    }
+    setBusy(true);
+    try {
+      if (Object.keys(data).length) await remoteSaveOverride(SOCIAL_KEY, data);
+      else await remoteDeleteOverride(SOCIAL_KEY);
+      setLinks((l) => ({ ...l, ...data }));
+      setMsg({ ok: true, text: 'Saved. The site footer shows these the next time it is loaded.' });
+      onSaved();
+    } catch {
+      setMsg({ ok: false, text: 'Could not save the links.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-4">
+      <div>
+        <div className="text-[10px] font-mono tracking-widest text-slate-400">SITE FOOTER</div>
+        <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Social links</h2>
+        <p className="text-xs text-slate-400 mt-1">Paste the page links. Leave a box empty to hide that icon.</p>
+      </div>
+      <div className="grid md:grid-cols-3 gap-3">
+        {SOCIAL_NETWORKS.map(({ id, label: name, icon: Icon, hosts }) => (
+          <div key={id}>
+            <label htmlFor={`social-${id}`} className={`${label} flex items-center gap-1.5`}><Icon className="w-3.5 h-3.5" /> {name.toUpperCase()}</label>
+            <input
+              id={`social-${id}`}
+              type="url"
+              inputMode="url"
+              value={links[id]}
+              onChange={(e) => setLinks((l) => ({ ...l, [id]: e.target.value }))}
+              placeholder={`https://${id === 'youtube' ? 'www.youtube.com/@' : `www.${hosts[0]}/`}…`}
+              spellCheck={false}
+              autoCapitalize="none"
+              className={input}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center gap-3">
+        <button onClick={save} disabled={busy} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50">
+          <Save className="w-3.5 h-3.5" /> {busy ? 'SAVING…' : 'SAVE LINKS'}
+        </button>
+        {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
+      </div>
+    </section>
+  );
+}
+
 function EventsTab() {
   const [overrides, setOverrides] = useState<Overrides | null>(null);
   const [failed, setFailed] = useState(false);
@@ -376,6 +446,7 @@ function EventsTab() {
           </section>
         );
       })}
+      <SocialLinksEditor override={overrides[SOCIAL_KEY]} onSaved={reload} />
     </div>
   );
 }
@@ -399,7 +470,7 @@ function AnnouncementsTab() {
   return (
     <div className="space-y-5 max-w-3xl">
       <form onSubmit={post} className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
-        <label className={label}>NEW ANNOUNCEMENT · SHOWN UNDER THE SITE HEADER</label>
+        <label className={label}>NEW ANNOUNCEMENT · SHOWN IN THE SITE'S ANNOUNCEMENTS SECTION</label>
         <textarea required maxLength={300} rows={2} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. Hackathon registrations close on Jan 25!" className={input} />
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-mono text-slate-500">{message.length}/300</span>
@@ -498,7 +569,7 @@ function AttendanceTab() {
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left border-b border-slate-800">
-              {['OPTIMUS ID', 'NAME', 'COLLEGE', 'DAY', 'SCANNED AT', 'BY'].map((h) => <th key={h} className={`${label} px-4 py-3 mb-0`}>{h}</th>)}
+              {['OPTIMUS ID', 'NAME', 'COLLEGE', 'DAY', 'SCANNED AT', 'BY'].map((h) => <th key={h} className="px-4 py-3 text-[10px] font-mono tracking-widest text-slate-400 font-normal whitespace-nowrap">{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -524,9 +595,237 @@ function AttendanceTab() {
   );
 }
 
+/* =========================== PERMISSIONS ========================== */
+// While typing: anything that is (the start of) an Optimus ID is shown in capitals from the first letter;
+// once it can only be an e-mail it is shown in small letters (Google e-mails are not case-sensitive).
+const ID_SO_FAR = /^\s*o(p(t(2(7(-\d{0,5})?)?)?)?)?\s*$/i;
+const asIdOrEmail = (v: string) => (ID_SO_FAR.test(v) ? v.toUpperCase() : v.toLowerCase());
+
+// Who may open this admin panel. Added by Optimus ID or Google e-mail; nobody can remove themselves.
+function AdminsSection() {
+  const [rows, setRows] = useState<AdminEntry[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [who, setWho] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const load = () => {
+    setStatus('loading');
+    adminListAdmins().then((r) => { setRows(r); setStatus('ready'); }, () => setStatus('error'));
+  };
+  useEffect(load, []);
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = who.trim();
+    if (!v) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await adminAddAdmin(/^opt27-/i.test(v) ? v.toUpperCase() : v.toLowerCase());
+      setMsg({ ok: true, text: `${r.name ? `${r.name} (${r.email})` : r.email} is now an admin.` });
+      setWho('');
+      load();
+    } catch (err) {
+      setMsg({ ok: false, text: backendError(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (a: AdminEntry) => {
+    if (!confirm(`Remove ${a.name ?? a.email} as an admin? They will lose access to this panel straight away.`)) return;
+    try {
+      await adminRemoveAdmin(a.email);
+      setMsg({ ok: true, text: `${a.email} is no longer an admin.` });
+      load();
+    } catch (err) {
+      setMsg({ ok: false, text: backendError(err) });
+    }
+  };
+
+  return (
+    <section className="space-y-3">
+      <form onSubmit={add} className="p-4 rounded-xl bg-slate-900 border border-cyan-500/40 space-y-3">
+        <div>
+          <label htmlFor="admin-who" className={label}>ADD AN ADMIN · OPTIMUS ID OR GOOGLE E-MAIL</label>
+          <p className="text-xs text-slate-400 mb-2">
+            Admins open this panel by signing in with that Google account. Someone with attendance-portal access must have it removed first.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <input
+            id="admin-who"
+            value={who}
+            onChange={(e) => setWho(asIdOrEmail(e.target.value))}
+            placeholder="OPT27-0000 or name@gmail.com"
+            spellCheck={false}
+            autoCapitalize="none"
+            className={`${input} font-mono`}
+          />
+          <button type="submit" disabled={busy || !who.trim()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-400 text-black text-xs font-black tracking-widest whitespace-nowrap disabled:opacity-50">
+            <Shield className="w-3.5 h-3.5" /> {busy ? 'ADDING…' : 'ADD ADMIN'}
+          </button>
+        </div>
+        {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</p>}
+      </form>
+
+      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load the admin list.</p>}
+      <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left border-b border-slate-800">
+              {['GOOGLE ACCOUNT', 'NAME', 'OPTIMUS ID', ''].map((h) => <th key={h} className="px-4 py-3 text-[10px] font-mono tracking-widest text-slate-400 font-normal whitespace-nowrap">{h}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((a) => (
+              <tr key={a.email} className="border-b border-slate-800/70 last:border-0">
+                <td className="px-4 py-2.5 text-slate-200 truncate max-w-[16rem]">{a.email}{a.super && <span className="ml-2 px-1.5 py-0.5 rounded border border-amber-400/60 text-[10px] font-mono font-bold text-amber-300">SUPER ADMIN</span>}{a.me && <span className="ml-2 text-[10px] font-mono text-cyan-400">YOU</span>}</td>
+                <td className="px-4 py-2.5 font-bold text-slate-100">{a.name ?? <span className="text-slate-600 font-normal">—</span>}</td>
+                <td className="px-4 py-2.5 font-mono text-amber-300 whitespace-nowrap">{a.optimus_id ?? <span className="text-slate-600">—</span>}</td>
+                <td className="px-4 py-2.5">
+                  {!a.me && !a.super && (
+                    <button onClick={() => remove(a)} aria-label={`Remove ${a.email} as admin`} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 text-[10px] font-mono tracking-widest">
+                      <Trash2 className="w-3.5 h-3.5" /> REMOVE
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {!rows.length && status === 'loading' && (
+              <tr><td colSpan={4} className="px-4 py-6 text-center text-xs font-mono text-slate-500">Loading…</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function PermissionsTab() {
+  return (
+    <div className="space-y-10 max-w-3xl">
+      <div className="space-y-3">
+        <h2 className="text-sm font-black tracking-[0.2em] text-cyan-400">ADMINS</h2>
+        <AdminsSection />
+      </div>
+      <div className="space-y-3">
+        <h2 className="text-sm font-black tracking-[0.2em] text-amber-400">ATTENDANCE PORTAL ACCESS</h2>
+        <ScannerAccess />
+      </div>
+    </div>
+  );
+}
+
+// Who may open the attendance portal (/#scan), by Optimus ID. These people can never open this panel.
+function ScannerAccess() {
+  const [rows, setRows] = useState<ScannerGrant[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [id, setId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const load = () => {
+    setStatus('loading');
+    adminListScanners().then((r) => { setRows(r); setStatus('ready'); }, () => setStatus('error'));
+  };
+  useEffect(load, []);
+
+  const grant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = id.trim().toUpperCase();
+    if (!/^OPT27-\d{4,5}$/.test(v)) { setMsg({ ok: false, text: 'Enter a valid Optimus ID (for example OPT27-4821).' }); return; }
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await adminGrantScanner(v);
+      setMsg({ ok: true, text: `${r.name} (${r.optimus_id}) can now open the attendance portal.` });
+      setId('');
+      load();
+    } catch (err) {
+      setMsg({ ok: false, text: backendError(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (g: ScannerGrant) => {
+    if (!confirm(`Remove attendance-portal access for ${g.name} (${g.optimus_id})?`)) return;
+    try {
+      await adminRevokeScanner(g.optimus_id);
+      setMsg({ ok: true, text: `${g.name} (${g.optimus_id}) no longer has attendance-portal access.` });
+      load();
+    } catch (err) {
+      setMsg({ ok: false, text: backendError(err) });
+    }
+  };
+
+  return (
+    <div className="space-y-5 max-w-3xl">
+      <form onSubmit={grant} className="p-4 rounded-xl bg-slate-900 border border-amber-500/40 space-y-3">
+        <div>
+          <label htmlFor="perm-id" className={label}>GIVE ATTENDANCE-PORTAL ACCESS · OPTIMUS ID</label>
+          <p className="text-xs text-slate-400 mb-2">
+            The person signs in at <span className="font-mono text-slate-300">/#scan</span> with the Google account their Optimus ID belongs to.
+            They can mark gate entry and every event, but cannot open this admin panel.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <input
+            id="perm-id"
+            value={id}
+            onChange={(e) => setId(e.target.value.toUpperCase())}
+            placeholder="OPT27-0000"
+            spellCheck={false}
+            autoCapitalize="characters"
+            className={`${input} font-mono`}
+          />
+          <button type="submit" disabled={busy || !id.trim()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest whitespace-nowrap disabled:opacity-50">
+            <KeyRound className="w-3.5 h-3.5" /> {busy ? 'ADDING…' : 'GIVE ACCESS'}
+          </button>
+        </div>
+        {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</p>}
+      </form>
+
+      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load the access list. Check your connection and that this Google account is an admin.</p>}
+      {status === 'loading' && !rows.length && <p className="text-xs font-mono text-slate-500">Loading…</p>}
+
+      <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left border-b border-slate-800">
+              {['OPTIMUS ID', 'NAME', 'GOOGLE ACCOUNT', 'ADDED', ''].map((h) => <th key={h} className="px-4 py-3 text-[10px] font-mono tracking-widest text-slate-400 font-normal whitespace-nowrap">{h}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((g) => (
+              <tr key={g.optimus_id} className="border-b border-slate-800/70 last:border-0">
+                <td className="px-4 py-2.5 font-mono text-amber-300 whitespace-nowrap">{g.optimus_id}</td>
+                <td className="px-4 py-2.5 font-bold text-slate-100">{g.name}<span className="block text-[11px] font-normal text-slate-500">{g.college}</span></td>
+                <td className="px-4 py-2.5 text-slate-300 truncate max-w-[14rem]">{g.email}</td>
+                <td className="px-4 py-2.5 text-slate-400 whitespace-nowrap text-xs">{time(g.granted_at)}<span className="block text-slate-600 truncate max-w-[12rem]">by {g.granted_by}</span></td>
+                <td className="px-4 py-2.5">
+                  <button onClick={() => revoke(g)} aria-label={`Remove access for ${g.name}`} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 text-[10px] font-mono tracking-widest">
+                    <Trash2 className="w-3.5 h-3.5" /> REMOVE
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {!rows.length && status === 'ready' && (
+              <tr><td colSpan={5} className="px-4 py-8 text-center text-xs font-mono text-slate-500">No one has attendance-portal access yet.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 const TABS = [
   { id: 'registrations', label: 'REGISTRATIONS', icon: Users },
   { id: 'attendance', label: 'ATTENDANCE', icon: UserCheck },
+  { id: 'permissions', label: 'PERMISSIONS', icon: KeyRound },
   { id: 'events', label: 'EVENTS', icon: Calendar },
   { id: 'announcements', label: 'ANNOUNCEMENTS', icon: Megaphone }
 ] as const;
@@ -541,6 +840,21 @@ export default function AdminPage() {
     document.getElementById('splash')?.remove();
   }, []);
   useEffect(() => watchUser((u) => { setUser(u); setReady(true); }), []);
+  // The server's answer: attendance-portal accounts are never admins, whatever their e-mail.
+  const [access, setAccess] = useState<'checking' | 'admin' | 'scanner' | 'no' | 'error'>('checking');
+  // Keyed on the account, not the user object: sign-in sends a fresh object on every token refresh (about
+  // hourly, and when the tab is reopened), and re-checking then would blank the panel and lose unsaved input.
+  const uid = user?.uid;
+  useEffect(() => {
+    setAccess('checking');
+    if (!uid) return;
+    let stale = false;
+    fetchMyAccess().then(
+      (a) => { if (!stale) setAccess(a.scanner ? 'scanner' : a.admin ? 'admin' : 'no'); },
+      () => { if (!stale) setAccess('error'); }
+    );
+    return () => { stale = true; };
+  }, [uid]);
 
   if (!BACKEND_ENABLED) {
     return (
@@ -554,12 +868,29 @@ export default function AdminPage() {
   }
   if (!ready) return <Shell><p className="text-center mt-16 text-sm font-mono text-slate-500">Checking sign-in…</p></Shell>;
   if (!user) return <Shell><Login /></Shell>;
-  if (!isAdminEmail(user.email)) {
+  if (access === 'checking') {
+    return <Shell onSignOut={() => signOutUser()}><p className="text-center mt-16 text-sm font-mono text-slate-500">Checking your access…</p></Shell>;
+  }
+  if (access === 'error') {
+    return (
+      <Shell onSignOut={() => signOutUser()}>
+        <p role="alert" className="max-w-md mx-auto mt-16 text-sm font-mono text-rose-400 text-center">Could not check your access. Check your connection and reload the page.</p>
+      </Shell>
+    );
+  }
+  if (access !== 'admin') {
+    const scanner = access === 'scanner';
     return (
       <Shell onSignOut={() => signOutUser()}>
         <div className="max-w-md mx-auto mt-16 p-6 rounded-2xl bg-slate-900 border border-rose-500/40 space-y-2 text-sm text-slate-300">
           <h1 className="text-lg font-black tracking-wide uppercase text-slate-100">Not an admin account</h1>
-          <p><span className="font-mono">{user.email}</span> is not on the organisers' list. Sign out and use an admin Google account.</p>
+          {scanner
+            ? <p><span className="font-mono">{user.email}</span> has attendance-portal access, which cannot be combined with the admin panel. Use the <a
+                href={`${import.meta.env.BASE_URL}#scan`}
+                onClick={(e) => { e.preventDefault(); history.replaceState(null, '', `${import.meta.env.BASE_URL}#scan`); window.location.reload(); }}
+                className="text-amber-400 underline"
+              >attendance portal</a> instead.</p>
+            : <p><span className="font-mono">{user.email}</span> is not on the organisers' list. Sign out and use an admin Google account.</p>}
         </div>
       </Shell>
     );
@@ -582,6 +913,7 @@ export default function AdminPage() {
       </nav>
       {tab === 'registrations' && <RegistrationsTab />}
       {tab === 'attendance' && <AttendanceTab />}
+      {tab === 'permissions' && <PermissionsTab />}
       {tab === 'events' && <EventsTab />}
       {tab === 'announcements' && <AnnouncementsTab />}
     </Shell>

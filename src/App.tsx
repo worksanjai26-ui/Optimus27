@@ -32,7 +32,10 @@ import {
   CalendarPlus,
   Award,
   Download,
-  ScanLine
+  ScanLine,
+  Linkedin,
+  Instagram,
+  Youtube
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { listOverrides, listAnnouncements, addRegistration, recordVisit, Announcement, Overrides } from './adminData';
@@ -61,11 +64,11 @@ const BASE =import.meta.env.BASE_URL;
  * ------------------------------------------------------------------ */
 
 // >>> Update this to the real fest start date/time when confirmed.
-const EVENT_DATE = new Date('2027-02-04T09:00:00');
+const EVENT_DATE = new Date('2027-02-05T09:00:00');
 // Venue links used by the phone quick-info card and the footer.
 const VENUE_MAP = 'https://www.google.com/maps/search/?api=1&query=11.0782,77.1386';
 const FEST_ICS = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(
-  'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//OPTIMUS 27//EN\r\nBEGIN:VEVENT\r\nUID:optimus27-fest@kpriet\r\nDTSTAMP:20270101T000000Z\r\nDTSTART;VALUE=DATE:20270204\r\nDTEND;VALUE=DATE:20270206\r\nSUMMARY:OPTIMUS \'27 - National Level Techno Fest\r\nLOCATION:KPR Institute of Engineering and Technology\\, Coimbatore\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
+  'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//OPTIMUS 27//EN\r\nBEGIN:VEVENT\r\nUID:optimus27-fest@kpriet\r\nDTSTAMP:20270101T000000Z\r\nDTSTART;VALUE=DATE:20270205\r\nDTEND;VALUE=DATE:20270207\r\nSUMMARY:OPTIMUS \'27 - National Level Techno Fest\r\nLOCATION:KPR Institute of Engineering and Technology\\, Coimbatore\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
 );
 
 // Audio: the orchestrated Transformers theme looping in the background, plus one transformation
@@ -335,7 +338,7 @@ export const HEROES: Hero[] = [
         split: [30000, 20000, 10000],
         extra: [
           { label: 'Duration', value: '24 Hours · Non-stop' },
-          { label: 'Dates', value: 'Feb 4 – 5, 2027' },
+          { label: 'Dates', value: 'Feb 5 – 6, 2027' },
           { label: 'Format', value: 'Screening → Build → Demo' },
           { label: 'Support', value: 'Mentors all night' }
         ],
@@ -502,14 +505,14 @@ export const HEROES: Hero[] = [
         rules: ['Bring your own device (if applicable)', 'Bracket-based knockout', 'Fair play — cheating disqualifies the team']
       },
       {
-        id: 'quiz-fun',
-        title: 'QUIZ & FUN EVENTS',
-        tag: 'Quiz & Fun · On-the-spot',
-        team: 'Solo / Duo',
+        id: 'quiz-fun',   // internal id kept, so existing bookings and attendance stay linked
+        title: 'IPL AUCTION',
+        tag: 'Cricket Strategy · Live Auction',
+        team: 'Teams of 2 – 4',
         prize: '₹3,000',
         split: [1500, 1000, 500],
-        desc: 'Quiz rounds, connections, a treasure hunt and quick on-the-spot games — fast, social and open to everyone at the fest.',
-        rules: ['On-the-spot registration possible', 'Multiple mini-rounds', 'Points add up across rounds']
+        desc: 'Step into the franchise owner\'s seat: bid live against rival teams with a fixed purse, build a balanced IPL squad, and outsmart the room to field the strongest XI.',
+        rules: ['Every team gets the same virtual purse', 'Squad must meet the batter / bowler / all-rounder / overseas limits', 'Highest-rated squad within the purse wins']
       }
     ]
   }
@@ -605,9 +608,35 @@ function EventPrize({ ev, hex, t }: { ev: EventItem; hex: string; t: ThemeTok })
 
 // Event fields the admin panel may override (see adminData.ts).
 export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder'] as const;
+/* Social links shown in the footer, set from the admin panel (Events tab). Empty until an admin adds them. */
+export const SOCIAL_KEY = 'site:social';
+export const SOCIAL_NETWORKS = [
+  { id: 'linkedin', label: 'LinkedIn', icon: Linkedin, hosts: ['linkedin.com', 'lnkd.in'] },
+  { id: 'instagram', label: 'Instagram', icon: Instagram, hosts: ['instagram.com', 'instagr.am'] },
+  { id: 'youtube', label: 'YouTube', icon: Youtube, hosts: ['youtube.com', 'youtu.be'] }
+] as const;
+export type SocialId = (typeof SOCIAL_NETWORKS)[number]['id'];
+const SOCIAL: Partial<Record<SocialId, string>> = {};
+/** The link as a safe https URL on that network's own site, or '' if it is not one. */
+export const cleanSocialUrl = (id: SocialId, raw: unknown): string => {
+  if (typeof raw !== 'string' || !raw.trim()) return '';
+  try {
+    const u = new URL(/^https?:\/\//i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`);
+    const host = u.hostname.toLowerCase().replace(/^www\.|^m\./, '');
+    const net = SOCIAL_NETWORKS.find((n) => n.id === id)!;
+    if (!net.hosts.some((h) => host === h || host.endsWith(`.${h}`))) return '';
+    u.protocol = 'https:';
+    return u.toString();
+  } catch { return ''; }
+};
+
 // Layers admin edits over the built-in data above, in place.
 const applyOverrides = (overrides: Overrides) => {
   for (const [id, data] of Object.entries(overrides)) {
+    if (id === SOCIAL_KEY) {
+      for (const n of SOCIAL_NETWORKS) SOCIAL[n.id] = cleanSocialUrl(n.id, data[n.id]);
+      continue;
+    }
     if (id.startsWith('hero:')) {
       const h = heroByKey(id.slice(5));
       if (h && typeof data.prizePool === 'number') h.prizePool = data.prizePool;
@@ -628,31 +657,31 @@ type FestPass = {
   pickDay?: boolean;                    // valid on a single day the holder chooses
   hackathon: boolean;                   // includes the Bumblebee Hackathon
 };
-export const FEST_DAYS = ['FEB 4', 'FEB 5'];
+export const FEST_DAYS = ['FEB 5', 'FEB 6'];
 export const PASSES: FestPass[] = [
   {
     id: 'hackathon', name: 'HACKATHON PASS', price: 500, theme: 'amber', badge: 'FLAGSHIP',
     blurb: 'Entry to the 24-hour Bumblebee Hackathon for your whole team.',
     perks: ['24-hour flagship hackathon', 'Teams of 2 – 4 members', '₹500 for each team member'],
-    valid: 'FEB 4 – 5 · 24 HOURS', team: { min: 2, max: 4 }, hackathon: true
+    valid: 'FEB 5 – 6 · 24 HOURS', team: { min: 2, max: 4 }, hackathon: true
   },
   {
     id: 'oneday', name: 'ONE-DAY PASS', price: 300, theme: 'cyan',
-    blurb: 'A day of technical and fun events on Feb 4 or Feb 5.',
-    perks: ['1 of the 2 presentations that day', '1 workshop', '1 non-technical event', 'Valid on one day: Feb 4 or Feb 5'],
+    blurb: 'A day of technical and fun events on Feb 5 or Feb 6.',
+    perks: ['1 of the 2 presentations that day', '1 workshop', '1 non-technical event', 'Valid on one day: Feb 5 or Feb 6'],
     valid: '', pickDay: true, hackathon: false
   },
   {
     id: 'twoday', name: 'TWO-DAY PASS', price: 400, theme: 'purple',
     blurb: 'Both days of the fest, double the events.',
-    perks: ['2 of the 4 presentations', '2 workshops', '2 non-technical events', 'Valid on Feb 4 & Feb 5'],
-    valid: 'FEB 4 & FEB 5', hackathon: false
+    perks: ['2 of the 4 presentations', '2 workshops', '2 non-technical events', 'Valid on Feb 5 & Feb 6'],
+    valid: 'FEB 5 & FEB 6', hackathon: false
   },
   {
     id: 'exclusive', name: 'EXCLUSIVE PASS', price: 500, theme: 'rose', badge: 'ALL ACCESS',
     blurb: 'Every event at OPTIMUS \'27 except the hackathon.',
-    perks: ['All presentations', 'All workshops', 'All non-technical events', 'Valid on Feb 4 & Feb 5'],
-    valid: 'FEB 4 & FEB 5', hackathon: false
+    perks: ['All presentations', 'All workshops', 'All non-technical events', 'Valid on Feb 5 & Feb 6'],
+    valid: 'FEB 5 & FEB 6', hackathon: false
   }
 ];
 const passById = (id: PassId) => PASSES.find((p) => p.id === id)!;
@@ -4193,9 +4222,9 @@ const subPageFromHash = (): SubPage => {
 // Every event across the four arenas, for certificate titles.
 const ALL_EVENTS = HEROES.flatMap((h) => h.events.map((ev) => ({ ...ev, heroName: h.name, theme: h.theme })));
 
-// Certificates unlock once the fest is over (end of Feb 5, 2027). On the dev server,
+// Certificates unlock once the fest is over (end of Feb 6, 2027). On the dev server,
 // add ?certdemo to the URL to preview them early with sample attendance.
-const CERTIFICATES_OPEN = new Date('2027-02-06T00:00:00');
+const CERTIFICATES_OPEN = new Date('2027-02-07T00:00:00');
 const certificatesOpen = () =>
   (import.meta.env.DEV && new URLSearchParams(window.location.search).has('certdemo')) || Date.now() >= CERTIFICATES_OPEN.getTime();
 
@@ -4329,7 +4358,7 @@ async function drawCertificate(name: string, id: string, eventTitle: string) {
   g.font = "400 34px 'Inter', sans-serif";
   g.fillStyle = '#cbd5e1';
   g.fillText("at OPTIMUS '27, the National Level Techno Fest held at KPR Institute of", W / 2, 1020);
-  g.fillText('Engineering and Technology, Coimbatore, on 4 – 5 February 2027.', W / 2, 1068);
+  g.fillText('Engineering and Technology, Coimbatore, on 5 – 6 February 2027.', W / 2, 1068);
 
   // Signature lines
   spaced(6);
@@ -4483,7 +4512,7 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
       id = optimusId.trim().toUpperCase();
       nm = normalizeName(name);
       if (!isOptimusId(id)) {
-        window.alert('Please enter a valid Optimus ID, e.g. OPT27-00142.');
+        window.alert('Please enter a valid Optimus ID, e.g. OPT27-4821.');
         return;
       }
       if (!nm) {
@@ -4621,7 +4650,8 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
             type="text"
             autoComplete="off"
             spellCheck={false}
-            placeholder="e.g. OPT27-00142"
+            placeholder="e.g. OPT27-4821"
+            autoCapitalize="characters"
             value={optimusId}
             onChange={(e) => setOptimusId(e.target.value.toUpperCase())}
             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm font-mono tracking-wider focus:outline-none focus:border-cyan-400"
@@ -4651,7 +4681,7 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
           <div role="status" className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-5 py-4 text-center space-y-1.5">
             <p className="text-sm font-black tracking-widest text-amber-300">CERTIFICATES OPEN AFTER THE EVENT</p>
             <p className="text-sm text-slate-300">
-              Participate in OPTIMUS '27 on Feb 4 – 5, 2027, then come back here after the fest to get your certificate.
+              Participate in OPTIMUS '27 on Feb 5 – 6, 2027, then come back here after the fest to get your certificate.
             </p>
           </div>
         )}
@@ -4720,12 +4750,13 @@ function MyPassPage({ profile, onProfile, onHome, authUser, authReady }: {
   const [form, setForm] = useState({ name: '', email: '', phone: '', college: '' });
   const [busy, setBusy] = useState(false);
   const [remember, setRemember] = useState(true);
-  // Staff accounts (admins, coordinators, gate desk) get shortcuts to the scanner and admin panel below.
+  // Only accounts the server says may scan (admins, the staff list, and Optimus IDs an admin gave attendance-portal access)
+  // get the shortcuts below. Every other participant gets null and never sees them.
   const [staff, setStaff] = useState<StaffInfo | null>(null);
   useEffect(() => {
     if (!BACKEND_ENABLED || !profile || !authUser) { setStaff(null); return; }
     let stop = false;
-    fetchMyStaff(authUser.email).then((s) => { if (!stop) setStaff(s); }, () => { if (!stop) setStaff(null); });
+    fetchMyStaff().then((s) => { if (!stop) setStaff(s); }, () => { if (!stop) setStaff(null); });
     return () => { stop = true; };
   }, [authUser?.email, profile?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   const googleSignIn = () => {
@@ -4839,13 +4870,13 @@ function MyPassPage({ profile, onProfile, onHome, authUser, authReady }: {
               convenience; the scanner and admin pages (and the database) check the account again themselves. */}
           {BACKEND_ENABLED && staff && (
             <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3 text-left">
-              <p className="text-[10px] font-mono font-bold tracking-widest text-amber-300">STAFF TOOLS · {staff.role.toUpperCase()}</p>
+              <p className="text-[10px] font-mono font-bold tracking-widest text-amber-300">{staff.role === 'scanner' ? 'ATTENDANCE PORTAL ACCESS' : `STAFF TOOLS · ${staff.role.toUpperCase()}`}</p>
               <div className={`grid gap-3 ${staff.role === 'admin' ? 'sm:grid-cols-2' : ''}`}>
                 <button
                   onClick={() => openStaffPage('#scan')}
                   className="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-xs font-black tracking-widest"
                 >
-                  <ScanLine className="w-4 h-4" /> OPEN SCANNER
+                  <ScanLine className="w-4 h-4" /> {staff.role === 'scanner' ? 'OPEN ATTENDANCE PORTAL' : 'OPEN SCANNER'}
                 </button>
                 {staff.role === 'admin' && (
                   <button
@@ -5115,7 +5146,7 @@ function TechnoFestSection({ full = false }: { full?: boolean }) {
     { words: ['TECHNO', 'FEST'], cls: SCHEMES[scheme][2] }
   ];
   const facts = [
-    { label: 'DATES', value: 'FEB 4 – 5', sub: '2027' },
+    { label: 'DATES', value: 'FEB 5 – 6', sub: '2027' },
     { label: 'ARENAS', value: '04', sub: 'LEADERS' },
     { label: 'EVENTS', value: '10+', sub: 'TECH & FUN' },
     { label: 'HACKATHON', value: '24', sub: 'HOURS' }
@@ -5396,7 +5427,7 @@ function PrizePoolSection({ onExplore }: { onExplore: () => void }) {
         <div className="prize-rise mt-14 sm:mt-16 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 w-full max-w-3xl" style={{ animationDelay: '.62s' }}>
           {[
             { title: 'TECHNICAL EVENTS', note: 'Presentations', accent: 'text-cyan-300', dot: 'bg-cyan-400', prizes: [5000, 3000, 2000] },
-            { title: 'NON-TECHNICAL EVENTS', note: 'Photography · Gaming · Quiz', accent: 'text-fuchsia-300', dot: 'bg-fuchsia-400', prizes: [1500, 1000, 500] }
+            { title: 'NON-TECHNICAL EVENTS', note: 'Photography · Gaming · IPL Auction', accent: 'text-fuchsia-300', dot: 'bg-fuchsia-400', prizes: [1500, 1000, 500] }
           ].map((ev) => (
             <div key={ev.title} className="tf-stat h-full" style={{ ['--k' as string]: 0, opacity: 1, transform: 'none' }}>
               {/* h-full: the dark panel fills the whole plate, so the gold edge layer never shows below it */}
@@ -5582,7 +5613,6 @@ export default function App() {
   /* ---- content from the admin panel ---- */
   const [, setContentRev] = useState(0);   // bumped after admin event edits are applied, to re-render
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [dismissedNotices, setDismissedNotices] = useState<string[]>([]);
   useEffect(() => {
     recordVisit();
     if (BACKEND_ENABLED) return;   // the shared copies are loaded below
@@ -5611,7 +5641,6 @@ export default function App() {
     remoteOverrides().then((o) => { if (Object.keys(o).length) { applyOverrides(o); setContentRev((r) => r + 1); } }, () => {});
     remoteAnnouncements().then((a) => setAnnouncements(a.filter((x) => x.active)), () => {});
   }, [backendOn]);
-  const notices = announcements.filter((a) => !dismissedNotices.includes(a.id)).slice(0, 3);
 
   const [formData, setFormData] = useState({
     pass: 'hackathon' as PassId,
@@ -5979,10 +6008,11 @@ export default function App() {
       if (bad !== -1) {
         const why: Record<MemberCheck, string> = {
           'ok': '',
-          'bad-format': 'enter a valid Optimus ID (e.g. OPT27-00142)',
+          'bad-format': 'enter a valid Optimus ID (e.g. OPT27-4821)',
           'not-found': 'no participant has this Optimus ID yet — they must get their own ID first',
           'name-mismatch': 'the name does not match this Optimus ID (use capital letters, exactly as registered)',
-          'duplicate': 'this Optimus ID is already in the team'
+          'duplicate': 'this Optimus ID is already in the team',
+          'busy': 'this person is already in another team for the hackathon'
         };
         window.alert(`Member ${bad + 2}: ${memberChecks[bad] ? why[memberChecks[bad]!] : 'enter their Optimus ID and name'}.`);
         return;
@@ -6266,7 +6296,7 @@ export default function App() {
               <div className="h-px w-[min(72vw,440px)] bg-gradient-to-r from-transparent via-amber-300/80 to-transparent" />
               <p className="font-bold uppercase tracking-[0.16em] text-slate-200 text-[clamp(0.78rem,1.7vw,1rem)] leading-relaxed">
                 KPR Institute of Engineering and Technology <span className="text-slate-500">·</span>{' '}
-                <span className="text-amber-300 whitespace-nowrap">Feb 4–5, 2027</span>
+                <span className="text-amber-300 whitespace-nowrap">Feb 5–6, 2027</span>
               </p>
             </div>
 
@@ -6320,21 +6350,6 @@ export default function App() {
             "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")"
         }}
       />
-
-      {/* Announcements posted from /admin, just under the header */}
-      {entered && notices.length > 0 && (
-        <div className="fixed top-20 left-0 right-0 z-40 px-4 pt-2 space-y-2 pointer-events-none">
-          {notices.map((a) => (
-            <div key={a.id} className={`pointer-events-auto max-w-3xl mx-auto flex items-start gap-3 px-4 py-2.5 rounded-xl bg-slate-950/95 border ${t.ring} text-sm`}>
-              <Megaphone className={`w-4 h-4 mt-0.5 shrink-0 ${t.text}`} />
-              <p className="flex-1 text-slate-200">{a.message}</p>
-              <button onClick={() => setDismissedNotices((d) => [...d, a.id])} aria-label="Dismiss announcement" className="p-0.5 text-slate-500 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* ===================== HEADER ===================== */}
       <header className={`site-header fixed top-0 left-0 right-0 z-50 ${scrolled || mobileMenuOpen ? 'hdr-solid' : ''} ${entered ? 'fade-in' : ''}`}>
@@ -6480,7 +6495,7 @@ export default function App() {
                 <div className="sm:absolute sm:inset-x-0 sm:top-[calc(37.6vh-5rem)] sm:-translate-y-1/2 flex items-center justify-center gap-3 sm:gap-4">
                   <span className="h-px w-10 sm:w-20 bg-gradient-to-r from-transparent to-amber-400/80" aria-hidden="true" />
                   <span className="font-plex font-semibold text-amber-300 text-[12.5px] sm:text-[15px] tracking-[0.33em] whitespace-nowrap">
-                    <span className="text-amber-400/80" aria-hidden="true">◆ </span>FEB 4 – 5 · 2027<span className="text-amber-400/80" aria-hidden="true"> ◆</span>
+                    <span className="text-amber-400/80" aria-hidden="true">◆ </span>FEB 5 – 6 · 2027<span className="text-amber-400/80" aria-hidden="true"> ◆</span>
                   </span>
                   <span className="h-px w-10 sm:w-20 bg-gradient-to-l from-transparent to-amber-400/80" aria-hidden="true" />
                 </div>
@@ -6550,7 +6565,7 @@ export default function App() {
                     useful bits (venue, dates, sponsors) live here with one-tap actions. */}
                 <div className="sm:hidden pointer-events-auto space-y-3 pt-1">
                   <div className="rounded-xl border border-slate-700/70 bg-slate-950/85 px-4 py-3 text-left">
-                    <div className="text-[10px] font-mono tracking-[0.25em] text-slate-400 uppercase">Feb 4–5, 2027 · Coimbatore</div>
+                    <div className="text-[10px] font-mono tracking-[0.25em] text-slate-400 uppercase">Feb 5–6, 2027 · Coimbatore</div>
                     <div className="mt-0.5 text-sm font-bold text-slate-100">KPR Institute of Engineering and Technology</div>
                     <div className="mt-3 grid grid-cols-2 gap-2">
                       <a
@@ -6598,6 +6613,36 @@ export default function App() {
               )}
               <TechnoFestSection full={homePhase === 'explored'} />
             </div>
+
+            {/* Announcements posted from /admin, in their own section (hidden when there are none) */}
+            {announcements.length > 0 && (
+              <section id="announcements" aria-labelledby="announcements-title" className="relative scroll-mt-24">
+                <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto py-16 sm:py-20">
+                  <div className="text-center mb-8 space-y-3">
+                    <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-mono border ${t.chip}`}>
+                      <Megaphone className="w-3.5 h-3.5" /> LATEST UPDATES
+                    </div>
+                    <h2 id="announcements-title" className="text-3xl sm:text-5xl font-black tracking-tight uppercase">ANNOUNCEMENTS</h2>
+                  </div>
+                  <ul className="space-y-3">
+                    {announcements.map((a, i) => (
+                      <li key={a.id} className={`flex items-start gap-4 rounded-2xl border bg-slate-950/85 px-5 py-4 ${i === 0 ? `${t.ring} ${t.glow}` : 'border-slate-800'}`}>
+                        <span className={`mt-0.5 shrink-0 w-9 h-9 rounded-xl border flex items-center justify-center ${i === 0 ? `${t.ring} ${t.text}` : 'border-slate-700 text-slate-400'}`}>
+                          <Megaphone className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="text-sm sm:text-base text-slate-100 leading-relaxed break-words">{a.message}</p>
+                          <p className="text-[10px] font-mono tracking-widest text-slate-500">
+                            {i === 0 && <span className={`mr-2 font-bold ${t.text}`}>NEW</span>}
+                            {new Date(a.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            )}
 
             {/* Overall prize-pool cinematic reveal */}
             <PrizePoolSection onExplore={() => document.getElementById('roster')?.scrollIntoView({
@@ -6701,7 +6746,7 @@ export default function App() {
                   </div>
                   <h2 className="text-3xl sm:text-5xl font-black tracking-tight uppercase">CHOOSE YOUR PASS</h2>
                   <p className="text-slate-300 text-sm sm:text-base">
-                    One pass, many arenas. Pick the access that fits your mission for Feb 4 – 5, 2027.
+                    One pass, many arenas. Pick the access that fits your mission for Feb 5 – 6, 2027.
                   </p>
                   <p className="hidden lg:block text-[10px] font-mono tracking-[0.4em] text-slate-500">HOVER A PASS · CLICK TO BOOK</p>
                 </div>
@@ -6713,8 +6758,8 @@ export default function App() {
                     const meta: Record<PassId, { term: string; tag: string }> = {
                       hackathon: { term: '24-HOUR · TEAMS OF 2 – 4', tag: 'FLAGSHIP' },
                       exclusive: { term: '2-DAY · ALL ACCESS', tag: 'ALL ACCESS' },
-                      oneday: { term: '1-DAY · FEB 4 OR 5', tag: 'DAY PASS' },
-                      twoday: { term: '2-DAY · FEB 4 & 5', tag: 'BOTH DAYS' }
+                      oneday: { term: '1-DAY · FEB 5 OR 6', tag: 'DAY PASS' },
+                      twoday: { term: '2-DAY · FEB 5 & 6', tag: 'BOTH DAYS' }
                     };
                     const on = deckPass === i;
                     return (
@@ -6965,7 +7010,7 @@ export default function App() {
                     <Ticket className="w-3 h-3" /> FEST PASS REGISTRATION
                   </div>
                   <h3 className="text-2xl font-black uppercase">GET YOUR FEST PASS</h3>
-                  <p className="text-xs text-slate-400">OPTIMUS '27 · KPR Institute of Engineering and Technology · Feb 4 – 5, 2027</p>
+                  <p className="text-xs text-slate-400">OPTIMUS '27 · KPR Institute of Engineering and Technology · Feb 5 – 6, 2027</p>
                 </div>
 
                 <div className="space-y-3 pt-2">
@@ -7074,7 +7119,7 @@ export default function App() {
                     const check = memberChecks[i];
                     const status: Record<MemberCheck, [string, string]> = {
                       'ok': ['text-emerald-400', 'VERIFIED'],
-                      'bad-format': ['text-slate-500', 'ID FORMAT: OPT27-00000'],
+                      'bad-format': ['text-slate-500', 'ID FORMAT: OPT27-0000'],
                       'not-found': ['text-rose-400', 'NO SUCH OPTIMUS ID'],
                       'name-mismatch': ['text-rose-400', 'NAME DOES NOT MATCH THIS ID'],
                       'duplicate': ['text-rose-400', 'ALREADY IN TEAM'],
@@ -7093,7 +7138,7 @@ export default function App() {
                         </div>
                         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
                           <input
-                            type="text" required placeholder="OPT27-00000" spellCheck={false}
+                            type="text" required placeholder="OPT27-0000" spellCheck={false} autoCapitalize="characters"
                             aria-label={`Member ${i + 2} Optimus ID`}
                             value={m.id}
                             onChange={(e) => setMember({ id: e.target.value.toUpperCase() })}
@@ -7202,7 +7247,7 @@ export default function App() {
                 </div>
               </button>
               <p className="text-sm leading-relaxed text-slate-300">
-                National Level Techno Fest at KPR Institute of Engineering and Technology, Coimbatore. Four arenas, ten-plus events and a 24-hour flagship hackathon<br />on Feb 4 – 5, 2027.
+                National Level Techno Fest at KPR Institute of Engineering and Technology, Coimbatore. Four arenas, ten-plus events and a 24-hour flagship hackathon<br />on Feb 5 – 6, 2027.
               </p>
             </div>
             <div className="flex items-center gap-4 self-start rounded-full border border-slate-700/80 px-5 py-2.5">
@@ -7240,7 +7285,7 @@ export default function App() {
                 title: 'VENUE',
                 links: [
                   { label: 'KPR INSTITUTE OF ENGINEERING AND TECHNOLOGY' },
-                  { label: 'COIMBATORE · FEB 4 – 5, 2027' },
+                  { label: 'COIMBATORE · FEB 5 – 6, 2027' },
                   { label: 'GET DIRECTIONS', href: VENUE_MAP },
                   { label: 'ADD TO CALENDAR', href: FEST_ICS, download: 'optimus27.ics' }
                 ]
@@ -7273,6 +7318,28 @@ export default function App() {
               </div>
             ))}
           </div>
+
+          {/* Social links, shown only for the networks an admin has added */}
+          {SOCIAL_NETWORKS.some((n) => SOCIAL[n.id]) && (
+            <div className="mt-10 flex flex-wrap items-center gap-4">
+              <p className="font-plex text-[11px] font-semibold tracking-[0.35em] text-slate-500">FOLLOW US</p>
+              <div className="flex items-center gap-3">
+                {SOCIAL_NETWORKS.filter((n) => SOCIAL[n.id]).map(({ id, label, icon: Icon }) => (
+                  <a
+                    key={id}
+                    href={SOCIAL[id]}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`OPTIMUS '27 on ${label}`}
+                    title={label}
+                    className="w-11 h-11 rounded-full border border-slate-700/80 flex items-center justify-center text-slate-300 hover:text-white hover:border-amber-400/70 hover:bg-amber-400/10 transition-colors"
+                  >
+                    <Icon className="w-5 h-5" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="mt-12 h-px bg-slate-800/80" />
 

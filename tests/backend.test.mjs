@@ -72,12 +72,45 @@ before(async () => {
 
 const idOf = async (k) => (await as('admin', 'select optimus_id from public.profiles where user_id = $1', [users[k].id]))[0].optimus_id;
 
-test('Optimus IDs are issued once, in order, and names must be capitals', async () => {
-  assert.equal(await idOf('asha'), 'OPT27-00001');
-  assert.equal((await rpc('asha', 'issue_optimus_id', 'SOMEONE ELSE', '1234567', 'X')).optimus_id, 'OPT27-00001');
+test('Optimus IDs are random 1001-9999, issued once, never shared, and names must be capitals', async () => {
+  const ids = await Promise.all(['asha', 'ben', 'cara', 'dev', 'eli'].map(idOf));
+  for (const id of ids) {
+    assert.match(id, /^OPT27-\d{4}$/);
+    const n = Number(id.slice(6));
+    assert.ok(n >= 1001 && n <= 9999, id);
+  }
+  assert.equal(new Set(ids).size, ids.length);
+  // asking again keeps the same ID
+  assert.equal((await rpc('asha', 'issue_optimus_id', 'SOMEONE ELSE', '1234567', 'X')).optimus_id, ids[0]);
   await addUser('zed', 'zed@x.test');
   await fails(rpc('zed', 'issue_optimus_id', 'lower case', '9876543210', 'KPR'), /CAPITAL/);
   await fails(as(null, `select public.issue_optimus_id('A','1','K')`), /permission denied/);   // signed-out callers cannot call it
+});
+
+test('a number is reused only after its participant is deleted; when all are taken, sign-up stops', async () => {
+  // fill every free number with placeholder participants, leaving exactly one: 5000
+  await db.exec(`
+    insert into auth.users (id) select gen_random_uuid() from generate_series(1, 9000);
+    with free as (
+      select n, row_number() over () as r from generate_series(1001, 9999) n
+      where n <> 5000 and not exists (select 1 from public.profiles where optimus_id = 'OPT27-' || n)),
+    spare as (
+      select u.id, row_number() over () as r from auth.users u where not exists (select 1 from public.profiles p where p.user_id = u.id))
+    insert into public.profiles (user_id, optimus_id, name, email, phone, college)
+    select s.id, 'OPT27-' || f.n, 'FILLER', 'filler@x.test', '0000000', 'X' from free f join spare s using (r);`);
+  await addUser('last', 'last@x.test');
+  assert.equal((await rpc('last', 'issue_optimus_id', 'LAST ONE', '9876543210', 'KPR')).optimus_id, 'OPT27-5000');
+  await addUser('late', 'late@x.test');
+  await fails(rpc('late', 'issue_optimus_id', 'TOO LATE', '9876543210', 'KPR'), /All Optimus IDs are taken/);
+
+  // deleting a participant frees their number for the next person
+  const freed = (await db.query(`select optimus_id from public.profiles where name = 'FILLER' limit 1`)).rows[0].optimus_id;
+  await db.query(`delete from public.profiles where optimus_id = $1`, [freed]);
+  assert.equal((await rpc('late', 'issue_optimus_id', 'TOO LATE', '9876543210', 'KPR')).optimus_id, freed);
+
+  await db.exec(`delete from public.profiles where name in ('FILLER', 'LAST ONE', 'TOO LATE');
+                 delete from auth.users u where not exists (select 1 from public.profiles p where p.user_id = u.id)
+                   and u.id not in (${Object.values(users).map((u) => `'${u.id}'`).join(',')})`);
 });
 
 test('strangers see nothing; people see only their own rows; admins see all', async () => {
@@ -149,9 +182,9 @@ test('admin delete frees the places again', async () => {
 
 test('QR tokens: signed, short-lived, and the scan rules hold', async () => {
   const token = await rpc('dev', 'qr_token');
-  assert.match(token, /^OPTIMUS27\|OPT27-\d{5}\|\d+\|[A-Z0-9,]*\|[0-9a-f]{20}$/);
-  // the QR itself carries the booked events (dev booked Paper, Technical Workshop, Quiz & Fun), in day order
-  assert.deepEqual(token.split('|')[3].split(',').sort(), ['PA', 'QZ', 'W1']);
+  assert.match(token, /^OPTIMUS27\|OPT27-\d{4}\|\d+\|[A-Z0-9,]*\|[0-9a-f]{20}$/);
+  // the QR itself carries the booked events (dev booked Paper, Technical Workshop, IPL Auction), in day order
+  assert.deepEqual(token.split('|')[3].split(',').sort(), ['IP', 'PA', 'W1']);
   assert.equal((await rpc('ben', 'qr_token')).split('|')[3], 'HK');
 
   // only staff can scan; coordinators only their own events
@@ -162,7 +195,7 @@ test('QR tokens: signed, short-lived, and the scan rules hold', async () => {
   // forged and expired codes are refused
   const parts = token.split('|');
   await fails(rpc('gate', 'scan', `${parts[0]}|${parts[1]}|${parts[2]}|${parts[3]}|${'0'.repeat(20)}`, 'entry', null, 0), /not valid/);
-  await fails(rpc('gate', 'scan', `${parts[0]}|OPT27-00001|${parts[2]}|${parts[3]}|${parts[4]}`, 'entry', null, 0), /not valid/);
+  await fails(rpc('gate', 'scan', `${parts[0]}|OPT27-1000|${parts[2]}|${parts[3]}|${parts[4]}`, 'entry', null, 0), /not valid/);
   // adding an event to the QR by hand breaks the signature
   await fails(rpc('gate', 'scan', `${parts[0]}|${parts[1]}|${parts[2]}|${parts[3]},GM|${parts[4]}`, 'entry', null, 0), /not valid/);
   const old = (await db.query(`select 'OPTIMUS27|' || $1 || '|' || (extract(epoch from now())::bigint - 5) || '||' ||
@@ -183,7 +216,7 @@ test('QR tokens: signed, short-lived, and the scan rules hold', async () => {
   // an event the person never booked, and the wrong day
   assert.equal((await rpc('admin', 'scan', token, 'event', 'gaming', 0)).status, 'not-registered');
   const nr = await rpc('admin', 'scan', token, 'event', 'gaming', 0);
-  assert.deepEqual(nr.registered.sort(), ['Paper Presentation', 'Quiz & Fun Events', 'Technical Workshop']);
+  assert.deepEqual(nr.registered.sort(), ['IPL Auction', 'Paper Presentation', 'Technical Workshop']);
   assert.equal((await rpc('admin', 'scan', token, 'event', 'paper', 1)).status, 'wrong-day');
   assert.equal((await rpc('admin', 'scan', token, 'event', 'paper', 0)).status, 'marked');
 
@@ -223,6 +256,118 @@ test('attendance shows on My Pass, undo works, and certificates follow attendanc
   const t = await rpc('dev', 'qr_token');
   assert.equal((await rpc('admin', 'scan', t, 'event', 'paper', 0)).status, 'marked');
   assert.equal((await as('admin', `select count(*)::int as c from public.attendance where event_id = 'paper'`))[0].c, 2);
+});
+
+test('attendance-portal access by Optimus ID: admin adds and removes it, and it never opens the admin panel', async () => {
+  const eli = await idOf('eli');
+  const t = await rpc('dev', 'qr_token');
+  await fails(rpc('eli', 'lookup_participant', t), /not on the staff list/);
+  assert.deepEqual(await rpc('eli', 'my_access'), { admin: false, super: false, scanner: false, role: null, event_ids: [] });
+
+  // only admins can manage it; bad and unknown IDs, admins and duplicates are refused
+  await fails(rpc('asha', 'admin_grant_scanner', eli), /Not allowed/);
+  await fails(rpc('gate', 'admin_list_scanners'), /Not allowed/);
+  await fails(rpc('admin', 'admin_grant_scanner', 'nope'), /valid Optimus ID/);
+  await fails(rpc('admin', 'admin_grant_scanner', 'OPT27-99999'), /No participant/);
+  await rpc('admin', 'issue_optimus_id', 'SANTHOSH S', '9876543210', 'KPR');
+  await fails(rpc('admin', 'admin_grant_scanner', await idOf('admin')), /belongs to an admin/);
+  assert.equal((await rpc('admin', 'admin_grant_scanner', eli.toLowerCase())).name, 'ELI M');
+  await fails(rpc('admin', 'admin_grant_scanner', eli), /already has/);
+  const list = await rpc('admin', 'admin_list_scanners');
+  assert.deepEqual(list.map((g) => [g.optimus_id, g.granted_by]), [[eli, 'srsanthosh7117@gmail.com']]);
+
+  // the participant can now scan gate entry and any event, but sees no admin data
+  assert.deepEqual(await rpc('eli', 'my_access'), { admin: false, super: false, scanner: true, role: 'scanner', event_ids: [] });
+  assert.equal((await rpc('eli', 'lookup_participant', t)).name, 'DEV P');
+  assert.equal((await rpc('eli', 'scan', t, 'event', 'workshop-core', 0)).status, 'marked');
+  assert.equal((await rpc('eli', 'unmark_attendance', await idOf('dev'), 'event', 'workshop-core', 0)).status, 'unmarked');
+  assert.equal((await as('eli', 'select * from public.profiles')).length, 1);   // only their own
+  assert.equal((await as('eli', 'select * from public.attendance')).length, 0);
+  await fails(rpc('eli', 'admin_list_scanners'), /Not allowed/);
+  await fails(rpc('eli', 'admin_grant_scanner', await idOf('asha')), /Not allowed/);
+
+  // even an admin e-mail that somehow had portal access is not treated as an admin
+  await db.exec(`insert into public.staff values ('eli@x.test', 'admin', '{}') on conflict (email) do update set role = 'admin'`);
+  assert.equal((await rpc('eli', 'my_access')).admin, false);
+  await fails(rpc('eli', 'admin_list_scanners'), /Not allowed/);
+  await db.exec(`delete from public.staff where email = 'eli@x.test'`);
+
+  // removing it takes the portal away again
+  await fails(rpc('asha', 'admin_revoke_scanner', eli), /Not allowed/);
+  await rpc('admin', 'admin_revoke_scanner', eli);
+  await fails(rpc('admin', 'admin_revoke_scanner', eli), /does not have/);
+  await fails(rpc('eli', 'lookup_participant', t), /not on the staff list/);
+  assert.deepEqual(await rpc('admin', 'admin_list_scanners'), []);
+  await fails(as('eli', 'select * from public.scanner_access'), /permission denied/);
+});
+
+test('admins add and remove admins; portal access and admin never mix', async () => {
+  const ben = await idOf('ben');
+  await fails(rpc('ben', 'admin_list_admins'), /Not allowed/);
+  await fails(rpc('ben', 'admin_add_admin', 'ben@x.test'), /Not allowed/);
+  assert.deepEqual((await rpc('admin', 'admin_list_admins')).map((a) => [a.email, a.me]),
+    [['work.sanjai26@gmail.com', false], ['srsanthosh7117@gmail.com', true]]);
+
+  // by Optimus ID: ben becomes an admin and can manage admins himself
+  await fails(rpc('admin', 'admin_add_admin', 'hello'), /Optimus ID .* or a Google e-mail/);
+  await fails(rpc('admin', 'admin_add_admin', 'OPT27-99999'), /No participant/);
+  assert.equal((await rpc('admin', 'admin_add_admin', ben)).email, 'ben@x.test');
+  await fails(rpc('admin', 'admin_add_admin', 'BEN@x.test'), /already an admin/);
+  assert.equal((await rpc('ben', 'my_access')).admin, true);
+  assert.equal((await as('ben', 'select * from public.profiles')).length > 1, true);   // sees everyone now
+  assert.equal((await rpc('ben', 'admin_list_admins')).find((a) => a.email === 'ben@x.test').name, 'BEN K');
+
+  // by e-mail, upgrading a gate volunteer; an admin cannot be given portal access, nor a portal user made admin
+  await rpc('ben', 'admin_add_admin', 'gate@kpr.test');
+  assert.equal((await as('admin', `select role from public.staff where email = 'gate@kpr.test'`))[0].role, 'admin');
+  await fails(rpc('admin', 'admin_grant_scanner', ben), /belongs to an admin/);
+  await rpc('admin', 'admin_grant_scanner', await idOf('cara'));
+  await fails(rpc('admin', 'admin_add_admin', await idOf('cara')), /attendance-portal access/);
+  await rpc('admin', 'admin_revoke_scanner', await idOf('cara'));
+
+  // nobody removes themselves; removal is immediate
+  await fails(rpc('ben', 'admin_remove_admin', 'ben@x.test'), /cannot remove yourself/);
+  await fails(rpc('admin', 'admin_remove_admin', 'nobody@x.test'), /not an admin/);
+  await rpc('ben', 'admin_remove_admin', 'gate@kpr.test');
+  await rpc('admin', 'admin_remove_admin', 'BEN@x.test');
+  assert.equal((await rpc('ben', 'my_access')).admin, false);
+  await fails(rpc('ben', 'admin_list_admins'), /Not allowed/);
+  await db.exec(`insert into public.staff values ('gate@kpr.test', 'gate', '{}')`);   // put the gate volunteer back
+});
+
+test('super admin: always an admin with every permission, and cannot be removed', async () => {
+  await addUser('sanjai', 'work.sanjai26@gmail.com');
+  const access = await rpc('sanjai', 'my_access');
+  assert.deepEqual([access.admin, access.super, access.scanner, access.role], [true, true, false, 'admin']);
+  assert.equal((await rpc('admin', 'my_access')).super, false);
+  const list = await rpc('admin', 'admin_list_admins');
+  assert.deepEqual([list[0].email, list[0].super], ['work.sanjai26@gmail.com', true]);   // listed first
+
+  // nobody can remove the super admin, not even with a direct table delete
+  await fails(rpc('admin', 'admin_remove_admin', 'work.sanjai26@gmail.com'), /super admin cannot be removed/);
+  await fails(rpc('sanjai', 'admin_remove_admin', 'work.sanjai26@gmail.com'), /super admin cannot be removed/);
+  await as('admin', `delete from public.staff where email = 'work.sanjai26@gmail.com'`);
+  assert.equal((await rpc('sanjai', 'my_access')).admin, true);
+  assert.equal((await as('sanjai', 'select * from public.profiles')).length > 1, true);
+  await fails(as('sanjai', `update public.settings set value = 'x' where key = 'super_admin'`), /permission denied/);
+
+  // every permission: manage admins and portal access, scan any event
+  await rpc('sanjai', 'admin_add_admin', 'dev@x.test');
+  await rpc('sanjai', 'admin_remove_admin', 'dev@x.test');
+  await rpc('sanjai', 'issue_optimus_id', 'SANJAI S', '9876543210', 'KPR');
+  await fails(rpc('admin', 'admin_grant_scanner', await idOf('sanjai')), /belongs to an admin/);
+  const t = await rpc('dev', 'qr_token');
+  assert.equal((await rpc('sanjai', 'lookup_participant', t)).name, 'DEV P');
+  assert.equal((await rpc('sanjai', 'scan', t, 'event', 'gaming', 1)).status, 'not-registered');
+
+  // running the schema again puts the super admin's row back, but not a removed ordinary admin
+  const schema = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
+  await db.exec(schema);
+  assert.equal((await as('sanjai', `select role from public.staff where email = 'work.sanjai26@gmail.com'`))[0].role, 'admin');
+  await rpc('sanjai', 'admin_remove_admin', 'srsanthosh7117@gmail.com');
+  await db.exec(schema);
+  assert.deepEqual((await rpc('sanjai', 'admin_list_admins')).map((a) => a.email), ['work.sanjai26@gmail.com']);
+  await rpc('sanjai', 'admin_add_admin', 'srsanthosh7117@gmail.com');
 });
 
 test('coordinator flow: look up the QR, then YES or NO', async () => {

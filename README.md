@@ -1,7 +1,7 @@
 # OPTIMUS '27 — National Level Techno Fest
 
 Official website for **OPTIMUS '27**, the national-level techno fest of
-**KPR Institute of Engineering and Technology**, Coimbatore — **Feb 4–5, 2027**.
+**KPR Institute of Engineering and Technology**, Coimbatore — **Feb 5–6, 2027**.
 
 The site is themed around the Transformers: a live 3D stage of four leaders, each
 commanding one arena of events. Visitors enter through an animated gate, explore
@@ -36,7 +36,7 @@ the arenas, pick a fest pass and register.
   | Bumblebee | 24-hour Hackathon (flagship) | Bumblebee Hackathon | ₹60,000 |
   | Megatron | Presentation Arena | Paper, project, poster and pitch presentations | ₹40,000 |
   | Shockwave | Hands-on Workshops | Three mentor-led workshop tracks | Certificate |
-  | Ratchet | Non-Technical Zone | Photography/reels, gaming, quiz & fun events | ₹9,000 |
+  | Ratchet | Non-Technical Zone | Photography/reels, gaming, IPL auction | ₹9,000 |
 
 - **Fest passes** with an in-page registration form (hackathon teams register together):
 
@@ -47,7 +47,7 @@ the arenas, pick a fest pass and register.
   | One-Day Pass | ₹300 per person | 1 presentation, 1 workshop, 1 non-technical event on one day |
   | Two-Day Pass | ₹400 per person | 2 presentations, 2 workshops, 2 non-technical events |
 
-- **Optimus ID & My Pass** (`/#mypass`) — a personal fest ID (e.g. `OPT27-00142`) with a
+- **Optimus ID & My Pass** (`/#mypass`) — a personal fest ID (e.g. `OPT27-4821`) with a
   renewing QR code for gate and event check-in, plus your booked events and attendance. See [Sign-in, registration, QR attendance and certificates](#sign-in-registration-qr-attendance-and-certificates).
 - **Certificates** (`/#certificate`) — after the fest, download one participation certificate per
   event you attended; booked events you missed say *You didn't attend this event*.

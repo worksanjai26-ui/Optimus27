@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 import App from './App';
 import { restoreReturnHash } from './supabase';
 import './index.css';
@@ -19,7 +19,11 @@ const path = window.location.pathname.replace(/\/+$/, '');
 const isAdmin = path === base + '/admin' || window.location.hash === '#admin';
 const isScan = path === base + '/scan' || window.location.hash === '#scan';
 
-createRoot(document.getElementById('root')!).render(
+// One React root for the page. On the dev server a code change can run this file again; reusing the root
+// re-renders in place instead of starting a second copy of the site below the first.
+const w = window as typeof window & { __optimusRoot?: Root };
+const root = (w.__optimusRoot ??= createRoot(document.getElementById('root')!));
+root.render(
   <React.StrictMode>
     {isAdmin ? <Suspense fallback={null}><AdminPage /></Suspense>
       : isScan ? <Suspense fallback={null}><ScanPage /></Suspense>

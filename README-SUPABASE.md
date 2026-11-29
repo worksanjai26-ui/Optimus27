@@ -75,7 +75,7 @@ delete from public.staff where email = 'quiz.lead@gmail.com';
 ```
 
 Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `workshop-core`, `workshop-track-2`,
-`workshop-track-3`, `photography`, `gaming`, `quiz-fun`.
+`workshop-track-3`, `photography`, `gaming`, `quiz-fun` (the IPL Auction; the id stayed the same when it was renamed).
 
 ## The scanner and the admin panel
 
@@ -95,9 +95,9 @@ Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `worksho
 ## Before the fest
 
 - Supabase pauses a free project after about a week without use. Open the dashboard (or the site) in the days before
-  Feb 4 and, if it says *Paused*, press *Restore*.
+  Feb 5 and, if it says *Paused*, press *Restore*.
 - Try the whole flow once with test Google accounts: register, gate scan, event scan, certificate
-  (locally, `?certdemo` opens the certificate page before Feb 6).
+  (locally, `?certdemo` opens the certificate page before Feb 7).
 - Payment is not part of this yet; registrations only record the amount due.
 
 ## Testing
