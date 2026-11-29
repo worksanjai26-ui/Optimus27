@@ -371,13 +371,13 @@ export const HEROES: Hero[] = [
         id: 'paper',
         title: 'PAPER PRESENTATION',
         tag: 'Technical Research',
-        team: '1 – 3 Members',
+        team: '2 – 3 Members',
         prize: '₹10,000',
         split: [5000, 3000, 2000],
-        desc: 'Present your original research or technical paper to an expert panel. Shortlisted on abstract, judged on originality, depth and how well you defend your work in the Q&A.',
+        desc: 'Present your original research or technical paper to an expert panel. Judged on originality, depth and how well you explain and defend your work.',
         rules: [
-          'IEEE format abstract for screening',
-          '8-minute presentation + Q&A',
+          'Original research or technical work only',
+          '5-minute presentation + Q&A',
           'Plagiarism check enforced'
         ]
       },
@@ -385,7 +385,7 @@ export const HEROES: Hero[] = [
         id: 'project',
         title: 'PROJECT PRESENTATION',
         tag: 'Technical Prototype · Working Model',
-        team: '1 – 3 Members',
+        team: '2 – 3 Members',
         prize: '₹10,000',
         split: [5000, 3000, 2000],
         desc: 'Bring a working model or prototype and demo it live. Walk the judges through the problem, your build and its real-world impact.',
@@ -399,10 +399,10 @@ export const HEROES: Hero[] = [
         id: 'poster',
         title: 'POSTER PRESENTATION',
         tag: 'Technical Visual · Poster Design',
-        team: '1 – 3 Members',
+        team: '2 – 3 Members',
         prize: '₹10,000',
         split: [5000, 3000, 2000],
-        desc: 'Tell a complete technical story on a single poster, then walk the judges through it. Clarity, creativity and depth of concept win the arena.',
+        desc: 'Tell a complete technical story on a single poster, then walk the judges through it. Clarity, creativity and depth of concept carry the most weight.',
         rules: [
           'Single poster (A1 / as specified)',
           '5-minute walkthrough to judges',
@@ -413,11 +413,11 @@ export const HEROES: Hero[] = [
         id: 'presentation-4',
         title: 'PITCH PRESENTATION',
         tag: 'Startup & Business Pitch',
-        team: '1 – 3 Members',
+        team: '2 – 3 Members',
         prize: '₹10,000',
         split: [5000, 3000, 2000],
-        desc: 'Pitch a startup or product idea to the panel. Cover the problem, market, solution and business model in a tight, timed pitch — then hold your ground in the Q&A.',
-        rules: ['5-minute pitch + 3-minute Q&A', 'Pitch deck of up to 10 slides', 'Prototype or mock-ups welcome']
+        desc: 'Pitch a startup or product idea to the panel. Cover the problem, market, solution and business model in a tight, timed pitch.',
+        rules: ['5-minute pitch', 'A short, focused pitch deck: problem, solution, market and business model', 'Prototype or mock-ups welcome']
       }
     ]
   },
@@ -437,26 +437,33 @@ export const HEROES: Hero[] = [
     events: [
       {
         id: 'workshop-core',
-        title: 'TECHNICAL WORKSHOP',
-        tag: 'Hands-on Lab · Beginner Friendly',
+        title: 'AUGMENTX',
+        tag: 'AR / VR · Hands-on Augmented Reality',
         team: 'Individual',
         prize: 'Certificate of Completion',
-        desc: 'Instructor-led, hands-on workshop with live exercises and take-home resources. Beginner friendly and mentor supported, with a certificate on completion.',
+        extra: [
+          { label: 'Day', value: 'Day 1 · Feb 5' },
+          { label: 'Resource person', value: 'Mr. MUNIRATHINAM T, Assistant Professor' }
+        ],
+        desc: 'A hands-on augmented reality workshop: build AR experiences step by step with live exercises, from the basics of AR / VR to a working demo you take home. Beginner friendly, with a certificate on completion.',
         rules: [
           'Bring your own laptop',
-          'Limited seats — pre-registration required',
+          'Limited seats',
           'Certificate on full attendance'
         ]
       },
       {
         id: 'workshop-track-2',
-        title: 'WORKSHOP — TRACK 2',
-        tag: 'Hands-on Lab · AI/ML, IoT, Cloud or Security',
+        title: 'CYBERMOTION',
+        tag: 'Cyber Security in Autonomous Vehicles',
         team: 'Individual',
         prize: 'Certificate of Completion',
-        desc: 'A second hands-on track on an in-demand stack — AI/ML, IoT & Robotics, Cloud/DevOps or Cybersecurity. Build alongside a mentor and leave with working code.',
-        rules: ['Bring your own laptop', 'Pre-registration required', 'Topic & mentor: TBA'],
-        placeholder: true
+        extra: [
+          { label: 'Day', value: 'Day 2 · Feb 6' },
+          { label: 'Resource person', value: 'Dr. VISHNU KUMAR K, Professor' }
+        ],
+        desc: 'How self-driving and connected vehicles are attacked and defended: the threats to their sensors, networks and control systems, and the security practices that keep them safe on the road. Hands-on, with a certificate on completion.',
+        rules: ['Bring your own laptop', 'Limited seats', 'Certificate on full attendance']
       }
     ]
   },
@@ -477,23 +484,23 @@ export const HEROES: Hero[] = [
     events: [
       {
         id: 'photography',
-        title: 'PHOTOGRAPHY / REELS',
-        tag: 'Creative · Photography & Reels',
+        title: 'PHOTOGRAPHY',
+        tag: 'Creative · Photography',
         team: 'Individual',
         prize: '₹3,000',
         split: [1500, 1000, 500],
-        desc: 'Capture the spirit of OPTIMUS \'27 through your lens — a photo series or a 30-second reel shot on the fest floor. Judged on storytelling, composition and creativity.',
+        desc: 'Capture the spirit of OPTIMUS \'27 through your lens — a photo series shot on the fest floor. Judged on storytelling, composition and creativity.',
         rules: ['Original content shot during the fest', 'Phones and cameras both allowed', 'Submit before the deadline on the day']
       },
       {
         id: 'gaming',
         title: 'GAMING ARENA',
-        tag: 'E-Sports · Mobile & PC',
+        tag: 'E-Sports · Battle Royale',
         team: 'Solo / Squad',
         prize: '₹3,000',
         split: [1500, 1000, 500],
-        desc: 'Squad up for a knockout e-sports tournament. Bracket rounds run through the day, with the finals played live on the big screen.',
-        rules: ['Bring your own device (if applicable)', 'Bracket-based knockout', 'Fair play — cheating disqualifies the team']
+        desc: 'Drop in, loot up and be the last one standing. Classic battle royale matches run through the day, with placement and kills deciding the leaderboard and the final match played live on the big screen.',
+        rules: ['Bring your own device', 'Classic battle royale (BR) matches', 'Fair play — cheating disqualifies the team']
       },
       {
         id: 'quiz-fun',   // id kept from the earlier quiz event: bookings, attendance and QR codes refer to it
@@ -504,12 +511,14 @@ export const HEROES: Hero[] = [
         split: [1500, 1000, 500],
         extra: [
           { label: 'Format', value: 'Live mock auction' },
-          { label: 'Purse', value: 'Virtual, equal for every franchise' }
+          { label: 'Purse', value: 'Virtual, equal for every franchise' },
+          { label: 'Squad size', value: '20 players' },
+          { label: 'Overseas limit', value: '6 players' }
         ],
         desc: 'Step into the owner\'s seat. Each team runs an IPL franchise with a virtual purse, bids live against rival owners for real cricketers and builds the strongest squad within the rules. Cricket knowledge, strategy and nerve under the hammer win it.',
         rules: [
           'Every franchise starts with the same virtual purse',
-          'Build a full squad within the auction rules (squad size, overseas limit)',
+          'Build a squad of 20 players, with at most 6 overseas players',
           'Squads are rated on balance and value — the strongest squad wins'
         ]
       }
@@ -4145,6 +4154,70 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 /* Announcements: plain dark steel between the techno-fest page and the prizes (both meet it on #03050b) */
 .ann-sec { background: #03050b; }
 
+/* Timeline: sticky title on the left, a rail on the right that fills as it scrolls past */
+.tl-sec { background: #03050b; }
+.tl-sec::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(60rem 30rem at 85% 0%, rgba(245,158,11,.07), transparent 70%); }
+.tl-block { display: grid; gap: 2.25rem; }
+.tl-block + .tl-block { margin-top: 5.5rem; }
+@media (min-width: 1024px) {
+  .tl-block { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: start; }
+  .tl-head { position: sticky; top: 7rem; }
+}
+.tl-num { font-family: ui-monospace, monospace; font-size: .75rem; font-weight: 700; color: #fbbf24; letter-spacing: .2em;
+  padding-bottom: 2px; border-bottom: 2px solid rgba(251,191,36,.6); }
+.tl-big { margin-top: .9rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase;
+  font-size: clamp(3.4rem, 9vw, 6.25rem); line-height: .9; letter-spacing: .01em;
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 55%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 18px rgba(245,158,11,.25)); }
+.tl-sub { margin-top: 1.1rem; color: #94a3b8; font-size: .95rem; max-width: 24rem; }
+.tl-sub p { margin-top: .75rem; }
+.tl-tabs { display: inline-flex; gap: .4rem; padding: .3rem; border: 1px solid #1e293b; background: rgba(2,6,23,.8);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.tl-tab { padding: .55rem 1rem; font-family: ui-monospace, monospace; font-size: .7rem; font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
+  color: #94a3b8; transition: color .2s ease, background .2s ease; }
+.tl-tab:hover { color: #fff; }
+.tl-tab.is-on { color: #0b0f17; background: linear-gradient(180deg, #fde047, #f59e0b);
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
+
+.tl-rail { --tl-fill: 0px; position: relative; padding-left: 2.25rem; }
+.tl-rail::before, .tl-rail::after { content: ''; position: absolute; left: 7px; top: 8px; width: 2px; }
+.tl-rail::before { bottom: 0; background: linear-gradient(180deg, #334155, rgba(51,65,85,.15)); }
+.tl-rail::after { height: var(--tl-fill); background: linear-gradient(180deg, #fde047, #f59e0b 70%, #ea580c);
+  box-shadow: 0 0 10px rgba(245,158,11,.55); transition: height .25s ease-out; }
+.tl-item { position: relative; padding-bottom: 2.6rem; }
+.tl-item:last-child { padding-bottom: 0; }
+.tl-compact .tl-item { padding-bottom: 1.9rem; }
+.tl-compact .tl-item:last-child { padding-bottom: 0; }
+.tl-node { position: absolute; left: -2.25rem; top: 0; width: 16px; height: 16px; z-index: 1;
+  background: #0b1220; border: 2px solid #475569; transform: rotate(45deg) scale(.8);
+  transition: background .3s ease, border-color .3s ease, transform .3s ease, box-shadow .3s ease; }
+.tl-item.is-on .tl-node { background: #fbbf24; border-color: #fde68a; transform: rotate(45deg) scale(1);
+  box-shadow: 0 0 0 4px rgba(251,191,36,.15), 0 0 14px rgba(251,191,36,.7); }
+.tl-when { font-family: ui-monospace, monospace; font-size: .8rem; font-weight: 700; letter-spacing: .08em; color: #64748b;
+  line-height: 16px; transition: color .3s ease; }
+.tl-item.is-on .tl-when { color: #fbbf24; }
+.tl-title { margin-top: .35rem; font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 85%; font-size: 1.35rem; line-height: 1.2;
+  color: #cbd5e1; letter-spacing: .01em; transition: color .3s ease; }
+.tl-item.is-on .tl-title { color: #fff; }
+.tl-text { margin-top: .4rem; color: #94a3b8; font-size: .95rem; line-height: 1.6; }
+@media (min-width: 640px) {
+  .tl-item { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: 1.25rem; }
+  .tl-title { margin-top: -4px; }
+}
+.tl-times { margin-top: .8rem; display: grid; gap: .35rem; }
+.tl-times li { color: #e2e8f0; font-size: .95rem; }
+.tl-t { display: inline-block; min-width: 5.6rem; font-family: ui-monospace, monospace; font-size: .8rem; color: #fbbf24; }
+.tl-groups { margin-top: 1rem; display: grid; gap: .9rem; }
+.tl-group { padding: .85rem 1rem; border: 1px solid #1e293b; background: rgba(15,23,42,.55);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.tl-glabel { margin-bottom: .55rem; font-family: ui-monospace, monospace; font-size: .65rem; font-weight: 700; letter-spacing: .25em;
+  text-transform: uppercase; color: #64748b; }
+.tl-chip { padding: .3rem .7rem; border: 1px solid rgba(251,191,36,.35); background: rgba(251,191,36,.07); color: #fde68a;
+  font-size: .85rem; font-weight: 600; }
+.tl-note { margin-top: .55rem; color: #94a3b8; font-size: .85rem; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .tl-rail::after, .tl-node, .tl-when, .tl-title { transition: none; } }
+
 /* Passes: access-vault backdrop */
 .pv2-bg { background: radial-gradient(ellipse 65% 45% at 50% 30%, rgba(250,204,21,.07), transparent 70%),
   radial-gradient(ellipse 90% 60% at 50% 75%, rgba(34,211,238,.05), transparent 70%), linear-gradient(180deg, #03050b, #060a14 35%, #03050b); }
@@ -5589,6 +5662,156 @@ function SiteScrollbar({ hold }: { hold: boolean }) {
   );
 }
 
+/* ============================ TIMELINE ============================ */
+// Two timelines: the key dates (registration, then what runs on each day) and the hour-by-hour schedule, with
+// the event days and the 24-hour hackathon on two tabs. Each has a big sticky title on the left and a rail on the
+// right that fills in, node by node, as the visitor scrolls past it.
+type TlGroup = { label: string; items: string[]; note?: string };
+type TlItem = { when: string; title: string; text?: string; times?: [string, string][]; groups?: TlGroup[] };
+
+const KEY_DATES: TlItem[] = [
+  { when: '07 Dec', title: 'Registrations open', text: 'Passes go live on this site. Book early: workshop seats are limited.' },
+  { when: '29 Jan', title: 'Registrations close', text: 'Last day to book a pass and choose your events.' },
+  {
+    when: '05 Feb', title: 'Day 1',
+    times: [['09:30 AM', 'Inauguration'], ['10:30 AM', 'Hackathon']],
+    groups: [
+      { label: 'Workshop 1', items: ['AugmentX'], note: 'Hands-on Augmented Reality (AR / VR) · Mr. MUNIRATHINAM T, Assistant Professor' },
+      { label: 'Technical events', items: ['Pitch Presentation', 'Poster Presentation'] },
+      { label: 'Non-technical events', items: ['Photography', 'IPL Auction'] }
+    ]
+  },
+  {
+    when: '06 Feb', title: 'Day 2',
+    groups: [
+      { label: 'Workshop 2', items: ['CyberMotion'], note: 'Cyber Security in Autonomous Vehicles · Dr. VISHNU KUMAR K, Professor' },
+      { label: 'Technical events', items: ['Paper Presentation', 'Project Presentation'] },
+      { label: 'Non-technical events', items: ['Gaming Arena'] }
+    ]
+  }
+];
+const EVENT_DAY_SCHEDULE: TlItem[] = [
+  { when: '09:30 – 10:00 AM', title: 'Inauguration' },
+  { when: '10:00 AM', title: 'Technical events' },
+  { when: '11:30 AM – 1:00 PM', title: 'Workshop' },
+  { when: '1:00 PM', title: 'Lunch' },
+  { when: '2:00 PM', title: 'Non-technical events' }
+];
+const HACKATHON_SCHEDULE: TlItem[] = [
+  { when: '05 Feb · 10:00 AM', title: 'Hackathon starts' },
+  { when: '1:00 PM', title: 'Lunch' },
+  { when: '2:00 PM', title: 'Round 1', text: 'Idea presentation' },
+  { when: '8:00 PM', title: 'Dinner' },
+  { when: '06 Feb · 2:00 AM', title: 'Round 2', text: 'Elimination round' },
+  { when: '7:00 AM', title: 'Breakfast' },
+  { when: '8:00 AM', title: 'Round 3', text: 'Final prototype round' },
+  { when: '11:00 AM', title: 'Closing ceremony' }
+];
+
+// One rail. The fill and the lit nodes follow the scroll position directly (no React state per frame).
+function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }) {
+  const railRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const line = window.innerHeight * 0.62;   // a node lights once it passes this line
+      const r = rail.getBoundingClientRect();
+      const nodes = rail.querySelectorAll<HTMLElement>('.tl-node');
+      let fill = 0, last = 0;
+      nodes.forEach((n) => {
+        const y = n.getBoundingClientRect().top + 8 - r.top;
+        const on = r.top + y <= line;
+        n.parentElement!.classList.toggle('is-on', on);
+        last = y;
+      });
+      // the fill runs down to the line, capped at the last node
+      fill = Math.min(last, line - r.top);
+      rail.style.setProperty('--tl-fill', `${Math.max(0, fill)}px`);
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('scroll', queue); window.removeEventListener('resize', queue); };
+  }, [items]);
+  return (
+    <ol ref={railRef} className={`tl-rail ${compact ? 'tl-compact' : ''}`}>
+      {items.map((it, i) => (
+        <li key={`${it.when}-${i}`} className="tl-item">
+          <span className="tl-node" aria-hidden="true" />
+          <div className="tl-when">{it.when}</div>
+          <div className="tl-body">
+            <h3 className="tl-title">{it.title}</h3>
+            {it.text && <p className="tl-text">{it.text}</p>}
+            {it.times && (
+              <ul className="tl-times">
+                {it.times.map(([t, what]) => (
+                  <li key={what}><span className="tl-t">{t}</span>{what}</li>
+                ))}
+              </ul>
+            )}
+            {it.groups && (
+              <div className="tl-groups">
+                {it.groups.map((g) => (
+                  <div key={g.label} className="tl-group">
+                    <div className="tl-glabel">{g.label}</div>
+                    <div className="flex flex-wrap gap-2">
+                      {g.items.map((x) => <span key={x} className="tl-chip">{x}</span>)}
+                    </div>
+                    {g.note && <p className="tl-note">{g.note}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function TimelineSection() {
+  const [tab, setTab] = useState<'events' | 'hackathon'>('events');
+  const head = (n: string, label: string, title: React.ReactNode, sub: React.ReactNode) => (
+    <div className="tl-head">
+      <div className="inline-flex items-center gap-3">
+        <span className="tl-num">{n}</span>
+        <span className="lead-label text-xs sm:text-sm">{label}</span>
+      </div>
+      <h2 className="tl-big">{title}</h2>
+      <div className="tl-sub">{sub}</div>
+    </div>
+  );
+  return (
+    <section id="timeline" aria-label="Timeline" className="tl-sec relative scroll-mt-24">
+      <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pt-16 sm:pt-24">
+        <div className="tl-block">
+          {head('01', 'Timeline', <>KEY<br />DATES</>, <p>From registration to the two fest days, Feb 5 – 6, 2027. All times are in Indian Standard Time.</p>)}
+          <TimelineRail items={KEY_DATES} />
+        </div>
+        <div className="tl-block pb-20 sm:pb-28">
+          {head('02', 'Schedule', <>{tab === 'events' ? 'EVENT' : 'HACKATHON'}<br />SCHEDULE</>, (
+            <>
+              <div className="tl-tabs" role="tablist" aria-label="Schedule">
+                {([['events', 'Event days'], ['hackathon', 'Hackathon']] as const).map(([k, label]) => (
+                  <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`tl-tab ${tab === k ? 'is-on' : ''}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p>{tab === 'events' ? 'The same plan on Day 1 and Day 2.' : '24 non-stop hours, Feb 5 – 6.'}</p>
+            </>
+          ))}
+          <TimelineRail key={tab} items={tab === 'events' ? EVENT_DAY_SCHEDULE : HACKATHON_SCHEDULE} compact />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function FaqSection() {
   const [open, setOpen] = useState(0);
   const priced = (['hackathon', 'exclusive', 'twoday', 'oneday'] as PassId[]).map(passById);
@@ -6747,9 +6970,6 @@ export default function App() {
                 />
                 <span className="gate-sheen absolute inset-0 pointer-events-none" />
               </button>
-              <div className="gate-fade mt-4 inline-flex items-center gap-2 text-xs sm:text-sm font-mono font-bold tracking-[0.4em] text-amber-300">
-                <Zap className="w-4 h-4" fill="currentColor" aria-hidden="true" /> ENTER
-              </div>
             </div>
           </div>
         </div>
@@ -7277,6 +7497,8 @@ export default function App() {
                 </div>
               </div>
             </section>
+
+            <TimelineSection />
 
             <FaqSection />
             </div>

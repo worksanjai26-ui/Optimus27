@@ -36,13 +36,13 @@ create table if not exists public.events (
 alter table public.events add column if not exists code text unique;
 insert into public.events (id, title, kind, day, code) values
   ('hackathon',        'Bumblebee Hackathon',   'hackathon',    0, 'HK'),
-  ('paper',            'Paper Presentation',    'presentation', 0, 'PA'),
-  ('project',          'Project Presentation',  'presentation', 0, 'PJ'),
-  ('poster',           'Poster Presentation',   'presentation', 1, 'PO'),
-  ('presentation-4',   'Pitch Presentation',    'presentation', 1, 'PI'),
-  ('workshop-core',    'Technical Workshop',    'workshop',     0, 'W1'),
-  ('workshop-track-2', 'Workshop - Track 2',    'workshop',     1, 'W2'),
-  ('photography',      'Photography / Reels',   'nontech',      0, 'PH'),
+  ('paper',            'Paper Presentation',    'presentation', 1, 'PA'),
+  ('project',          'Project Presentation',  'presentation', 1, 'PJ'),
+  ('poster',           'Poster Presentation',   'presentation', 0, 'PO'),
+  ('presentation-4',   'Pitch Presentation',    'presentation', 0, 'PI'),
+  ('workshop-core',    'AugmentX Workshop',     'workshop',     0, 'W1'),
+  ('workshop-track-2', 'CyberMotion Workshop',  'workshop',     1, 'W2'),
+  ('photography',      'Photography',           'nontech',      0, 'PH'),
   ('quiz-fun',         'IPL Auction',           'nontech',      0, 'IP'),
   ('gaming',           'Gaming Arena',          'nontech',      1, 'GM')
 on conflict (id) do update set title = excluded.title, kind = excluded.kind, day = excluded.day, code = excluded.code;
