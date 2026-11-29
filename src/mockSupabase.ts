@@ -15,11 +15,12 @@ type State = {
   entry: number[];
 };
 const KEY = 'optimus27.mock';
+const SUPER = 'work.sanjai26@gmail.com';
 const load = (): State => {
   try { return { user: null, profile: null, passes: [], events: [], entry: [], ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
   catch { return { user: null, profile: null, passes: [], events: [], entry: [] }; }
 };
-const titleOf = (id: string) => id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+const titleOf = (id: string) => (id === 'quiz-fun' ? 'IPL Auction' : id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
 
 export const createMock = () => {
   let s = load();
@@ -29,12 +30,14 @@ export const createMock = () => {
 
   const fail = (message: string) => ({ data: null, error: { code: 'P0001', message } });
   const ok = (data: unknown) => ({ data, error: null });
+  let admins = ['srsanthosh7117@gmail.com', 'work.sanjai26@gmail.com'];
+  let scanners: { optimus_id: string; name: string; email: string; college: string; granted_by: string; granted_at: string }[] = [];
 
   const rpc = async (fn: string, a: Record<string, unknown> = {}) => {
     await new Promise((r) => setTimeout(r, 250));
     switch (fn) {
       case 'issue_optimus_id':
-        s.profile = { optimus_id: 'OPT27-00001', name: a.p_name as string, email: s.user!.email, phone: a.p_phone as string, college: a.p_college as string, created_at: new Date().toISOString() };
+        s.profile = { optimus_id: 'OPT27-1001', name: a.p_name as string, email: s.user!.email, phone: a.p_phone as string, college: a.p_college as string, created_at: new Date().toISOString() };
         save();
         return ok(s.profile);
       case 'check_members':
@@ -54,11 +57,11 @@ export const createMock = () => {
       case 'qr_token': {
         // Same shape as the real one: the booked events travel inside the QR (two-letter codes).
         const codes = s.events.map((e) => e.event_id.slice(0, 2).toUpperCase()).join(',');
-        return ok(`OPTIMUS27|OPT27-00001|${Math.floor(Date.now() / 1000) + 120}|${codes}|mockmockmockmockmock`);
+        return ok(`OPTIMUS27|OPT27-1001|${Math.floor(Date.now() / 1000) + 120}|${codes}|mockmockmockmockmock`);
       }
       case 'lookup_participant':
         return ok({
-          optimus_id: 'OPT27-00001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE',
+          optimus_id: 'OPT27-1001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE',
           manual: !String(a.p_code).startsWith('OPTIMUS27|'),
           events: [...s.events].sort((x, y) => x.day - y.day).map((e) => ({ event_id: e.event_id, title: titleOf(e.event_id), day: e.day, attended: e.attended })),
           entry_days: s.entry
@@ -73,7 +76,7 @@ export const createMock = () => {
       }
       case 'scan': {
         const day = a.p_day as number;
-        const base = { optimus_id: 'OPT27-00001', name: s.profile?.name ?? 'ASHA R', college: s.profile?.college ?? 'KPR INSTITUTE', manual: (a.p_manual as boolean | null) ?? !String(a.p_code).startsWith('OPTIMUS27|'), day };
+        const base = { optimus_id: 'OPT27-1001', name: s.profile?.name ?? 'ASHA R', college: s.profile?.college ?? 'KPR INSTITUTE', manual: (a.p_manual as boolean | null) ?? !String(a.p_code).startsWith('OPTIMUS27|'), day };
         if (a.p_mode === 'entry') {
           if (s.entry.includes(day)) return ok({ ...base, status: 'already', at: new Date().toISOString() });
           s.entry.push(day); save();
@@ -94,6 +97,40 @@ export const createMock = () => {
         save();
         return ok({ ok: true });
       }
+      case 'my_access':
+        return ok({ admin: true, super: s.user?.email === SUPER, scanner: false, role: 'admin', event_ids: [] });
+      case 'admin_list_scanners':
+        return ok(scanners);
+      case 'admin_grant_scanner': {
+        const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
+        if (!/^OPT27-\d{4,5}$/.test(id)) return fail('Enter a valid Optimus ID (for example OPT27-4821).');
+        if (scanners.some((g) => g.optimus_id === id)) return fail(`${id} already has attendance-portal access.`);
+        const name = id === 'OPT27-1001' ? s.profile?.name ?? 'ASHA RAMAN' : 'PREVIEW PARTICIPANT';
+        scanners.unshift({ optimus_id: id, name, email: `${id.toLowerCase()}@preview.test`, college: 'KPR INSTITUTE', granted_by: s.user?.email ?? '', granted_at: new Date().toISOString() });
+        return ok({ optimus_id: id, name });
+      }
+      case 'admin_revoke_scanner': {
+        const before = scanners.length;
+        scanners = scanners.filter((g) => g.optimus_id !== String(a.p_optimus_id).toUpperCase());
+        return scanners.length < before ? ok({ ok: true }) : fail('This Optimus ID does not have attendance-portal access.');
+      }
+      case 'admin_list_admins':
+        return ok([...admins].sort((x, y) => Number(y === SUPER) - Number(x === SUPER)).map((e) => ({ email: e, optimus_id: null, name: null, me: e === s.user?.email, super: e === SUPER })));
+      case 'admin_add_admin': {
+        const v = String(a.p_who ?? '').trim();
+        const email = /^OPT27-\d{4,5}$/i.test(v) ? `${v.toLowerCase()}@preview.test` : v.toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('Enter an Optimus ID (OPT27-4821) or a Google e-mail.');
+        if (admins.includes(email)) return fail(`${email} is already an admin.`);
+        admins.push(email);
+        return ok({ email, optimus_id: null, name: null });
+      }
+      case 'admin_remove_admin': {
+        const email = String(a.p_email).toLowerCase();
+        if (email === SUPER) return fail('The super admin cannot be removed.');
+        if (email === s.user?.email) return fail('You cannot remove yourself. Ask another admin to do it.');
+        admins = admins.filter((e) => e !== email);
+        return ok({ ok: true });
+      }
       default:
         return fail('Not available in preview mode.');
     }
@@ -105,7 +142,7 @@ export const createMock = () => {
     const result = () => {
       if (table === 'profiles') return single ? s.profile : s.profile ? [s.profile] : [];
       if (table === 'staff') return single ? { role: 'admin', event_ids: [] } : [];
-      const me = { optimus_id: 'OPT27-00001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE', email: s.user?.email ?? '', phone: s.profile?.phone ?? '' };
+      const me = { optimus_id: 'OPT27-1001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE', email: s.user?.email ?? '', phone: s.profile?.phone ?? '' };
       if (table === 'attendance' && s.profile) {
         const at = new Date().toISOString();
         const row = (kind: 'entry' | 'event', event_id: string | null, day: number) => ({ kind, event_id, day, scanned_at: at, scanned_by: 'gate@kpr.test', manual: true, profiles: me });
@@ -116,10 +153,49 @@ export const createMock = () => {
       }
       return single ? null : [];
     };
+    // Event edits (and the footer's social links) are kept in this browser, so they can be tried out.
+    const OV_KEY = 'optimus27.mock.overrides';
+    const readOv = (): Record<string, Record<string, unknown>> => { try { return JSON.parse(localStorage.getItem(OV_KEY) ?? '{}'); } catch { return {}; } };
+    let write: (() => void) | null = null;
     const builder: Record<string, unknown> = {};
-    for (const m of ['select', 'eq', 'order', 'returns', 'is', 'insert', 'update', 'delete', 'upsert']) builder[m] = () => builder;
+    for (const m of ['select', 'order', 'returns', 'is', 'insert', 'update']) builder[m] = () => builder;
+    builder.upsert = (row: { id: string; data: Record<string, unknown> }) => {
+      if (table === 'event_overrides') write = () => localStorage.setItem(OV_KEY, JSON.stringify({ ...readOv(), [row.id]: row.data }));
+      return builder;
+    };
+    // Announcements too, newest first.
+    const AN_KEY = 'optimus27.mock.announcements';
+    type An = { id: string; message: string; active: boolean; created_at: string };
+    const readAn = (): An[] => { try { return JSON.parse(localStorage.getItem(AN_KEY) ?? '[]'); } catch { return []; } };
+    const saveAn = (rows: An[]) => localStorage.setItem(AN_KEY, JSON.stringify(rows));
+    let anChange: Partial<An> | 'delete' | null = null;
+    if (table === 'announcements') {
+      builder.insert = (row: { message: string; active: boolean }) => {
+        write = () => saveAn([{ id: crypto.randomUUID(), message: row.message, active: row.active, created_at: new Date().toISOString() }, ...readAn()]);
+        return builder;
+      };
+      builder.update = (patch: Partial<An>) => { anChange = patch; write = () => {}; return builder; };
+    }
+    builder.delete = () => {
+      if (table === 'event_overrides') write = () => {};
+      if (table === 'announcements') { anChange = 'delete'; write = () => {}; }
+      return builder;
+    };
+    builder.eq = (col: string, val: string) => {
+      if (table === 'event_overrides' && write && col === 'id') write = () => { const o = readOv(); delete o[val]; localStorage.setItem(OV_KEY, JSON.stringify(o)); };
+      if (table === 'announcements' && anChange && col === 'id') {
+        const change = anChange;
+        write = () => saveAn(change === 'delete' ? readAn().filter((a) => a.id !== val) : readAn().map((a) => (a.id === val ? { ...a, ...change } : a)));
+      }
+      return builder;
+    };
     builder.maybeSingle = () => { single = true; return builder; };
-    builder.then = (res: (v: unknown) => unknown) => Promise.resolve(ok(result())).then(res);
+    builder.then = (res: (v: unknown) => unknown) => {
+      if (write) { write(); return Promise.resolve(ok(null)).then(res); }
+      if (table === 'event_overrides') return Promise.resolve(ok(Object.entries(readOv()).map(([id, data]) => ({ id, data })))).then(res);
+      if (table === 'announcements') return Promise.resolve(ok(readAn())).then(res);
+      return Promise.resolve(ok(result())).then(res);
+    };
     return builder;
   };
 
@@ -129,8 +205,9 @@ export const createMock = () => {
       setTimeout(() => cb('INITIAL_SESSION', s.user ? { user: s.user } : null), 0);
       return { data: { subscription: { unsubscribe: () => listeners.delete(cb) } } };
     },
+    getSession: async () => ({ data: { session: s.user ? { user: s.user } : null }, error: null }),
     signInWithOAuth: async () => {
-      s.user = { id: 'mock-user', email: 'srsanthosh7117@gmail.com' };
+      s.user = { id: 'mock-user', email: SUPER };   // the preview signs in as the super admin
       save(); emit();
       return { error: null };
     },

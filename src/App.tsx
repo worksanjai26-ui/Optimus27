@@ -588,9 +588,41 @@ function EventPrize({ ev, hex, t }: { ev: EventItem; hex: string; t: ThemeTok })
 
 // Event fields the admin panel may override (see adminData.ts).
 export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder'] as const;
+/* Social links shown in the footer, set from the admin panel (Events tab). Empty until an admin adds them. */
+export const SOCIAL_KEY = 'site:social';
+export const SOCIAL_NETWORKS = [
+  { id: 'linkedin', label: 'LinkedIn', icon: Linkedin, hosts: ['linkedin.com', 'lnkd.in'] },
+  { id: 'instagram', label: 'Instagram', icon: Instagram, hosts: ['instagram.com', 'instagr.am'] },
+  { id: 'youtube', label: 'YouTube', icon: Youtube, hosts: ['youtube.com', 'youtu.be'] }
+] as const;
+export type SocialId = (typeof SOCIAL_NETWORKS)[number]['id'];
+const SOCIAL: Partial<Record<SocialId, string>> = {};
+// Used until an admin sets a link: KPRIET's own pages.
+const SOCIAL_DEFAULTS: Record<SocialId, string> = {
+  youtube: 'https://www.youtube.com/@KPRIETonline',
+  instagram: 'https://www.instagram.com/kprietonline/',
+  linkedin: 'https://www.linkedin.com/school/kprietonline/posts/?feedView=all'
+};
+/** The link as a safe https URL on that network's own site, or '' if it is not one. */
+export const cleanSocialUrl = (id: SocialId, raw: unknown): string => {
+  if (typeof raw !== 'string' || !raw.trim()) return '';
+  try {
+    const u = new URL(/^https?:\/\//i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`);
+    const host = u.hostname.toLowerCase().replace(/^www\.|^m\./, '');
+    const net = SOCIAL_NETWORKS.find((n) => n.id === id)!;
+    if (!net.hosts.some((h) => host === h || host.endsWith(`.${h}`))) return '';
+    u.protocol = 'https:';
+    return u.toString();
+  } catch { return ''; }
+};
+
 // Layers admin edits over the built-in data above, in place.
 const applyOverrides = (overrides: Overrides) => {
   for (const [id, data] of Object.entries(overrides)) {
+    if (id === SOCIAL_KEY) {
+      for (const n of SOCIAL_NETWORKS) SOCIAL[n.id] = cleanSocialUrl(n.id, data[n.id]);
+      continue;
+    }
     if (id.startsWith('hero:')) {
       const h = heroByKey(id.slice(5));
       if (h && typeof data.prizePool === 'number') h.prizePool = data.prizePool;
@@ -1165,7 +1197,6 @@ const ThreeHeroBackground = ({
     // Never render below the screen's real pixels (0.85 on the weakest devices): a lower scale is what made the
     // leaders look blurry. A slow device now sheds effects (bloom, mirror floor, shadows) first, which keeps them sharp.
     const DPR_MIN = Math.min(DPR_MAX, lite ? 0.85 : 1);
-    let dprCap = DPR_MAX;   // lowered once effects have been shed, so the scale never creeps back up into lag
     let dpr = DPR_MAX;
     renderer.setSize(size0.w, size0.h);
     renderer.setPixelRatio(dpr);
@@ -3101,11 +3132,15 @@ const ThreeHeroBackground = ({
     const lookTarget = new THREE.Vector3(0, 1.7, -1);
     let raf = 0;
     let warmFrames = 0;        // frames rendered so far (shaders compile during these)
+    // calibration behind the loading screen (see animate)
+    let calibDone = false, readySent = false, pendingCompile = false;
+    let calibAcc = 0, calibN = 0, calibWindows = 0;
+    let quickChecked = false;   // the one quick look right after the scene first shows (see the frame-time check)
     let skipOdd = false;
     let snapFrames = 0;
     const frameCap = lite;
     let lastDrawAt = 0;
-    let perfAcc = 0, perfFrames = 0, headroomWindows = 0, slowWindows = 0;
+    let perfAcc = 0, perfFrames = 0, slowWindows = 0;
     // Bloom, the mirror floor and shadow maps are the costly extras. If frames still run long,
     // they are switched off for the rest of the visit before the render scale is touched.
     let effectsOn = !!composer || !!reflector || renderer.shadowMap.enabled;
@@ -3140,8 +3175,8 @@ const ThreeHeroBackground = ({
       // Skip while the canvas has no drawing buffer (pane hidden) to avoid
       // incomplete-framebuffer errors from the post-processing passes.
       if (!renderer.domElement.width || !renderer.domElement.height) return;
-      // Behind the opaque entry screen: render a short warm-up, then idle.
-      if ((pausedRef.current || sceneGate.scroll || sceneGate.page || sceneGate.glide) && warmFrames > 45 && !redrawOnce) { clock.getDelta(); perfAcc = perfFrames = 0; return; }
+      // Behind the opaque loading / entry screen: warm up and calibrate (see below), then idle.
+      if ((pausedRef.current || sceneGate.scroll || sceneGate.page || sceneGate.glide) && calibDone && warmFrames > 45 && !redrawOnce) { clock.getDelta(); perfAcc = perfFrames = 0; return; }
       redrawOnce = false;
       // Scrolled down into the page content the scene is mostly covered: draw at half rate.
       // Full rate only while a leader is actually on the events stage.
@@ -3168,9 +3203,51 @@ const ThreeHeroBackground = ({
         const vehs = Object.values(records).map((r) => [r.veh, r.veh.visible] as const);
         vehs.forEach(([v]) => { v.visible = true; });
         try { renderer.compile(scene, camera); } catch { /* compiled lazily instead */ }
+        // Also build the lighter shaders used once the effects are dropped (no shadows), so that if this device
+        // turns out to be too slow, dropping them later is a quick swap instead of a multi-second recompile.
+        if (renderer.shadowMap.enabled) {
+          const markAll = () => scene.traverse((o) => {
+            const m = (o as THREE.Mesh).material;
+            if (m) (Array.isArray(m) ? m : [m]).forEach((mm) => { mm.needsUpdate = true; });
+          });
+          // exactly the state dropEffects() leaves: no shadow map, the key light no longer casting
+          renderer.shadowMap.enabled = false;
+          key.castShadow = false;
+          markAll();
+          try { renderer.compile(scene, camera); } catch { /* compiled lazily instead */ }
+          renderer.shadowMap.enabled = true;
+          key.castShadow = true;
+          markAll();
+        }
         vehs.forEach(([v, was]) => { v.visible = was; });
       }
-      if (warmFrames === 40) onReadyRef.current?.();
+      // Calibration, all behind the loading screen, so nothing is left to settle after ENTER: the scene keeps
+      // drawing in short windows of 15 frames; each window either drops the effects (bloom, mirror floor,
+      // shadows) if the device is far too slow for them, steps the render scale down if it is a little slow, or
+      // confirms it is smooth. Only then is the scene reported ready (at most 8 windows).
+      if (pendingCompile) {
+        pendingCompile = false;
+        const vehs = Object.values(records).map((r) => [r.veh, r.veh.visible] as const);
+        vehs.forEach(([v]) => { v.visible = true; });
+        try { renderer.compile(scene, camera); } catch { /* compiled lazily instead */ }
+        vehs.forEach(([v, was]) => { v.visible = was; });
+      } else if (!calibDone && warmFrames >= 12) {
+        if (rawDt < 1) { calibAcc += rawDt; calibN++; }
+        if (calibN >= 15) {
+          const avg = calibAcc / calibN;
+          calibAcc = calibN = 0;
+          calibWindows++;
+          if (avg > 1 / 40 && effectsOn) { dropEffects(); pendingCompile = true; }
+          else if (avg > 1 / 52 && dpr > DPR_MIN) { dpr = Math.max(DPR_MIN, +(dpr - 0.15).toFixed(2)); applyDpr(); }
+          else calibDone = true;
+          if (calibWindows >= 8) calibDone = true;
+        }
+      }
+      if (calibDone && !readySent && warmFrames >= 40 && !pendingCompile) {
+        readySent = true;
+        quickChecked = true;   // already measured: no second guess the moment the scene shows
+        onReadyRef.current?.();
+      }
       // Adaptive resolution: step the render scale down quickly when frames run long,
       // and back up only after sustained headroom (each change reallocates targets).
       // While scrolled down only every other frame is drawn (and the low tier draws at half rate),
@@ -3179,6 +3256,12 @@ const ThreeHeroBackground = ({
       if (!pausedRef.current && warmFrames > 30 && frameDt < 0.25) {
         perfAcc += frameDt;
         perfFrames++;
+        // First half-second after the scene comes into view: a device far too slow for the effects (under ~30 fps)
+        // sheds them at once, instead of showing a stalling, glowing arena for the usual two-window wait.
+        if (effectsOn && !quickChecked && perfAcc > 0.5) {
+          quickChecked = true;
+          if (perfAcc / perfFrames > 1 / 30) { dropEffects(); perfAcc = perfFrames = 0; slowWindows = 0; }
+        }
         if (perfAcc > 1.2) {
           const avg = perfAcc / perfFrames;
           perfAcc = perfFrames = 0;
@@ -3186,27 +3269,14 @@ const ThreeHeroBackground = ({
           slowWindows = avg > 1 / 52 ? slowWindows + 1 : 0;
           // Two slow windows in a row, so a one-off shader-compile stall doesn't trigger it.
           if (slowWindows >= 2 && effectsOn) {
-            headroomWindows = 0;
             dropEffects();
           } else if (slowWindows && effectsOn) {
             // wait for the next window before deciding
           } else if (avg > 1 / 52 && dpr > DPR_MIN) {
             dpr = Math.max(DPR_MIN, +(dpr - 0.15).toFixed(2));
-            headroomWindows = 0;
             applyDpr();
-          } else if (avg > 1 / 45) {
-            // Effects already off and at the lowest render scale: never let the scale creep back up into lag.
-            dprCap = dpr;
-            headroomWindows = 0;
-          } else if (avg < 1 / 57 && dpr < dprCap) {
-            if (++headroomWindows >= 4) {
-              dpr = Math.min(dprCap, +(dpr + 0.1).toFixed(2));
-              headroomWindows = 0;
-              applyDpr();
-            }
-          } else {
-            headroomWindows = 0;
           }
+          // (the scale only ever steps down after the calibration: a step back up would be another hitch)
         }
       } else {
         perfAcc = perfFrames = 0;
@@ -3809,8 +3879,8 @@ const MOTION_CSS = `
 /* OPTIMUS '27 flies in and lands on the home hero title (driven by JS FLIP in enterSite). */
 .gate-title-burst .opt-word { will-change: transform, opacity; }
 @keyframes gateBgOut { to { opacity: 0; } }
-/* backdrop holds dark through the ~1s title stand, then fades as the title flies to its slot */
-.gate-leave .gate-stage { animation: gateBgOut .9s ease 1.4s forwards; }
+/* backdrop holds dark through the short title beat, then fades as the title flies to its slot */
+.gate-leave .gate-stage { animation: gateBgOut .9s ease .5s forwards; }
 /* Hero fades in by opacity only (no scale) so its title holds still for the landing. */
 @keyframes sceneIn { from { opacity: 0; } to { opacity: 1; } }
 .scene-in { animation: sceneIn .7s ease .1s both; }
@@ -3857,24 +3927,25 @@ const MOTION_CSS = `
 /* The certificate sheet: notched 1px cyan-to-gold border (outer layer) around a dark glass plate */
 .cert-plate { padding: 1px; clip-path: polygon(26px 0, calc(100% - 26px) 0, 100% 26px, 100% calc(100% - 26px), calc(100% - 26px) 100%, 26px 100%, 0 calc(100% - 26px), 0 26px);
   background: linear-gradient(135deg, rgba(34,211,238,.85), rgba(250,204,21,.55) 50%, rgba(34,211,238,.85));
-  transform-origin: 50% 50%; animation: certUnfold 1.05s cubic-bezier(.65,0,.25,1) both; }
+  transform-origin: 50% 50%; animation: certUnfold .55s cubic-bezier(.65,0,.25,1) both; }
 .cert-plate-in { clip-path: polygon(25px 0, calc(100% - 25px) 0, 100% 25px, 100% calc(100% - 25px), calc(100% - 25px) 100%, 25px 100%, 0 calc(100% - 25px), 0 25px);
   background:
     radial-gradient(ellipse 70% 55% at 50% 30%, rgba(34,211,238,.10), transparent 70%),
     linear-gradient(180deg, rgba(8,20,40,.94), rgba(3,8,20,.96)); }
 .cert-plate-in::before { content: ''; position: absolute; inset: 22px; border: 1px dashed rgba(34,211,238,.28); pointer-events: none; }
 /* Unfold: a bright line opens out from the centre, then the sheet opens up and down */
+/* (transform / opacity only: an animated filter would repaint the whole sheet every frame) */
 @keyframes certUnfold {
-  0% { transform: scale(.02, .006); opacity: 0; filter: brightness(2.2); }
+  0% { transform: scale(.02, .006); opacity: 0; }
   12% { opacity: 1; }
-  48% { transform: scale(1, .006); filter: brightness(2.2); }
-  100% { transform: scale(1, 1); filter: brightness(1); }
+  48% { transform: scale(1, .006); }
+  100% { transform: scale(1, 1); }
 }
 .cert-in { animation: certIn .6s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes certIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .cert-scan { position: absolute; left: 0; right: 0; top: 0; height: 22%; pointer-events: none;
   background: linear-gradient(180deg, transparent, rgba(34,211,238,.05) 70%, rgba(165,243,252,.16) 100%);
-  border-bottom: 1px solid rgba(165,243,252,.3); animation: certScan 5s cubic-bezier(.45,0,.55,1) 1.2s infinite both; will-change: transform; }
+  border-bottom: 1px solid rgba(165,243,252,.3); animation: certScan 5s cubic-bezier(.45,0,.55,1) .7s infinite both; will-change: transform; }
 @keyframes certScan { 0% { transform: translateY(-100%); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateY(460%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cert-plate, .cert-in, .cert-scan { animation: none; } }
 .cert-corner::after { content: ''; position: absolute; inset: 7px; border: inherit; border-color: rgba(34,211,238,.18); }
@@ -4054,6 +4125,9 @@ const MOTION_CSS = `
 .roster-wall::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 80% 60% at 50% 50%, transparent 35%, rgba(3,5,11,.7) 100%); }
 .roster-insignia { opacity: .75; }
 .tier-low .roster-bot img { filter: none !important; }
+
+/* Announcements: plain dark steel between the techno-fest page and the prizes (both meet it on #03050b) */
+.ann-sec { background: #03050b; }
 
 /* Passes: access-vault backdrop */
 .pv2-bg { background: radial-gradient(ellipse 65% 45% at 50% 30%, rgba(250,204,21,.07), transparent 70%),
@@ -4360,11 +4434,16 @@ const subPageFromHash = (): SubPage => {
   if (h === '#mypass') return 'mypass';
   return null;
 };
+// Leader pages have their own address too (#bumblebee …), so Back / Forward and shared links reach them.
+const heroFromHash = (): string | null => {
+  const k = window.location.hash.slice(1).toLowerCase();
+  return HEROES.some((h) => h.key === k) ? k : null;
+};
 
 // Every event across the four arenas, for certificate titles.
 const ALL_EVENTS = HEROES.flatMap((h) => h.events.map((ev) => ({ ...ev, heroName: h.name, theme: h.theme })));
 
-// Certificates unlock once the fest is over (end of Feb 5, 2027). On the dev server,
+// Certificates unlock once the fest is over (end of Feb 6, 2027). On the dev server,
 // add ?certdemo to the URL to preview them early with sample attendance.
 const CERTIFICATES_OPEN = new Date('2027-02-07T00:00:00');
 const certificatesOpen = () =>
@@ -4590,7 +4669,7 @@ function CertFrame({ children }: { children: React.ReactNode }) {
         <span className="cert-scan" aria-hidden="true" />
         <div className="relative">{children}</div>
         {/* Signatures and the seal, like the foot of a printed certificate */}
-        <div className="cert-in relative mt-8 sm:mt-10 flex items-end justify-between gap-3 sm:gap-8" style={{ animationDelay: '1.35s' }} aria-hidden="true">
+        <div className="cert-in relative mt-8 sm:mt-10 flex items-end justify-between gap-3 sm:gap-8" style={{ animationDelay: '.7s' }} aria-hidden="true">
           {signature('M10 30 C30 8 45 34 62 18 S92 10 104 24 S140 28 150 14 S180 20 190 26', 'FEST CONVENOR')}
           <div className="relative shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full border-2 border-amber-400/70 flex items-center justify-center">
             <span className="absolute inset-1.5 rounded-full border border-dashed border-amber-300/50" />
@@ -4658,7 +4737,7 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
       id = optimusId.trim().toUpperCase();
       nm = normalizeName(name);
       if (!isOptimusId(id)) {
-        window.alert('Please enter a valid Optimus ID, e.g. OPT27-00142.');
+        window.alert('Please enter a valid Optimus ID, e.g. OPT27-4821.');
         return;
       }
       if (!nm) {
@@ -4754,20 +4833,20 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
 
       <CertFrame>
       <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10 space-y-3">
-        <div className="cert-in inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-mono font-bold border bg-amber-500/80 text-white border-amber-300" style={{ animationDelay: '.85s' }}>
+        <div className="cert-in inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-mono font-bold border bg-amber-500/80 text-white border-amber-300" style={{ animationDelay: '.32s' }}>
           <Award className="w-3.5 h-3.5" /> PARTICIPATION CERTIFICATE
         </div>
-        <h1 className="cert-in text-4xl sm:text-6xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-cyan-400" style={{ animationDelay: '.95s' }}>
+        <h1 className="cert-in text-4xl sm:text-6xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-cyan-400" style={{ animationDelay: '.4s' }}>
           Get Your Certificate
         </h1>
-        <p className="cert-in text-slate-300 text-sm sm:text-base" style={{ animationDelay: '1.05s' }}>
+        <p className="cert-in text-slate-300 text-sm sm:text-base" style={{ animationDelay: '.48s' }}>
           {BACKEND_ENABLED
             ? 'Sign in with the Google account you registered with. You get one certificate for every event where your QR was scanned.'
             : 'Enter your Optimus ID and your name in capital letters. You get one certificate for every event your attendance was recorded at.'}
         </p>
       </div>
 
-      <form onSubmit={submit} noValidate className="cert-in max-w-xl mx-auto rounded-3xl tf-plate bg-slate-950/85 border border-cyan-400/30 shadow-[0_30px_80px_-30px_rgba(34,211,238,.35)] p-6 sm:p-8 space-y-5" style={{ animationDelay: '1.15s' }}>
+      <form onSubmit={submit} noValidate className="cert-in max-w-xl mx-auto rounded-3xl tf-plate bg-slate-950/85 border border-cyan-400/30 shadow-[0_30px_80px_-30px_rgba(34,211,238,.35)] p-6 sm:p-8 space-y-5" style={{ animationDelay: '.56s' }}>
         {BACKEND_ENABLED && (profile ? (
           <div className="p-4 rounded-2xl tf-plate tf-plate-sm bg-slate-950 border border-slate-800 text-center">
             <p className="text-[10px] font-mono tracking-widest text-slate-500">CERTIFICATE FOR</p>
@@ -4790,7 +4869,8 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
             type="text"
             autoComplete="off"
             spellCheck={false}
-            placeholder="e.g. OPT27-00142"
+            placeholder="e.g. OPT27-4821"
+            autoCapitalize="characters"
             value={optimusId}
             onChange={(e) => setOptimusId(e.target.value.toUpperCase())}
             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm font-mono tracking-wider focus:outline-none focus:border-cyan-400"
@@ -4889,12 +4969,13 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
   const [form, setForm] = useState({ name: '', email: '', phone: '', college: '' });
   const [busy, setBusy] = useState(false);
   const [remember, setRemember] = useState(true);
-  // Staff accounts (admins, coordinators, gate desk) get shortcuts to the scanner and admin panel below.
+  // Only accounts the server says may scan (admins, the staff list, and Optimus IDs an admin gave attendance-portal access)
+  // get the shortcuts below. Every other participant gets null and never sees them.
   const [staff, setStaff] = useState<StaffInfo | null>(null);
   useEffect(() => {
     if (!BACKEND_ENABLED || !profile || !authUser) { setStaff(null); return; }
     let stop = false;
-    fetchMyStaff(authUser.email).then((s) => { if (!stop) setStaff(s); }, () => { if (!stop) setStaff(null); });
+    fetchMyStaff().then((s) => { if (!stop) setStaff(s); }, () => { if (!stop) setStaff(null); });
     return () => { stop = true; };
   }, [authUser?.email, profile?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   const googleSignIn = () => {
@@ -4944,6 +5025,11 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
     }
     if (!isCapsName(name)) {
       window.alert('Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).');
+      return;
+    }
+    // A mobile number: 10 digits, or 12 with the 91 country code (spaces, dashes and + are fine). Same rule as the server.
+    if (form.phone.trim().length > 20 || !/^(91)?\d{10}$/.test(form.phone.replace(/\D/g, ''))) {
+      window.alert('Please enter a valid 10-digit mobile number.');
       return;
     }
     if (BACKEND_ENABLED) {
@@ -5008,13 +5094,13 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
               convenience; the scanner and admin pages (and the database) check the account again themselves. */}
           {BACKEND_ENABLED && staff && (
             <div className="rounded-2xl tf-plate tf-plate-sm border border-amber-500/30 bg-amber-500/5 p-4 space-y-3 text-left">
-              <p className="text-[10px] font-mono font-bold tracking-widest text-amber-300">STAFF TOOLS · {staff.role.toUpperCase()}</p>
+              <p className="text-[10px] font-mono font-bold tracking-widest text-amber-300">{staff.role === 'scanner' ? 'ATTENDANCE PORTAL ACCESS' : `STAFF TOOLS · ${staff.role.toUpperCase()}`}</p>
               <div className={`grid gap-3 ${staff.role === 'admin' ? 'sm:grid-cols-2' : ''}`}>
                 <button
                   onClick={() => openStaffPage('#scan')}
                   className="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-xs font-black tracking-widest"
                 >
-                  <ScanLine className="w-4 h-4" /> OPEN SCANNER
+                  <ScanLine className="w-4 h-4" /> {staff.role === 'scanner' ? 'OPEN ATTENDANCE PORTAL' : 'OPEN SCANNER'}
                 </button>
                 {staff.role === 'admin' && (
                   <button
@@ -5076,17 +5162,17 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
               <div>
                 <label htmlFor="mp-name" className={label}>NAME (CAPITAL LETTERS ONLY)</label>
                 <input id="mp-name" type="text" autoComplete="name" placeholder="e.g. JOSEPH VIJAY" value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })} className={field} />
+                  onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, name: v })); }} className={field} />
               </div>
               <div>
                 <label htmlFor="mp-college" className={label}>COLLEGE / INSTITUTION</label>
                 <input id="mp-college" type="text" autoComplete="organization" placeholder="Your college name" value={form.college}
-                  onChange={(e) => setForm({ ...form, college: e.target.value })} className={field} />
+                  onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, college: v })); }} className={field} />
               </div>
               <div>
                 <label htmlFor="mp-phone" className={label}>PHONE</label>
                 <input id="mp-phone" type="tel" autoComplete="tel" placeholder="+91 9876543210" value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })} className={field} />
+                  onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, phone: v })); }} className={field} />
               </div>
               <button
                 type="submit"
@@ -5114,23 +5200,23 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
           <div>
             <label htmlFor="mp-name" className={label}>NAME (CAPITAL LETTERS ONLY)</label>
             <input id="mp-name" type="text" autoComplete="name" placeholder="e.g. JOSEPH VIJAY" value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })} className={field} />
+              onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, name: v })); }} className={field} />
           </div>
           <div>
             <label htmlFor="mp-college" className={label}>COLLEGE / INSTITUTION</label>
             <input id="mp-college" type="text" autoComplete="organization" placeholder="Your college name" value={form.college}
-              onChange={(e) => setForm({ ...form, college: e.target.value })} className={field} />
+              onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, college: v })); }} className={field} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="mp-email" className={label}>EMAIL</label>
               <input id="mp-email" type="email" autoComplete="email" placeholder="you@gmail.com" value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })} className={field} />
+                onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, email: v })); }} className={field} />
             </div>
             <div>
               <label htmlFor="mp-phone" className={label}>PHONE</label>
               <input id="mp-phone" type="tel" autoComplete="tel" placeholder="+91 9876543210" value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })} className={field} />
+                onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, phone: v })); }} className={field} />
             </div>
           </div>
           <button
@@ -5434,7 +5520,7 @@ function FaqSection() {
     },
     {
       q: 'What is an Optimus ID and My Pass?',
-      a: <>Your personal fest ID (for example OPT27-00142), issued when you sign in. My Pass shows a QR code that renews every minute: it is scanned at the gate and at each event you attend.</>
+      a: <>Your personal fest ID (for example OPT27-4821), issued when you sign in. My Pass shows a QR code that renews every minute: it is scanned at the gate and at each event you attend.</>
     },
     {
       q: 'Will I get a certificate?',
@@ -5709,7 +5795,7 @@ function HudCorners({ accent = 'cyan' }: { accent?: 'cyan' | 'amber' }) {
 
 /* ============================ APP ================================= */
 export default function App() {
-  const [activeHero, setActiveHero] = useState<string | null>(null);
+  const [activeHero, setActiveHero] = useState<string | null>(heroFromHash);
   // Certificate and My Pass are their own pages (#certificate, #mypass), so Back/Forward and shared links work.
   // Click burst: gold/cyan sparks at the pointer on every click (skipped for reduce-motion).
   useEffect(() => {
@@ -5759,15 +5845,23 @@ export default function App() {
   homePhaseRef.current = homePhase;
   const snapTop = useRef(false);        // jump to the top once the explored layout is in
   const heroSince = useRef(0);          // when the hero page last came up (HOME): scroll momentum right after is ignored
+  // Back / Forward (and a typed address) show the page the address names: a sub-page, a leader page or home.
   useEffect(() => {
-    const sync = () => setSubPage(subPageFromHash());
+    const sync = () => {
+      setSubPage(subPageFromHash());
+      const k = heroFromHash();
+      setActiveHero((cur) => {
+        if (k !== cur) window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+        return k;
+      });
+    };
     window.addEventListener('hashchange', sync);
     window.addEventListener('popstate', sync);
     return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync); };
   }, []);
-  // Leaving a sub-page drops its hash so the home page shows again.
+  // Leaving a sub-page or a leader page drops its hash so the home page shows again.
   const leaveSubPage = () => {
-    if (subPageFromHash()) history.pushState(null, '', window.location.pathname + window.location.search);
+    if (subPageFromHash() || heroFromHash()) history.pushState(null, '', window.location.pathname + window.location.search);
     setSubPage(null);
   };
   // First visit to each hero plays the transformation sequence (3D assembly + HUD).
@@ -5807,7 +5901,7 @@ export default function App() {
     im.decode().then(ready, ready);
     const id = window.setTimeout(ready, 1500);   // never hold the page on a slow network
     setMount3D(true);                            // start the 3D build now, under the splash
-    const sceneFallback = window.setTimeout(() => setSceneReady(true), 8000);   // no WebGL / hidden tab / very slow GPU
+    const sceneFallback = window.setTimeout(() => setSceneReady(true), 12000);   // no WebGL / hidden tab: never hold the page longer (the scene calibrates itself before this)
     return () => { clearTimeout(id); clearTimeout(sceneFallback); };
   }, []);
   // The HTML intro (index.html) shows for at least INTRO_MIN, and keeps spinning until the logo and
@@ -5846,7 +5940,6 @@ export default function App() {
   /* ---- content from the admin panel ---- */
   const [, setContentRev] = useState(0);   // bumped after admin event edits are applied, to re-render
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [dismissedNotices, setDismissedNotices] = useState<string[]>([]);
   useEffect(() => {
     recordVisit();
     if (BACKEND_ENABLED) return;   // the shared copies are loaded below
@@ -5875,7 +5968,6 @@ export default function App() {
     remoteOverrides().then((o) => { if (Object.keys(o).length) { applyOverrides(o); setContentRev((r) => r + 1); } }, () => {});
     remoteAnnouncements().then((a) => setAnnouncements(a.filter((x) => x.active)), () => {});
   }, [backendOn]);
-  const notices = announcements.filter((a) => !dismissedNotices.includes(a.id)).slice(0, 3);
 
   const [formData, setFormData] = useState({
     pass: 'hackathon' as PassId,
@@ -5973,7 +6065,9 @@ export default function App() {
       setIntro({ key, id: Date.now() });
     }
     setActiveHero(key);
-    leaveSubPage();
+    // its own history entry (#megatron …): Back returns to wherever the visitor came from
+    if (window.location.hash !== `#${key}`) history.pushState(null, '', `#${key}`);
+    setSubPage(null);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -6104,7 +6198,10 @@ export default function App() {
     const atBottom = () => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
     // Ignore the first moment after HOME: a touchpad's leftover momentum from scrolling down the site would
     // otherwise land on the hero and start EXPLORE straight away.
-    const go = () => { if (!modalOpenRef.current && performance.now() - heroSince.current > 900) exploreRef.current(); };
+    // Also quiet for the first moment after this page comes up at all (just after ENTER): a Space held to enter, or
+    // wheel / touchpad momentum from the entry screen, must not carry straight on into EXPLORE.
+    const armedAt = performance.now();
+    const go = () => { if (!modalOpenRef.current && performance.now() - Math.max(heroSince.current, armedAt) > 900) exploreRef.current(); };
     let acc = 0, accTimer = 0;
     const onWheel = (e: WheelEvent) => {
       if (e.deltaY <= 0 || !atBottom()) { acc = 0; return; }
@@ -6121,6 +6218,7 @@ export default function App() {
     };
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select, button, a, [contenteditable]') && e.key === ' ') return;
+      if (e.repeat) return;   // a key held down (auto-repeat) is not a deliberate "scroll on"
       if (['ArrowDown', 'PageDown', ' ', 'End'].includes(e.key) && atBottom()) { e.preventDefault(); go(); }
     };
     window.addEventListener('wheel', onWheel, { passive: true });
@@ -6278,7 +6376,7 @@ export default function App() {
     }
     // Sequence: the big OPTIMUS '27 appears and HOLDS on the dark backdrop for ~1s, then
     // flies down and lands exactly on the home hero title (FLIP) as the backdrop opens.
-    const HOLD = 1000, APPEAR = 400, FLY = 900;
+    const HOLD = 200, APPEAR = 300, FLY = 900;   // a short beat, not a pause that reads as a freeze
     setGate('leaving');
     const hero = heroTitleRef.current, burst = burstRef.current;
     if (!hero || !burst) { setEntered(true); setTimeout(() => setGate('gone'), 400); return; }
@@ -6359,10 +6457,11 @@ export default function App() {
       if (bad !== -1) {
         const why: Record<MemberCheck, string> = {
           'ok': '',
-          'bad-format': 'enter a valid Optimus ID (e.g. OPT27-00142)',
+          'bad-format': 'enter a valid Optimus ID (e.g. OPT27-4821)',
           'not-found': 'no participant has this Optimus ID yet — they must get their own ID first',
           'name-mismatch': 'the name does not match this Optimus ID (use capital letters, exactly as registered)',
-          'duplicate': 'this Optimus ID is already in the team'
+          'duplicate': 'this Optimus ID is already in the team',
+          'busy': 'this person is already in another team for the hackathon'
         };
         window.alert(`Member ${bad + 2}: ${memberChecks[bad] ? why[memberChecks[bad]!] : 'enter their Optimus ID and name'}.`);
         return;
@@ -6562,21 +6661,6 @@ export default function App() {
             "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")"
         }}
       />
-
-      {/* Announcements posted from /admin, just under the header */}
-      {entered && notices.length > 0 && (
-        <div className="fixed top-20 left-0 right-0 z-40 px-4 pt-2 space-y-2 pointer-events-none">
-          {notices.map((a) => (
-            <div key={a.id} className={`pointer-events-auto max-w-3xl mx-auto flex items-start gap-3 px-4 py-2.5 rounded-xl bg-slate-950/95 border ${t.ring} text-sm`}>
-              <Megaphone className={`w-4 h-4 mt-0.5 shrink-0 ${t.text}`} />
-              <p className="flex-1 text-slate-200">{a.message}</p>
-              <button onClick={() => setDismissedNotices((d) => [...d, a.id])} aria-label="Dismiss announcement" className="p-0.5 text-slate-500 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* ===================== HEADER ===================== */}
       <header className={`site-header fixed top-0 left-0 right-0 z-50 ${mobileMenuOpen || (!activeHero && !subPage ? homePhase === 'explored' && scrolled : scrolled) ? 'hdr-solid' : ''} ${entered ? 'fade-in' : ''}`}>
@@ -6843,6 +6927,40 @@ export default function App() {
             <div className="relative -mt-20">
               <TechnoFestSection full />
             </div>
+
+            {/* Announcements posted from /admin, in their own section (hidden when there are none) */}
+            {announcements.length > 0 && (
+              /* Opaque dark steel like the sections around it (the 3D scene idles under this page), with the
+                 same label style as "Choose your leader"; each update is a small armour plate. */
+              <section id="announcements" aria-labelledby="announcements-title" className="ann-sec relative scroll-mt-24">
+                <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto py-16 sm:py-20">
+                  <div className="text-center mb-8 space-y-3">
+                    <div className="inline-flex items-center gap-3 sm:gap-4">
+                      <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
+                      <span className="lead-label text-xs sm:text-sm">Latest updates</span>
+                      <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
+                    </div>
+                    <h2 id="announcements-title" className="text-3xl sm:text-5xl font-black tracking-tight uppercase">ANNOUNCEMENTS</h2>
+                  </div>
+                  <ul className="space-y-3">
+                    {announcements.map((a, i) => (
+                      <li key={a.id} className={`flex items-start gap-4 rounded-2xl tf-plate tf-plate-sm border bg-slate-950/85 px-5 py-4 ${i === 0 ? 'border-amber-500/50' : 'border-slate-800'}`}>
+                        <span className={`mt-0.5 shrink-0 w-9 h-9 tf-plate tf-plate-sm border flex items-center justify-center ${i === 0 ? 'border-amber-500/50 text-amber-300' : 'border-slate-700 text-slate-400'}`}>
+                          <Megaphone className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="text-sm sm:text-base text-slate-100 leading-relaxed break-words">{a.message}</p>
+                          <p className="text-[10px] font-mono tracking-widest text-slate-500">
+                            {i === 0 && <span className="mr-2 font-bold text-amber-300">NEW</span>}
+                            {new Date(a.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            )}
 
             {/* Overall prize-pool cinematic reveal */}
             <PrizePoolSection />
@@ -7264,7 +7382,7 @@ export default function App() {
                             key={p.id}
                             type="button"
                             aria-pressed={on}
-                            onClick={() => setFormData({ ...formData, pass: p.id, events: [] })}
+                            onClick={() => setFormData((f) => ({ ...f, pass: p.id, events: [] }))}
                             className={`text-left px-3 py-2.5 rounded-xl border transition-colors ${on ? `${ptk.ring} bg-slate-950` : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'}`}
                           >
                             <span className={`block text-[10px] font-mono font-bold tracking-widest ${on ? ptk.text : 'text-slate-400'}`}>{p.name}</span>
@@ -7287,7 +7405,7 @@ export default function App() {
                             key={d}
                             type="button"
                             aria-pressed={formData.day === i}
-                            onClick={() => setFormData({ ...formData, day: i, events: formData.events.filter((id) => EVENT_SCHEDULE[id]?.day === i) })}
+                            onClick={() => setFormData((f) => ({ ...f, day: i, events: f.events.filter((id) => EVENT_SCHEDULE[id]?.day === i) }))}
                             className={`px-4 py-3 rounded-xl border text-xs font-mono font-bold tracking-widest transition-colors ${formData.day === i ? `${pt.ring} ${pt.text} bg-slate-950` : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-600'}`}
                           >
                             DAY {i + 1} · {d}
@@ -7302,7 +7420,7 @@ export default function App() {
                       pass={pass.id}
                       day={formData.day}
                       selected={formData.events}
-                      onChange={(events) => setFormData({ ...formData, events })}
+                      onChange={(events) => setFormData((f) => ({ ...f, events }))}
                       ring={pt.ring}
                       text={pt.text}
                     />
@@ -7319,7 +7437,7 @@ export default function App() {
                       <input
                         type="text" required placeholder="e.g., Cyber Knights"
                         value={formData.teamName}
-                        onChange={(e) => setFormData({ ...formData, teamName: e.target.value })}
+                        onChange={(e) => { const v = e.target.value; setFormData((f) => ({ ...f, teamName: v })); }}
                         className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm focus:outline-none focus:border-slate-500"
                       />
                     </div>
@@ -7334,7 +7452,7 @@ export default function App() {
                             key={n}
                             type="button"
                             aria-pressed={formData.teamSize === n}
-                            onClick={() => setFormData({ ...formData, teamSize: n })}
+                            onClick={() => setFormData((f) => ({ ...f, teamSize: n }))}
                             className={`px-3 py-3 rounded-xl border text-xs font-mono font-bold tracking-widest transition-colors ${formData.teamSize === n ? `${pt.ring} ${pt.text} bg-slate-950` : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-600'}`}
                           >
                             {n} MEMBERS
@@ -7358,17 +7476,18 @@ export default function App() {
                     const check = memberChecks[i];
                     const status: Record<MemberCheck, [string, string]> = {
                       'ok': ['text-emerald-400', 'VERIFIED'],
-                      'bad-format': ['text-slate-500', 'ID FORMAT: OPT27-00000'],
+                      'bad-format': ['text-slate-500', 'ID FORMAT: OPT27-0000'],
                       'not-found': ['text-rose-400', 'NO SUCH OPTIMUS ID'],
                       'name-mismatch': ['text-rose-400', 'NAME DOES NOT MATCH THIS ID'],
                       'duplicate': ['text-rose-400', 'ALREADY IN TEAM'],
                       'busy': ['text-rose-400', 'ALREADY IN ANOTHER TEAM FOR THIS EVENT']
                     };
-                    const setMember = (patch: Partial<{ id: string; name: string }>) => {
-                      const members = [...formData.members];
+                    // functional update: two fields changing in one tick (autofill, fast typing) must not overwrite each other
+                    const setMember = (patch: Partial<{ id: string; name: string }>) => setFormData((f) => {
+                      const members = [...f.members];
                       members[i] = { ...members[i], ...patch };
-                      setFormData({ ...formData, members });
-                    };
+                      return { ...f, members };
+                    });
                     return (
                       <div key={i} className="space-y-1.5">
                         <div className="flex items-center justify-between gap-3">
@@ -7377,7 +7496,7 @@ export default function App() {
                         </div>
                         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
                           <input
-                            type="text" required placeholder="OPT27-00000" spellCheck={false}
+                            type="text" required placeholder="OPT27-0000" spellCheck={false} autoCapitalize="characters"
                             aria-label={`Member ${i + 2} Optimus ID`}
                             value={m.id}
                             onChange={(e) => setMember({ id: e.target.value.toUpperCase() })}
@@ -7492,23 +7611,19 @@ export default function App() {
               <p className="text-sm leading-relaxed text-slate-300">
                 National Level Techno Fest at KPR Institute of Engineering and Technology, Coimbatore. Four arenas, ten-plus events and a 24-hour flagship hackathon<br />on Feb 5 – 6, 2027.
               </p>
-              {/* KPRIET online */}
+              {/* Social keys: the link an admin set in the panel (Events tab), else KPRIET's own page */}
               <div className="flex items-center gap-3">
-                {[
-                  { label: 'KPRIET on YouTube', href: 'https://www.youtube.com/@KPRIETonline', Icon: Youtube },
-                  { label: 'KPRIET on Instagram', href: 'https://www.instagram.com/kprietonline/', Icon: Instagram },
-                  { label: 'KPRIET on LinkedIn', href: 'https://www.linkedin.com/school/kprietonline/posts/?feedView=all', Icon: Linkedin }
-                ].map(({ label, href, Icon }) => (
-                  <a key={href} href={href} target="_blank" rel="noopener noreferrer" aria-label={label} title={label} className="soc-key">
-                    <Icon className="w-[18px] h-[18px]" />
-                  </a>
-                ))}
+                {(['youtube', 'instagram', 'linkedin'] as SocialId[]).map((id) => {
+                  const net = SOCIAL_NETWORKS.find((n) => n.id === id)!;
+                  const Icon = net.icon;
+                  const href = SOCIAL[id] || SOCIAL_DEFAULTS[id];
+                  return (
+                    <a key={id} href={href} target="_blank" rel="noopener noreferrer" aria-label={`OPTIMUS '27 on ${net.label}`} title={net.label} className="soc-key">
+                      <Icon className="w-[18px] h-[18px]" />
+                    </a>
+                  );
+                })}
               </div>
-            </div>
-            <div className="flex items-center gap-4 self-start rounded-full border border-slate-700/80 px-5 py-2.5">
-              <span className="font-plex text-[10px] font-semibold tracking-[0.3em] text-cyan-200/80">PRESENTED BY</span>
-              <img src={BASE + 'assets/acmw.png'} alt="ACM-W" decoding="async" className="h-6 w-auto object-contain" />
-              <img src={BASE + 'assets/nexora.png'} alt="NEXORA" decoding="async" className="h-7 w-auto object-contain" />
             </div>
           </div>
 

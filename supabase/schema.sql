@@ -17,9 +17,11 @@ create table if not exists public.staff (
   role      text not null check (role in ('admin', 'coordinator', 'gate')),
   event_ids text[] not null default '{}'
 );
-insert into public.staff (email, role) values
-  ('srsanthosh7117@gmail.com', 'admin'),
-  ('work.sanjai26@gmail.com', 'admin')
+-- The first admins, only on a fresh database. After that admins are added and removed from the admin panel,
+-- so running this file again does not bring back an admin who was removed.
+insert into public.staff (email, role)
+select e, 'admin' from unnest(array['srsanthosh7117@gmail.com', 'work.sanjai26@gmail.com']) e
+where not exists (select 1 from public.staff where role = 'admin')
 on conflict (email) do nothing;
 
 /* ------------------------------ events ----------------------------- */
@@ -41,7 +43,7 @@ insert into public.events (id, title, kind, day, code) values
   ('workshop-core',    'Technical Workshop',    'workshop',     0, 'W1'),
   ('workshop-track-2', 'Workshop - Track 2',    'workshop',     1, 'W2'),
   ('photography',      'Photography / Reels',   'nontech',      0, 'PH'),
-  ('quiz-fun',         'IPL Auction',           'nontech',      0, 'QZ'),
+  ('quiz-fun',         'IPL Auction',           'nontech',      0, 'IP'),
   ('gaming',           'Gaming Arena',          'nontech',      1, 'GM')
 on conflict (id) do update set title = excluded.title, kind = excluded.kind, day = excluded.day, code = excluded.code;
 
@@ -55,7 +57,7 @@ create table if not exists public.profiles (
   college    text not null,
   created_at timestamptz not null default now()
 );
-create sequence if not exists public.optimus_seq;
+-- New Optimus IDs are random 4-digit numbers (see issue_optimus_id). IDs issued earlier in the 5-digit form keep working.
 
 create table if not exists public.registrations (
   id         uuid primary key default gen_random_uuid(),
@@ -121,17 +123,62 @@ create table if not exists public.event_overrides (
 -- Never readable from the website (RLS on, no policy).
 create table if not exists public.settings (key text primary key, value text not null);
 insert into public.settings values ('require_gate', 'false') on conflict (key) do nothing;
+-- The super admin: always an admin with every permission, and nobody can remove or downgrade them.
+-- To hand it to someone else, change this value in the Supabase table editor (settings, key 'super_admin').
+insert into public.settings values ('super_admin', 'work.sanjai26@gmail.com') on conflict (key) do nothing;
+insert into public.staff (email, role) select lower(value), 'admin' from public.settings where key = 'super_admin'
+on conflict (email) do update set role = 'admin', event_ids = '{}';
 create table if not exists public.app_secrets (name text primary key, value text not null);
 insert into public.app_secrets values ('qr_key', encode(extensions.gen_random_bytes(32), 'hex')) on conflict (name) do nothing;
+
+/* ----------------------- attendance-portal access ------------------- */
+-- Participants an admin has allowed to use the attendance portal (/#scan), granted by Optimus ID from
+-- the admin panel. They may mark gate entry and every event, and can never open the admin panel.
+create table if not exists public.scanner_access (
+  user_id    uuid primary key references public.profiles (user_id) on delete cascade,
+  granted_by text not null,
+  granted_at timestamptz not null default now()
+);
 
 /* --------------------------- helper functions ---------------------- */
 create or replace function public.jwt_email() returns text
 language sql stable as $$ select lower(coalesce(auth.jwt() ->> 'email', '')) $$;
 
+create or replace function public.is_scanner() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.scanner_access where user_id = auth.uid())
+$$;
+
+create or replace function public.is_super_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.jwt_email() <> '' and exists (select 1 from public.settings where key = 'super_admin' and lower(value) = public.jwt_email())
+$$;
+
+-- An account with attendance-portal access is never an admin, even if it is on the staff list as one.
+-- The super admin is always an admin.
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.staff where email = public.jwt_email() and role = 'admin')
+  select public.is_super_admin()
+      or (exists (select 1 from public.staff where email = public.jwt_email() and role = 'admin') and not public.is_scanner())
 $$;
+
+-- Who may scan, as a staff row: the staff list first, then attendance-portal access (role 'scanner',
+-- every event). Null when the signed-in person may not scan.
+create or replace function public.current_staff() returns public.staff
+language plpgsql stable security definer set search_path = public as $$
+declare v public.staff;
+begin
+  if auth.uid() is null then return null; end if;
+  if public.is_super_admin() then
+    return row(public.jwt_email(), 'admin', '{}'::text[])::public.staff;
+  end if;
+  if public.is_scanner() then
+    return row(public.jwt_email(), 'scanner', '{}'::text[])::public.staff;
+  end if;
+  select * into v from public.staff where email = public.jwt_email();
+  if found then return v; end if;
+  return null;
+end $$;
 
 create or replace function public.norm_name(p text) returns text
 language sql immutable as $$ select regexp_replace(btrim(coalesce(p, '')), '\s+', ' ', 'g') $$;
@@ -148,6 +195,7 @@ alter table public.announcements        enable row level security;
 alter table public.event_overrides      enable row level security;
 alter table public.settings             enable row level security;
 alter table public.app_secrets          enable row level security;
+alter table public.scanner_access       enable row level security;
 
 drop policy if exists staff_read          on public.staff;
 drop policy if exists staff_admin         on public.staff;
@@ -183,7 +231,7 @@ create policy overrides_admin     on public.event_overrides for all    to authen
 revoke insert, update, delete, truncate on
   public.events, public.profiles, public.registrations, public.registration_members, public.bookings, public.attendance
   from anon, authenticated;
-revoke all on public.settings, public.app_secrets from anon, authenticated;
+revoke all on public.settings, public.app_secrets, public.scanner_access from anon, authenticated;
 revoke all on public.staff from anon;
 
 -- Newer Supabase projects no longer grant table access to the website's roles automatically, so say it
@@ -205,6 +253,7 @@ declare
   v_name text := public.norm_name(p_name);
   v_phone text := btrim(coalesce(p_phone, ''));
   v_college text := public.norm_name(p_college);
+  v_new text;
 begin
   if v_uid is null then raise exception 'Please sign in with Google first.'; end if;
   select * into v_p from public.profiles where user_id = v_uid;
@@ -212,10 +261,22 @@ begin
     if v_name !~ '^[A-Z][A-Z .''-]*$' or length(v_name) > 80 then
       raise exception 'Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).';
     end if;
-    if length(v_phone) < 7 or length(v_phone) > 20 then raise exception 'Please enter a valid phone number.'; end if;
+    -- a mobile number: 10 digits, or 12 with the 91 country code (spaces, dashes and + are ignored)
+    if length(v_phone) > 20 or regexp_replace(v_phone, '[^0-9]', '', 'g') !~ '^(91)?[0-9]{10}$' then
+      raise exception 'Please enter a valid 10-digit mobile number.';
+    end if;
     if length(v_college) < 2 or length(v_college) > 120 then raise exception 'Please enter your college name.'; end if;
+    -- A random number from 1001 to 9999 that no current participant holds. A number is free again only
+    -- once its participant is deleted. One ID is issued at a time (the lock), so two people signing up
+    -- together can never get the same number.
+    perform pg_advisory_xact_lock(hashtext('optimus27.issue_id'));
+    select 'OPT27-' || n into v_new
+      from generate_series(1001, 9999) n
+      where not exists (select 1 from public.profiles where optimus_id = 'OPT27-' || n)
+      order by random() limit 1;
+    if v_new is null then raise exception 'All Optimus IDs are taken. Please contact the organisers.'; end if;
     insert into public.profiles (user_id, optimus_id, name, email, phone, college)
-    values (v_uid, 'OPT27-' || lpad(nextval('public.optimus_seq')::text, 5, '0'), v_name, public.jwt_email(), v_phone, v_college)
+    values (v_uid, v_new, v_name, public.jwt_email(), v_phone, v_college)
     returning * into v_p;
   end if;
   return jsonb_build_object('optimus_id', v_p.optimus_id, 'name', v_p.name, 'email', v_p.email,
@@ -242,7 +303,7 @@ begin
   for m in select * from jsonb_array_elements(p_members) loop
     v_id := upper(btrim(coalesce(m ->> 'id', '')));
     v_nm := public.norm_name(m ->> 'name');
-    if v_id !~ '^OPT27-[0-9]{5}$' then
+    if v_id !~ '^OPT27-[0-9]{4,5}$' then
       v_res := 'bad-format';
     elsif v_id = any (v_seen) then
       v_res := 'duplicate';
@@ -295,7 +356,7 @@ begin
       v_n := v_n + 1;
       v_id := upper(btrim(coalesce(m ->> 'id', '')));
       v_nm := public.norm_name(m ->> 'name');
-      if v_id !~ '^OPT27-[0-9]{5}$' then raise exception 'Member %: enter a valid Optimus ID.', v_n; end if;
+      if v_id !~ '^OPT27-[0-9]{4,5}$' then raise exception 'Member %: enter a valid Optimus ID.', v_n; end if;
       if v_id = any (v_seen) then raise exception 'Member %: this Optimus ID is already in the team.', v_n; end if;
       select * into v_p from public.profiles where optimus_id = v_id and name = v_nm;
       if not found then raise exception 'Member %: the ID and name do not match a registered participant.', v_n; end if;
@@ -357,6 +418,122 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+/* ----------------------- attendance-portal access ------------------- */
+-- What the signed-in person may open. The admin panel and scanner use it to decide what to show.
+create or replace function public.my_access() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v public.staff := public.current_staff();
+begin
+  return jsonb_build_object(
+    'admin', public.is_admin(),
+    'super', public.is_super_admin(),
+    'scanner', public.is_scanner() and not public.is_super_admin(),
+    'role', v.role,
+    'event_ids', to_jsonb(coalesce(v.event_ids, '{}'::text[]))
+  );
+end $$;
+
+create or replace function public.admin_list_scanners() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('optimus_id', p.optimus_id, 'name', p.name, 'email', p.email, 'college', p.college,
+                                        'granted_by', s.granted_by, 'granted_at', s.granted_at) order by s.granted_at desc)
+    from public.scanner_access s join public.profiles p on p.user_id = s.user_id), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_grant_scanner(p_optimus_id text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_id text := upper(btrim(coalesce(p_optimus_id, ''))); v_p public.profiles;
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  if v_id !~ '^OPT27-[0-9]{4,5}$' then raise exception 'Enter a valid Optimus ID (for example OPT27-4821).'; end if;
+  select * into v_p from public.profiles where optimus_id = v_id;
+  if not found then raise exception 'No participant with this Optimus ID.'; end if;
+  if v_p.user_id = auth.uid() or exists (select 1 from public.staff where email = lower(v_p.email) and role = 'admin')
+     or exists (select 1 from public.settings where key = 'super_admin' and lower(value) = lower(v_p.email)) then
+    raise exception 'This Optimus ID belongs to an admin. Admins cannot be given attendance-portal access.';
+  end if;
+  if exists (select 1 from public.scanner_access where user_id = v_p.user_id) then
+    raise exception '% already has attendance-portal access.', v_id;
+  end if;
+  insert into public.scanner_access (user_id, granted_by) values (v_p.user_id, public.jwt_email());
+  return jsonb_build_object('optimus_id', v_p.optimus_id, 'name', v_p.name);
+end $$;
+
+create or replace function public.admin_revoke_scanner(p_optimus_id text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_n int;
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  delete from public.scanner_access s using public.profiles p
+    where p.user_id = s.user_id and p.optimus_id = upper(btrim(coalesce(p_optimus_id, '')));
+  get diagnostics v_n = row_count;
+  if v_n = 0 then raise exception 'This Optimus ID does not have attendance-portal access.'; end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+/* ------------------------------- admins ----------------------------- */
+-- Admins are rows in staff with role 'admin', matched on the Google e-mail. They can be added by Optimus ID
+-- (the e-mail of that participant's Google account) or by Google e-mail directly.
+create or replace function public.admin_list_admins() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('email', s.email, 'optimus_id', p.optimus_id, 'name', p.name,
+                                        'me', s.email = public.jwt_email(),
+                                        'super', s.email = (select lower(value) from public.settings where key = 'super_admin'))
+                      order by s.email = (select lower(value) from public.settings where key = 'super_admin') desc, s.email)
+    from public.staff s left join lateral (
+      select optimus_id, name from public.profiles where lower(email) = s.email order by created_at limit 1
+    ) p on true
+    where s.role = 'admin'), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_add_admin(p_who text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_in text := btrim(coalesce(p_who, '')); v_email text; v_p public.profiles;
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  if upper(v_in) ~ '^OPT27-[0-9]{4,5}$' then
+    select * into v_p from public.profiles where optimus_id = upper(v_in);
+    if not found then raise exception 'No participant with this Optimus ID.'; end if;
+    v_email := lower(v_p.email);
+  elsif v_in ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
+    v_email := lower(v_in);
+    select * into v_p from public.profiles where lower(email) = v_email order by created_at limit 1;
+  else
+    raise exception 'Enter an Optimus ID (OPT27-4821) or a Google e-mail.';
+  end if;
+  if exists (select 1 from public.staff where email = v_email and role = 'admin') then
+    raise exception '% is already an admin.', v_email;
+  end if;
+  if v_p.user_id is not null and exists (select 1 from public.scanner_access where user_id = v_p.user_id) then
+    raise exception 'This person has attendance-portal access. Remove it first: one account cannot have both.';
+  end if;
+  insert into public.staff (email, role) values (v_email, 'admin')
+    on conflict (email) do update set role = 'admin';
+  return jsonb_build_object('email', v_email, 'optimus_id', v_p.optimus_id, 'name', v_p.name);
+end $$;
+
+create or replace function public.admin_remove_admin(p_email text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_email text := lower(btrim(coalesce(p_email, '')));
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  if exists (select 1 from public.settings where key = 'super_admin' and lower(value) = v_email) then
+    raise exception 'The super admin cannot be removed.';
+  end if;
+  if v_email = public.jwt_email() then raise exception 'You cannot remove yourself. Ask another admin to do it.'; end if;
+  if not exists (select 1 from public.staff where email = v_email and role = 'admin') then
+    raise exception '% is not an admin.', v_email;
+  end if;
+  delete from public.staff where email = v_email and role = 'admin';
+  return jsonb_build_object('ok', true);
+end $$;
+
 /* --------------------------------- QR ------------------------------- */
 -- The QR holds the Optimus ID, the codes of the events the person booked, an expiry and a signature.
 -- The signature covers all of it, so the events cannot be edited. It changes every minute and expires
@@ -393,7 +570,7 @@ begin
     end if;
     v_id := v_parts[2];
     o_manual := false;
-  elsif upper(p_code) ~ '^OPT27-[0-9]{5}$' then
+  elsif upper(p_code) ~ '^OPT27-[0-9]{4,5}$' then
     v_id := upper(p_code);
     o_manual := true;
   else
@@ -417,15 +594,15 @@ declare
   v_has_entry boolean; v_require boolean;
 begin
   if auth.uid() is null then raise exception 'Please sign in with Google first.'; end if;
-  select * into v_staff from public.staff where email = public.jwt_email();
-  if not found then raise exception 'You are not on the staff list. Ask an admin to add your Google account.'; end if;
+  v_staff := public.current_staff();
+  if v_staff.email is null then raise exception 'You are not on the staff list. Ask an admin to add your Google account.'; end if;
   if p_mode not in ('entry', 'event') then raise exception 'Unknown scan type.'; end if;
   if p_day is null or p_day not in (0, 1) then raise exception 'Choose the day.'; end if;
 
   if p_mode = 'event' then
     select * into v_ev from public.events where id = p_event_id;
     if not found then raise exception 'Unknown event.'; end if;
-    if v_staff.role <> 'admin' and not (v_staff.role = 'coordinator' and p_event_id = any (v_staff.event_ids)) then
+    if v_staff.role not in ('admin', 'scanner') and not (v_staff.role = 'coordinator' and p_event_id = any (v_staff.event_ids)) then
       raise exception 'You are not assigned to this event.';
     end if;
   end if;
@@ -484,8 +661,8 @@ create or replace function public.undo_scan(p_attendance_id uuid)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare v_staff public.staff; v_a public.attendance;
 begin
-  select * into v_staff from public.staff where email = public.jwt_email();
-  if not found then raise exception 'You are not on the staff list.'; end if;
+  v_staff := public.current_staff();
+  if v_staff.email is null then raise exception 'You are not on the staff list.'; end if;
   select * into v_a from public.attendance where id = p_attendance_id and voided_at is null;
   if not found then raise exception 'That scan was already undone.'; end if;
   if v_staff.role <> 'admin' and v_a.scanned_by <> v_staff.email
@@ -503,8 +680,8 @@ returns jsonb language plpgsql security definer set search_path = public, extens
 declare v_staff public.staff; v_res record; v_prof public.profiles;
 begin
   if auth.uid() is null then raise exception 'Please sign in with Google first.'; end if;
-  select * into v_staff from public.staff where email = public.jwt_email();
-  if not found then raise exception 'You are not on the staff list. Ask an admin to add your Google account.'; end if;
+  v_staff := public.current_staff();
+  if v_staff.email is null then raise exception 'You are not on the staff list. Ask an admin to add your Google account.'; end if;
   select * into v_res from public._resolve(p_code);
   v_prof := v_res.o_profile;
   return jsonb_build_object(
@@ -525,10 +702,10 @@ create or replace function public.unmark_attendance(p_optimus_id text, p_mode te
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare v_staff public.staff; v_uid uuid; v_n int;
 begin
-  select * into v_staff from public.staff where email = public.jwt_email();
-  if not found then raise exception 'You are not on the staff list.'; end if;
+  v_staff := public.current_staff();
+  if v_staff.email is null then raise exception 'You are not on the staff list.'; end if;
   if p_mode not in ('entry', 'event') then raise exception 'Unknown scan type.'; end if;
-  if p_mode = 'event' and v_staff.role <> 'admin' and not (v_staff.role = 'coordinator' and p_event_id = any (v_staff.event_ids)) then
+  if p_mode = 'event' and v_staff.role not in ('admin', 'scanner') and not (v_staff.role = 'coordinator' and p_event_id = any (v_staff.event_ids)) then
     raise exception 'You are not assigned to this event.';
   end if;
   select user_id into v_uid from public.profiles where optimus_id = upper(btrim(coalesce(p_optimus_id, '')));
@@ -573,7 +750,16 @@ grant execute on function
   public.unmark_attendance(text, text, text, int),
   public.undo_scan(uuid),
   public.my_pass(),
+  public.my_access(),
+  public.admin_list_scanners(),
+  public.admin_grant_scanner(text),
+  public.admin_revoke_scanner(text),
+  public.admin_list_admins(),
+  public.admin_add_admin(text),
+  public.admin_remove_admin(text),
   public.jwt_email(),
   public.is_admin(),
+  public.is_scanner(),
+  public.is_super_admin(),
   public.norm_name(text)
 to authenticated;

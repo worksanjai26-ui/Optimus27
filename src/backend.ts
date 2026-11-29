@@ -13,10 +13,8 @@ import type { Registration, Announcement, Overrides } from './adminData';
 import type { MyPassData } from './schedule';
 
 export { BACKEND_ENABLED };
-export const ADMIN_EMAILS = ['srsanthosh7117@gmail.com', 'work.sanjai26@gmail.com'];
-
+// Who is an admin is decided by the database (the staff list), managed from the admin panel's Permissions tab.
 export type AuthUser = { uid: string; email: string; displayName: string };
-export const isAdminEmail = (email?: string | null) => !!email && ADMIN_EMAILS.includes(email.toLowerCase());
 
 /* ---------------------------- Google sign-in --------------------------- */
 type RawUser = { id: string; email?: string | null; user_metadata?: { full_name?: string; name?: string } };
@@ -141,13 +139,41 @@ export const fetchMyPass = async (): Promise<MyPassData> => {
 export const fetchQrToken = () => rpc<string>('qr_token');
 
 /* -------------------------------- scanning ----------------------------- */
-export type StaffInfo = { role: 'admin' | 'coordinator' | 'gate'; eventIds: string[] };
-/** The signed-in person's staff role, or null if they are not on the staff list. */
-export const fetchMyStaff = async (email: string): Promise<StaffInfo | null> => {
-  const sb = await table();
-  const row = must(await sb.from('staff').select('role,event_ids').eq('email', email.toLowerCase()).maybeSingle<{ role: StaffInfo['role']; event_ids: string[] }>());
-  return row ? { role: row.role, eventIds: row.event_ids } : null;
+// 'scanner' = a participant an admin allowed into the attendance portal by Optimus ID (every event, never the admin panel).
+export type StaffInfo = { role: 'admin' | 'coordinator' | 'gate' | 'scanner'; eventIds: string[] };
+export type MyAccess = { admin: boolean; superAdmin: boolean; scanner: boolean; staff: StaffInfo | null };
+/** What the signed-in person may open, decided on the server. */
+export const fetchMyAccess = async (): Promise<MyAccess> => {
+  try {
+    const r = await rpc<{ admin: boolean; super: boolean; scanner: boolean; role: StaffInfo['role'] | null; event_ids: string[] }>('my_access');
+    return { admin: r.admin, superAdmin: !!r.super, scanner: r.scanner, staff: r.role ? { role: r.role, eventIds: r.event_ids } : null };
+  } catch (e) {
+    // The site went live before supabase/schema.sql was re-run, so my_access does not exist yet: fall back to
+    // the staff list (as before this function existed) instead of locking every admin and scanner out.
+    const code = (e as { code?: string })?.code;
+    if (code !== 'PGRST202' && code !== '42883') throw e;
+    const sb = await table();
+    const { data: s } = await sb.auth.getSession();
+    const email = s.session?.user?.email?.toLowerCase() ?? '';
+    const row = must(await sb.from('staff').select('role,event_ids').eq('email', email).maybeSingle<{ role: StaffInfo['role']; event_ids: string[] }>());
+    return { admin: row?.role === 'admin', superAdmin: false, scanner: false, staff: row ? { role: row.role, eventIds: row.event_ids } : null };
+  }
 };
+/** The signed-in person's scanning role, or null if they may not use the attendance portal. */
+export const fetchMyStaff = async (): Promise<StaffInfo | null> => (await fetchMyAccess()).staff;
+
+/* ------------------- attendance-portal access (admin) ------------------ */
+export type ScannerGrant = { optimus_id: string; name: string; email: string; college: string; granted_by: string; granted_at: string };
+export const adminListScanners = () => rpc<ScannerGrant[]>('admin_list_scanners');
+export const adminGrantScanner = (optimusId: string) => rpc<{ optimus_id: string; name: string }>('admin_grant_scanner', { p_optimus_id: optimusId });
+export const adminRevokeScanner = (optimusId: string) => rpc<{ ok: true }>('admin_revoke_scanner', { p_optimus_id: optimusId });
+
+/* ------------------------------ admins (admin) ------------------------- */
+export type AdminEntry = { email: string; optimus_id: string | null; name: string | null; me: boolean; super: boolean };
+export const adminListAdmins = () => rpc<AdminEntry[]>('admin_list_admins');
+/** `who` is an Optimus ID or a Google e-mail. */
+export const adminAddAdmin = (who: string) => rpc<{ email: string; optimus_id: string | null; name: string | null }>('admin_add_admin', { p_who: who });
+export const adminRemoveAdmin = (email: string) => rpc<{ ok: true }>('admin_remove_admin', { p_email: email });
 
 export type ScanResult = {
   status: 'marked' | 'already' | 'not-registered' | 'wrong-day' | 'no-gate-entry';

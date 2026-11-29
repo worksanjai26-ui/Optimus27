@@ -54,7 +54,7 @@ function SignIn({ message }: { message?: string }) {
 }
 
 function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
-  const eventOptions = staff.role === 'admin' ? Object.keys(EVENT_SCHEDULE) : staff.eventIds;
+  const eventOptions = staff.role === 'admin' || staff.role === 'scanner' ? Object.keys(EVENT_SCHEDULE) : staff.eventIds;
   const [mode, setMode] = useState<Mode>('entry');
   const [eventId, setEventId] = useState(eventOptions[0] ?? '');
   const [day, setDay] = useState(todayIndex);
@@ -204,7 +204,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
     <div className="max-w-xl mx-auto space-y-5">
       <div className={`${panel} p-4 flex items-center justify-between gap-3`}>
         <div className="min-w-0">
-          <p className="text-[10px] font-mono tracking-widest text-slate-500">{staff.role.toUpperCase()}</p>
+          <p className="text-[10px] font-mono tracking-widest text-slate-500">{staff.role === 'scanner' ? 'ATTENDANCE ACCESS' : staff.role.toUpperCase()}</p>
           <p className="text-sm font-bold text-slate-100 truncate">{user.email}</p>
         </div>
         <ScanLine className="w-6 h-6 text-amber-400 shrink-0" />
@@ -337,7 +337,8 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
             <input
               value={manual}
               onChange={(e) => setManual(e.target.value.toUpperCase())}
-              placeholder="No QR? Type OPT27-00000"
+              placeholder="No QR? Type OPT27-0000"
+              autoCapitalize="characters"
               spellCheck={false}
               aria-label="Optimus ID, if the QR cannot be scanned"
               className="w-full pl-9 pr-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm font-mono focus:outline-none focus:border-slate-500"
@@ -377,10 +378,16 @@ export default function ScanPage() {
     document.getElementById('splash')?.remove();
   }, []);
   useEffect(() => watchUser((u) => { setUser(u); setReady(true); }), []);
+  // Keyed on the account: a token refresh (about hourly, or on reopening the tab) sends a fresh user object,
+  // and re-checking then would close the scanner mid-shift (camera off, event, day and log lost).
+  const uid = user?.uid;
   useEffect(() => {
     setStaff(undefined);
-    if (user) fetchMyStaff(user.email).then(setStaff, () => setStaff(null));
-  }, [user]);
+    if (!uid) return;
+    let stale = false;
+    fetchMyStaff().then((s) => { if (!stale) setStaff(s); }, () => { if (!stale) setStaff(null); });
+    return () => { stale = true; };
+  }, [uid]);
 
   let body: React.ReactNode;
   if (!BACKEND_ENABLED) {
@@ -395,7 +402,7 @@ export default function ScanPage() {
     body = (
       <div className="max-w-md mx-auto mt-16 p-6 rounded-2xl bg-slate-900 border border-rose-500/40 space-y-2 text-sm text-slate-300">
         <h1 className="text-lg font-black tracking-wide uppercase text-slate-100">Not on the staff list</h1>
-        <p><span className="font-mono">{user.email}</span> cannot scan. Ask an organiser to add this Google account, or sign out and use another one.</p>
+        <p><span className="font-mono">{user.email}</span> cannot scan. Ask an organiser to give your Optimus ID attendance-portal access, or sign out and use another account.</p>
       </div>
     );
   } else {

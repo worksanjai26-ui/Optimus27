@@ -47,7 +47,7 @@ the arenas, pick a fest pass and register.
   | Two-Day Pass | ₹399 per person | 2 presentations, 2 workshops, 2 non-technical events |
   | One-Day Pass | ₹299 per person | 1 presentation, 1 workshop, 1 non-technical event on one day |
 
-- **Optimus ID & My Pass** (`/#mypass`) — a personal fest ID (e.g. `OPT27-00142`) with a
+- **Optimus ID & My Pass** (`/#mypass`) — a personal fest ID (e.g. `OPT27-4821`) with a
   renewing QR code for gate and event check-in, plus your booked events and attendance. See [Sign-in, registration, QR attendance and certificates](#sign-in-registration-qr-attendance-and-certificates).
 - **Certificates** (`/#certificate`) — after the fest, download one participation certificate per
   event you attended; booked events you missed say *You didn't attend this event*.
