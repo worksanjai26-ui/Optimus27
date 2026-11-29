@@ -4111,6 +4111,22 @@ const MOTION_CSS = `
 @keyframes hudStepLast { to { color: var(--c); text-shadow: 0 0 10px var(--c); } }
 @media (prefers-reduced-motion: reduce) { .hud-live { animation: none; } .hud-step { animation-duration: .01s; } }
 
+/* Site scrollbar: the native page scrollbar is hidden (it took width on some pages and not others, which shifted
+   the whole layout at every switch); SiteScrollbar draws a slim overlay one instead. */
+html.custom-scroll { scrollbar-width: none; }
+html.custom-scroll::-webkit-scrollbar { display: none; }
+.site-sb { position: fixed; top: 0; right: 0; bottom: 0; width: 12px; z-index: 65; opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+.site-sb.is-on { opacity: 1; pointer-events: auto; }
+.site-sb-thumb { position: absolute; top: 0; right: 3px; width: 5px; border-radius: 3px; touch-action: none;
+  background: linear-gradient(180deg, rgba(253,224,71,.75), rgba(245,158,11,.6)); box-shadow: 0 0 8px rgba(250,204,21,.25);
+  transition: width .15s ease, right .15s ease, background .15s ease; will-change: transform; }
+.site-sb:hover .site-sb-thumb, .site-sb.is-drag .site-sb-thumb { width: 8px; right: 2px; background: linear-gradient(180deg, #fde047, #f59e0b); }
+/* Popups and other inner scroll areas: the same slim, dark, gold-thumbed look */
+.custom-scroll .overflow-y-auto { scrollbar-width: thin; scrollbar-color: rgba(250,204,21,.55) transparent; }
+.custom-scroll .overflow-y-auto::-webkit-scrollbar { width: 6px; }
+.custom-scroll .overflow-y-auto::-webkit-scrollbar-thumb { background: rgba(250,204,21,.55); border-radius: 3px; }
+.custom-scroll .overflow-y-auto::-webkit-scrollbar-track { background: transparent; }
+
 /* Header jumps: the destination's content fades up as it arrives */
 .jump-in { animation: jumpIn .45s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes jumpIn { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
@@ -5483,6 +5499,96 @@ const PRIZE_MOTES = Array.from({ length: 16 }, (_, i) => {
 
 // FAQ, below the passes: chamfered Cybertronian panels, one open at a time. Answers use the site's own
 // facts (dates, passes and prices come from the data above, so they stay in step).
+// The site's own scrollbar. The browser's scrollbar takes ~15px of width on pages that scroll and none on pages
+// that don't (the hero page), so every switch between them made the whole layout jump sideways and re-flow. This
+// one floats over the page instead (the native bar is hidden while it is mounted), so the width never changes:
+// a slim gold thumb that can be dragged, with the track clickable, shown only when the page actually scrolls.
+// hold: stay hidden (the hero page and the switches to / from the techno-fest page, which scroll the page
+// programmatically: the bar would appear mid-way and then jump to the top as the hero is dropped).
+function SiteScrollbar({ hold }: { hold: boolean }) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const thumbRef = useRef<HTMLDivElement>(null);
+  const holdRef = useRef(hold);
+  holdRef.current = hold;
+  const refreshRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add('custom-scroll');
+    const track = trackRef.current!, thumb = thumbRef.current!;
+    let raf = 0, thumbH = 0, maxScroll = 0;
+    const update = () => {
+      raf = 0;
+      const vh = window.innerHeight;
+      maxScroll = root.scrollHeight - vh;
+      const scrollable = !holdRef.current && maxScroll > 2 && document.body.style.overflow !== 'hidden';
+      track.classList.toggle('is-on', scrollable);
+      if (!scrollable) return;
+      thumbH = Math.max(36, (vh * vh) / root.scrollHeight);
+      thumb.style.height = `${thumbH}px`;
+      thumb.style.transform = `translateY(${(window.scrollY / maxScroll) * (vh - thumbH)}px)`;
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(update); };
+    refreshRef.current = queue;
+    // Dragging the thumb: page position follows the pointer.
+    let drag: { y: number; scroll: number } | null = null;
+    const down = (e: PointerEvent) => {
+      if (e.target === thumb) {
+        drag = { y: e.clientY, scroll: window.scrollY };
+        thumb.setPointerCapture(e.pointerId);
+        track.classList.add('is-drag');
+      } else {
+        // clicking the track: one screen towards the click
+        const r = thumb.getBoundingClientRect();
+        window.scrollBy({ top: e.clientY < r.top ? -window.innerHeight * 0.9 : window.innerHeight * 0.9, behavior: 'smooth' });
+      }
+      e.preventDefault();
+    };
+    const move = (e: PointerEvent) => {
+      if (!drag) return;
+      const range = window.innerHeight - thumbH;
+      if (range > 0) window.scrollTo({ top: drag.scroll + ((e.clientY - drag.y) / range) * maxScroll, behavior: 'instant' as ScrollBehavior });
+    };
+    const up = () => { drag = null; track.classList.remove('is-drag'); };
+    track.addEventListener('pointerdown', down);
+    thumb.addEventListener('pointermove', move);
+    thumb.addEventListener('pointerup', up);
+    thumb.addEventListener('pointercancel', up);
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    // page height changes (sections appear, a leader page opens, a popup locks scrolling …)
+    // The page's height changes without any single element to watch (pages switch, sections are revealed, content
+    // overflows a one-screen root), so it is simply re-checked twice a second, plus on every scroll / resize,
+    // page change and popup (which locks the page: the bar hides).
+    const tick = window.setInterval(queue, 500);
+    window.addEventListener('hashchange', queue);
+    window.addEventListener('popstate', queue);
+    const mo = new MutationObserver(queue);
+    mo.observe(document.body, { attributes: true, attributeFilter: ['style'] });
+    update();
+    return () => {
+      cancelAnimationFrame(raf);
+      root.classList.remove('custom-scroll');
+      track.removeEventListener('pointerdown', down);
+      thumb.removeEventListener('pointermove', move);
+      thumb.removeEventListener('pointerup', up);
+      thumb.removeEventListener('pointercancel', up);
+      window.removeEventListener('scroll', queue);
+      window.removeEventListener('resize', queue);
+      window.removeEventListener('hashchange', queue);
+      window.removeEventListener('popstate', queue);
+      clearInterval(tick);
+      mo.disconnect();
+    };
+  }, []);
+  // the hold lifting (the techno-fest page has landed) or starting: show / hide right away
+  useEffect(() => { refreshRef.current(); }, [hold]);
+  return (
+    <div ref={trackRef} className="site-sb" aria-hidden="true">
+      <div ref={thumbRef} className="site-sb-thumb" />
+    </div>
+  );
+}
+
 function FaqSection() {
   const [open, setOpen] = useState(0);
   const priced = (['hackathon', 'exclusive', 'twoday', 'oneday'] as PassId[]).map(passById);
@@ -6662,6 +6768,8 @@ export default function App() {
         }}
       />
 
+      <SiteScrollbar hold={!active && !subPage && homePhase !== 'explored'} />
+
       {/* ===================== HEADER ===================== */}
       <header className={`site-header fixed top-0 left-0 right-0 z-50 ${mobileMenuOpen || (!activeHero && !subPage ? homePhase === 'explored' && scrolled : scrolled) ? 'hdr-solid' : ''} ${entered ? 'fade-in' : ''}`}>
         <div className="relative px-5 sm:px-10 lg:px-6 2xl:px-10 h-20 flex items-center justify-between gap-3">
@@ -7630,7 +7738,7 @@ export default function App() {
           <div className="my-10 h-px bg-slate-800/80" />
 
           {/* Link columns */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-10">
             {([
               {
                 title: 'EXPLORE',
@@ -7649,14 +7757,8 @@ export default function App() {
                 ]
               },
               {
-                title: 'ARENAS',
-                links: HEROES.map((h) => ({ label: h.tagline.toUpperCase(), on: () => goHero(h.key) }))
-              },
-              {
                 title: 'VENUE',
                 links: [
-                  { label: 'KPR INSTITUTE OF ENGINEERING AND TECHNOLOGY' },
-                  { label: 'COIMBATORE · FEB 5 – 6, 2027' },
                   { label: 'GET DIRECTIONS', href: VENUE_MAP },
                   { label: 'ADD TO CALENDAR', href: FEST_ICS, download: 'optimus27.ics' }
                 ]
