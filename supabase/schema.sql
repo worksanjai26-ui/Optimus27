@@ -41,7 +41,7 @@ insert into public.events (id, title, kind, day, code) values
   ('workshop-core',    'Technical Workshop',    'workshop',     0, 'W1'),
   ('workshop-track-2', 'Workshop - Track 2',    'workshop',     1, 'W2'),
   ('photography',      'Photography / Reels',   'nontech',      0, 'PH'),
-  ('quiz-fun',         'Quiz & Fun Events',     'nontech',      0, 'QZ'),
+  ('quiz-fun',         'IPL Auction',           'nontech',      0, 'QZ'),
   ('gaming',           'Gaming Arena',          'nontech',      1, 'GM')
 on conflict (id) do update set title = excluded.title, kind = excluded.kind, day = excluded.day, code = excluded.code;
 

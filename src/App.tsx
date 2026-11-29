@@ -496,14 +496,22 @@ export const HEROES: Hero[] = [
         rules: ['Bring your own device (if applicable)', 'Bracket-based knockout', 'Fair play — cheating disqualifies the team']
       },
       {
-        id: 'quiz-fun',
-        title: 'QUIZ & FUN EVENTS',
-        tag: 'Quiz & Fun · On-the-spot',
-        team: 'Solo / Duo',
+        id: 'quiz-fun',   // id kept from the earlier quiz event: bookings, attendance and QR codes refer to it
+        title: 'IPL AUCTION',
+        tag: 'Cricket Mock Auction',
+        team: 'Teams of 3',
         prize: '₹3,000',
         split: [1500, 1000, 500],
-        desc: 'Quiz rounds, connections, a treasure hunt and quick on-the-spot games — fast, social and open to everyone at the fest.',
-        rules: ['On-the-spot registration possible', 'Multiple mini-rounds', 'Points add up across rounds']
+        extra: [
+          { label: 'Format', value: 'Live mock auction' },
+          { label: 'Purse', value: 'Virtual, equal for every franchise' }
+        ],
+        desc: 'Step into the owner\'s seat. Each team runs an IPL franchise with a virtual purse, bids live against rival owners for real cricketers and builds the strongest squad within the rules. Cricket knowledge, strategy and nerve under the hammer win it.',
+        rules: [
+          'Every franchise starts with the same virtual purse',
+          'Build a full squad within the auction rules (squad size, overseas limit)',
+          'Squads are rated on balance and value — the strongest squad wins'
+        ]
       }
     ]
   }
@@ -2368,7 +2376,6 @@ const ThreeHeroBackground = ({
         vbox(2.0, 0.52, 0.05, trim, [0, 1.62, 3.47], [0, 0, 0], T.chest);
         for (let k = 0; k < 5; k++) vbox(1.9, 0.035, 0.03, chrome, [0, 1.42 + k * 0.1, 3.5], [0, 0, 0], T.chest);
         vbox(1.7, 0.12, 0.2, lampMat, [0, 3.13, 1.9], [0, 0, 0], T.head);
-        vbox(1.8, 0.09, 0.09, glowMat, [0, 2.92, 3.12], [0, 0, 0], T.head);
         vbox(0.5, 0.14, 0.02, plateMat('MGT · 27'), [0, 0.98, 3.72], [0, 0, 0], T.shins);
         vcyl(0.3, 0.34, 2.8, accent, [0.6, 3.25, -0.9], [Math.PI / 2, 0, 0], T.cannon, 24);
         vcyl(0.38, 0.38, 0.3, steel, [0.6, 3.25, 0.55], [Math.PI / 2, 0, 0], T.cannon, 24);
@@ -5652,7 +5659,7 @@ function PrizePoolSection() {
         <div className="prize-rise mt-14 sm:mt-16 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 w-full max-w-3xl" style={{ animationDelay: '.62s' }}>
           {[
             { title: 'TECHNICAL EVENTS', note: 'Presentations', accent: 'text-cyan-300', dot: 'bg-cyan-400', prizes: [5000, 3000, 2000] },
-            { title: 'NON-TECHNICAL EVENTS', note: 'Photography · Gaming · Quiz', accent: 'text-fuchsia-300', dot: 'bg-fuchsia-400', prizes: [1500, 1000, 500] }
+            { title: 'NON-TECHNICAL EVENTS', note: 'Photography · Gaming · IPL Auction', accent: 'text-fuchsia-300', dot: 'bg-fuchsia-400', prizes: [1500, 1000, 500] }
           ].map((ev) => (
             <div key={ev.title} className="tf-stat h-full" style={{ ['--k' as string]: 0, opacity: 1, transform: 'none' }}>
               {/* h-full: the dark panel fills the whole plate, so the gold edge layer never shows below it */}
@@ -6755,15 +6762,10 @@ export default function App() {
                     <a
                       href="#roster"
                       onClick={(e) => {
-                        // Straight to the first leader: on laptops its row pins exactly at the top (card
-                        // beside Bumblebee on the events stage); on phones, its card just under the header.
+                        // To the start of the roster: its "Choose your leader" heading, with Bumblebee below it.
                         e.preventDefault();
                         toExplored();
-                        queueJump(() => {
-                          const row = document.querySelector<HTMLElement>('[data-stage-row="bumblebee"]');
-                          if (window.innerWidth >= 1024) jumpTo(row, 0);
-                          else jumpTo(row?.querySelector('button') ?? row, 88);
-                        });
+                        queueJump(() => jumpTo(document.getElementById('roster')));   // the roster's heading, then Bumblebee first
                       }}
                       className="tfb tfb-steel group flex-1 min-w-0 sm:flex-none text-[11px] sm:text-xs tracking-wide sm:tracking-widest whitespace-nowrap"
                     >

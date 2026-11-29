@@ -184,7 +184,7 @@ test('QR tokens: signed, short-lived, and the scan rules hold', async () => {
   // an event the person never booked, and the wrong day
   assert.equal((await rpc('admin', 'scan', token, 'event', 'gaming', 0)).status, 'not-registered');
   const nr = await rpc('admin', 'scan', token, 'event', 'gaming', 0);
-  assert.deepEqual(nr.registered.sort(), ['Paper Presentation', 'Quiz & Fun Events', 'Technical Workshop']);
+  assert.deepEqual(nr.registered.sort(), ['IPL Auction', 'Paper Presentation', 'Technical Workshop']);
   assert.equal((await rpc('admin', 'scan', token, 'event', 'paper', 1)).status, 'wrong-day');
   assert.equal((await rpc('admin', 'scan', token, 'event', 'paper', 0)).status, 'marked');
 
