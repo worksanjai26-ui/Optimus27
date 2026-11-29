@@ -232,7 +232,7 @@ export const THEME: Record<ThemeKey, {
     text: 'text-red-500', hoverText: 'group-hover:text-red-500',
     ring: 'border-red-500/50', glow: 'shadow-[0_0_45px_rgba(239,68,68,0.3)]',
     chip: 'bg-red-500/15 text-red-300 border-red-500/40',
-    btn: 'tfb-c bg-gradient-to-r from-red-700 via-red-500 to-red-600 hover:from-red-600 hover:to-red-500 text-white',
+    btn: 'tfb-c bg-gradient-to-r from-red-600 via-red-500 to-red-500 hover:from-red-500 hover:to-red-400 text-black',
     grad: 'from-slate-200 via-red-400 to-red-600', dot: 'bg-red-500',
     titleGrad: 'from-slate-200 via-red-400 to-red-600'
   },
@@ -241,7 +241,7 @@ export const THEME: Record<ThemeKey, {
     text: 'text-purple-400', hoverText: 'group-hover:text-purple-400',
     ring: 'border-purple-500/50', glow: 'shadow-[0_0_45px_rgba(168,85,247,0.3)]',
     chip: 'bg-purple-500/15 text-purple-300 border-purple-500/40',
-    btn: 'tfb-c bg-gradient-to-r from-purple-700 via-purple-500 to-violet-600 hover:from-purple-600 hover:to-violet-500 text-white',
+    btn: 'tfb-c bg-gradient-to-r from-purple-500 via-purple-400 to-violet-500 hover:from-purple-400 hover:to-violet-400 text-black',
     grad: 'from-purple-400 via-purple-500 to-violet-600', dot: 'bg-purple-500',
     titleGrad: 'from-slate-200 via-purple-400 to-violet-500'
   },
@@ -250,7 +250,7 @@ export const THEME: Record<ThemeKey, {
     text: 'text-blue-400', hoverText: 'group-hover:text-blue-400',
     ring: 'border-blue-500/50', glow: 'shadow-[0_0_45px_rgba(59,130,246,0.3)]',
     chip: 'bg-blue-500/15 text-blue-300 border-blue-500/40',
-    btn: 'tfb-c bg-gradient-to-r from-blue-700 via-blue-500 to-blue-600 hover:from-blue-600 hover:to-sky-500 text-white',
+    btn: 'tfb-c bg-gradient-to-r from-blue-500 via-sky-400 to-blue-500 hover:from-blue-400 hover:to-sky-400 text-black',
     grad: 'from-blue-300 via-blue-500 to-indigo-500', dot: 'bg-blue-500',
     titleGrad: 'from-slate-200 via-blue-400 to-indigo-500'
   }
@@ -321,7 +321,7 @@ export const HEROES: Hero[] = [
     role: 'THE SCOUT',
     faction: 'AUTOBOT',
     tagline: 'The Flagship Hackathon',
-    lore: 'Fast, fearless and impossibly resilient — Bumblebee leads from the front. This is the beating heart of OPTIMUS \'27: the national-level hackathon where ideas are forged into working products against the clock.',
+    lore: 'The scout who never stops moving. Quick, fearless and impossible to wear down, Bumblebee is always first into the fight and the last to leave it — the same spirit that keeps a team building through the night until the idea finally works.',
     theme: 'amber',
     kind: 'main',
     colors: { primary: 0xe0a812, secondary: 0x111317, metal: 0x3d424a, visor: 0x4cc3ff, glow: 0xffb21e },
@@ -548,49 +548,304 @@ type ThemeTok = (typeof THEME)[ThemeKey];
 // Theme colour as hex, for glows (inline styles can't use Tailwind classes).
 const hexOf = (t: ThemeTok) => CURSOR_HEX[(Object.keys(THEME) as ThemeKey[]).find((k) => THEME[k] === t) ?? 'amber'];
 
-// Facts strip under an event: domain, team size and any extra facts (duration, format …).
-function EventFacts({ ev, t, bare = false }: { ev: EventItem; t: ThemeTok; bare?: boolean }) {
-  const facts = [
-    ...(ev.tag ? [{ label: 'Domain', value: ev.tag }] : []),
-    { label: 'Team', value: ev.team },
-    ...(ev.extra ?? [])
-  ];
+/* HUD boxes: the techno-fest page's DATES panel (gold-to-cyan edge, chamfered corners, cyan label with a
+   diamond, big condensed value, gold sub-line, segment bar) as the one box style for event information. */
+function HudBox({ label, children, className = '', inner = '', big = false, style }: {
+  label?: React.ReactNode; children?: React.ReactNode; className?: string; inner?: string; big?: boolean; style?: React.CSSProperties;
+}) {
   return (
-    <div className={`${bare ? '' : 'mt-5 pt-4 border-t border-slate-800/80 '}grid grid-cols-2 gap-x-5 gap-y-4`}>
-      {facts.map((f) => (
-        <div key={f.label} className={`pl-3 border-l-2 ${t.ring}`}>
-          <span className="block font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-slate-400">{f.label}</span>
-          <span className={`mt-1 block text-[15px] sm:text-base font-semibold leading-snug ${f.label === 'Domain' ? t.text : 'text-slate-100'}`}>{f.value}</span>
+    <div className={`hud-box ${big ? 'hud-box-lg' : ''} ${className}`} style={style}>
+      <div className={`hud-box-in ${inner}`}>
+        {label && <HudLabel>{label}</HudLabel>}
+        {children}
+      </div>
+    </div>
+  );
+}
+const HudLabel = ({ children }: { children: React.ReactNode }) => (
+  <div className="hud-lbl"><span className="hud-dia" aria-hidden="true" />{children}</div>
+);
+// Five-segment bar; `on` segments lit (gold).
+// `of` segments in all (5 unless given), the first `on` lit (gold).
+const HudBar = ({ on, of = 5, className = '' }: { on: number; of?: number; className?: string }) => (
+  <div className={`hud-seg ${className}`} aria-hidden="true">
+    {Array.from({ length: of }, (_, b) => <span key={b} className={b < on ? 'is-on' : ''} />)}
+  </div>
+);
+
+// Splits a fact into a big value and a small gold sub-line: "24 Hours · Non-stop" → 24 Hours / NON-STOP,
+// "2 – 3 Members" → 2 – 3 / MEMBERS, "Dr. X, Professor" → Dr. X / PROFESSOR.
+const splitFact = (v: string): { value: string; sub?: string } => {
+  const dot = v.split(' · ');
+  if (dot.length > 1) return { value: dot[0], sub: dot.slice(1).join(' · ') };
+  const num = v.match(/^([\d][\d\s–-]*)\s+(.+)$/);
+  if (num) return { value: num[1].trim(), sub: num[2] };
+  const comma = v.split(', ');
+  if (comma.length > 1) return { value: comma[0], sub: comma.slice(1).join(', ') };
+  return { value: v };
+};
+const DAY_LABEL = (id: string): { value: string; sub: string } | null => {
+  const s = EVENT_SCHEDULE[id];
+  if (!s) return null;
+  if (s.kind === 'hackathon') return { value: 'Day 1 – 2', sub: 'Feb 5 – 6' };
+  return { value: `Day ${s.day + 1}`, sub: s.day ? 'Feb 6' : 'Feb 5' };
+};
+// The facts of an event, as label / value / sub: its day, team size and any extra facts (duration, format …).
+const eventFacts = (ev: EventItem) => {
+  const day = DAY_LABEL(ev.id);
+  return [
+    ...(day ? [{ label: 'Day', ...day }] : []),
+    { label: 'Team', ...splitFact(ev.team) },
+    ...(ev.extra ?? []).filter((f) => f.label !== 'Dates' && f.label !== 'Day').map((f) => ({ label: f.label, ...splitFact(f.value) }))
+  ];
+};
+
+// A prize amount that counts up from ₹0 when it scrolls into view (and rises into place as it does), like a
+// scoreboard settling on the final figure. Writes the text directly each frame, so nothing else re-renders.
+function CountUp({ value, delay = 0, dur = 1600 }: { value: number; delay?: number; dur?: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = inr(value); el.classList.add('cu-on'); return; }
+    let raf = 0, timer = 0;
+    el.textContent = inr(0);
+    const run = () => {
+      el.classList.add('cu-on');
+      const t0 = performance.now();
+      const tick = (now: number) => {
+        const p = Math.min((now - t0) / dur, 1);
+        el.textContent = inr(Math.round(value * (1 - Math.pow(1 - p, 3))));   // easeOutCubic
+        if (p < 1) raf = requestAnimationFrame(tick); else el.textContent = inr(value);
+      };
+      raf = requestAnimationFrame(tick);
+      timer = window.setTimeout(() => { el.textContent = inr(value); }, dur + delay + 600);   // if frames are throttled
+    };
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) { io.disconnect(); timer = window.setTimeout(run, delay); }
+    }, { threshold: 0.4 });
+    io.observe(el);
+    return () => { io.disconnect(); cancelAnimationFrame(raf); clearTimeout(timer); };
+  }, [value, delay, dur]);
+  return <span ref={ref} className="cu">{inr(value)}</span>;
+}
+
+// The event's prize: the pool as a big readout with the 1st / 2nd / 3rd split, each with its own bar;
+// workshops (no cash prize) show the certificate instead.
+function EventPrize({ ev, compact = false }: { ev: EventItem; compact?: boolean }) {
+  const cash = ev.prize.startsWith('₹');
+  const max = ev.split ? Math.max(...ev.split) : 1;
+  return (
+    <HudBox label={cash ? 'Prize pool' : 'Reward'} inner={compact ? 'px-4 py-3.5' : 'px-5 py-5'} className={compact ? 'mt-2.5' : ''}>
+      <div className="mt-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="flex items-baseline gap-x-2 gap-y-1 flex-wrap min-w-0">
+          <span className={`hud-val ${compact ? 'text-3xl sm:text-4xl' : 'text-5xl'}`}>{cash ? <CountUp value={Number(ev.prize.replace(/[^\d]/g, ''))} /> : 'Certificate'}</span>
+          <span className="hud-sub">{cash ? 'Total' : 'Of completion'}</span>
         </div>
-      ))}
+        {cash && ev.split && (
+          <div className="flex gap-4 sm:gap-5">
+            {ev.split.map((amt, k) => (
+              <div key={k} className="min-w-[4.2rem]">
+                <span className="hud-rank">{['1st', '2nd', '3rd'][k]}</span>
+                <span className={`block text-sm sm:text-base font-black ${['pz-gold', 'pz-silver', 'pz-bronze'][k]}`}><CountUp value={amt} delay={150 + k * 120} /></span>
+                <HudBar on={Math.max(1, Math.round((amt / max) * 5))} className="mt-1.5" />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {!(cash && ev.split) && <HudBar on={5} className="mt-3" />}
+    </HudBox>
+  );
+}
+
+// An event's full briefing, shown on its leader's page under the stage: header, a row of fact readouts,
+// the brief and rules on the left, prize, passes and the way in on the right.
+function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader: Hero; btn: string; onRegister: () => void }) {
+  const kind = KIND_LABEL[EVENT_SCHEDULE[ev.id]?.kind ?? 'nontech'];
+  const cash = ev.prize.startsWith('₹');
+  // Workshops: the reward joins the fact row and the resource person takes its place on the right.
+  const resource = ev.extra?.find((f) => f.label === 'Resource person');
+  const facts = [
+    ...eventFacts(ev).filter((f) => f.label !== 'Resource person'),
+    ...(cash ? [] : [{ label: 'Reward', value: 'Certificate', sub: 'Of completion' }])
+  ];
+  // one bar segment per fact box: the first box lights one, the next two, and so on
+  const boxes = facts.length + (resource ? 1 : 0);
+  return (
+    <div>
+      <div className="space-y-2">
+        <HudLabel>{leader.name} · {kind}</HudLabel>
+        <h3 className="hud-title text-4xl sm:text-6xl">{ev.title}</h3>
+        <p className="text-sm sm:text-base font-semibold text-amber-300">{ev.tag}</p>
+      </div>
+
+      {/* Key facts as a row of readouts */}
+      <div className="mt-6 grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3">
+        {facts.map((f, k) => (
+          <HudBox key={f.label} label={f.label} inner="px-4 py-3.5 flex flex-col" className={f.value.length > 12 ? 'col-span-2 sm:col-span-1' : ''}>
+            <div className="mt-2 flex items-baseline gap-2 flex-wrap">
+              <span className={`hud-val ${f.value.length > 12 ? 'text-lg sm:text-xl' : 'text-2xl sm:text-[1.7rem]'}`}>{f.value}</span>
+              {f.sub && <span className="hud-sub">{f.sub}</span>}
+            </div>
+            <HudBar on={k + 1} of={boxes} className="mt-auto pt-3" />
+          </HudBox>
+        ))}
+      </div>
+
+      <div className="mt-3 grid md:grid-cols-5 gap-3">
+        {/* Left: the brief and the rules */}
+        <div className="md:col-span-3 flex flex-col gap-3 min-w-0">
+          <HudBox label="Mission brief" inner="px-5 py-4">
+            <p className="mt-2 text-slate-300 text-sm sm:text-[15px] leading-relaxed">{ev.desc}</p>
+          </HudBox>
+          <HudBox label="Rules & protocols" inner="px-5 py-4" className="flex-1">
+            <ol className="mt-3 space-y-2.5">
+              {ev.rules.map((r, n) => (
+                <li key={n} className="flex items-start gap-3 text-sm text-slate-200">
+                  <span className="hud-num">{String(n + 1).padStart(2, '0')}</span>
+                  <span className="leading-snug pt-px">{r}</span>
+                </li>
+              ))}
+            </ol>
+          </HudBox>
+        </div>
+        {/* Right: what is at stake, which passes cover it, and the way in */}
+        <div className="md:col-span-2 flex flex-col gap-3 min-w-0">
+          {cash ? <EventPrize ev={ev} /> : resource && (() => {
+            const r = splitFact(resource.value);
+            return (
+              <HudBox label="Resource person" inner="px-5 py-5">
+                <div className="mt-2 hud-val text-3xl sm:text-4xl">{r.value}</div>
+                {r.sub && <div className="mt-2 hud-sub">{r.sub}</div>}
+                <HudBar on={boxes} of={boxes} className="mt-3" />
+              </HudBox>
+            );
+          })()}
+          <HudBox label="Included in" inner="px-5 py-4">
+            <div className="mt-3 flex flex-wrap gap-2">
+              {passesFor(ev).map((p) => (
+                <span key={p.id} className="pass-key" style={{ ['--c' as string]: CURSOR_HEX[p.theme] }}>
+                  <i aria-hidden="true" />{p.name}<b>{inr(p.price)}</b>
+                </span>
+              ))}
+            </div>
+          </HudBox>
+          <button onClick={onRegister} className={`w-full py-4 ${btn} font-black tracking-widest uppercase shadow-lg text-xs md:mt-auto`}>
+            GET A PASS FOR THIS EVENT
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
 
-// The event's prize pool as a big glowing figure with the 1st / 2nd / 3rd split beside it;
-// workshops (no cash prize) show the certificate instead.
-function EventPrize({ ev, hex, t }: { ev: EventItem; hex: string; t: ThemeTok }) {
-  const cash = ev.prize.startsWith('₹');
+// When a leader's events run: both days for the hackathon, else the days its events fall on.
+const leaderWhen = (h: Hero) => {
+  if (h.events.some((e) => EVENT_SCHEDULE[e.id]?.kind === 'hackathon')) return { value: 'Feb 5 – 6', sub: '24 hours' };
+  const days = [...new Set(h.events.map((e) => EVENT_SCHEDULE[e.id]?.day).filter((d) => d !== undefined))].sort();
+  if (days.length === 1) return { value: days[0] ? 'Feb 6' : 'Feb 5', sub: `Day ${days[0]! + 1}` };
+  return { value: 'Feb 5 – 6', sub: 'Day 1 & 2' };
+};
+
+// Arena intel, beside the robot on a leader page: an energon reactor dial (the prize pool at its core, one
+// glowing arc per event, gold for Day 1 and cyan for Day 2, inside a slowly turning tick ring) above the
+// events grouped by day. Pointing at an event lights its arc; choosing one opens its briefing.
+const INTEL_DAY_COL = ['#facc15', '#22d3ee'];
+function ArenaIntel({ hero, events, onPick }: { hero: Hero; events: EventItem[]; onPick: (i: number) => void }) {
+  const [hot, setHot] = useState<number | null>(null);
+  const cash = !!hero.prizePool;
+  const when = leaderWhen(hero);
+  const dayOf = (ev: EventItem) => (EVENT_SCHEDULE[ev.id]?.kind === 'hackathon' ? -1 : EVENT_SCHEDULE[ev.id]?.day ?? 0);
+  const colOf = (ev: EventItem) => INTEL_DAY_COL[Math.max(0, dayOf(ev))];
+  // arcs: one per event round the dial, with small gaps between them
+  const R = 92, C = 110, GAP = events.length > 1 ? 7 : 0;
+  const span = 360 / events.length;
+  const pt = (deg: number, r = R) => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return `${(C + r * Math.cos(a)).toFixed(2)} ${(C + r * Math.sin(a)).toFixed(2)}`;
+  };
+  const arc = (i: number) => {
+    if (events.length === 1) return `M ${pt(0)} A ${R} ${R} 0 1 1 ${pt(359.99)}`;
+    const a0 = i * span + GAP / 2, a1 = (i + 1) * span - GAP / 2;
+    return `M ${pt(a0)} A ${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(a1)}`;
+  };
+  // events grouped by day (the list is already in day order)
+  const groups: { key: number; items: { ev: EventItem; i: number }[] }[] = [];
+  events.forEach((ev, i) => {
+    const d = dayOf(ev);
+    const g = groups.find((x) => x.key === d);
+    if (g) g.items.push({ ev, i }); else groups.push({ key: d, items: [{ ev, i }] });
+  });
+  const groupLabel = (d: number) => (d < 0 ? 'Day 1 – 2 · Feb 5 – 6' : d ? 'Day 2 · Feb 6' : 'Day 1 · Feb 5');
   return (
-    <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div className="flex items-center gap-2.5">
-        <span className={`text-3xl sm:text-4xl font-black tracking-tight leading-none ${t.text}`} style={{ fontStretch: '110%', textShadow: `0 0 22px ${hex}66` }}>
-          {cash ? ev.prize : 'CERTIFIED'}
-        </span>
-        <span className="font-mono text-[10px] sm:text-[11px] font-bold tracking-[0.25em] text-slate-400 leading-tight">
-          {cash ? <>PRIZE<br />POOL</> : <>CERTIFICATE OF<br />COMPLETION</>}
-        </span>
+    <div className="intel" onMouseLeave={() => setHot(null)}>
+      <div className="flex items-center gap-3">
+        <HudLabel>Arena intel</HudLabel>
+        <span className="flex-1 h-px bg-gradient-to-r from-cyan-400/50 to-transparent" />
       </div>
-      {ev.split && (
-        <div className="flex gap-4 font-mono">
-          {ev.split.map((amt, k) => (
-            <div key={k} className="text-right">
-              <span className="text-slate-500 block text-[9px] tracking-wider">{['1ST', '2ND', '3RD'][k]}</span>
-              <span className={`text-xs font-black ${['pz-gold', 'pz-silver', 'pz-bronze'][k]}`}>{inr(amt)}</span>
-            </div>
+
+      {/* Reactor dial */}
+      <div className="intel-dial">
+        <svg viewBox="0 0 220 220" className="absolute inset-0 w-full h-full overflow-visible" aria-hidden="true">
+          <g className="intel-ticks">
+            {Array.from({ length: 60 }, (_, k) => (
+              <line key={k} x1={C} y1={C - 108} x2={C} y2={C - (k % 5 ? 104 : 100)} transform={`rotate(${k * 6} ${C} ${C})`}
+                stroke={k % 5 ? 'rgba(148,163,184,.35)' : 'rgba(250,204,21,.7)'} strokeWidth={k % 5 ? 1 : 1.6} />
+            ))}
+          </g>
+          <circle cx={C} cy={C} r={R} fill="none" stroke="rgba(51,65,85,.55)" strokeWidth="10" />
+          {events.map((ev, i) => (
+            <path key={ev.id} d={arc(i)} fill="none" stroke={colOf(ev)} strokeWidth={hot === i ? 14 : 10}
+              className={`intel-arc ${hot === null || hot === i ? 'is-lit' : ''}`} style={{ ['--ac' as string]: colOf(ev) }} />
           ))}
+          <circle cx={C} cy={C} r="74" fill="none" stroke="rgba(34,211,238,.25)" strokeWidth="1" strokeDasharray="2 5" className="intel-inner" />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+          {hot !== null ? (
+            <>
+              <span className="hud-rank">{DAY_LABEL(events[hot].id)?.value}</span>
+              <span className="intel-core-sm">{events[hot].prize.startsWith('₹') ? events[hot].prize : 'Certificate'}</span>
+              <span className="hud-sub">{events[hot].prize.startsWith('₹') ? 'Prize' : 'Reward'}</span>
+            </>
+          ) : (
+            <>
+              <span className="hud-rank">{String(events.length).padStart(2, '0')} {events.length === 1 ? 'event' : 'events'}</span>
+              <span className="intel-core">{cash ? inr(hero.prizePool!) : 'Certified'}</span>
+              <span className="hud-sub">{cash ? 'Prize pool' : 'Hands-on'}</span>
+            </>
+          )}
         </div>
-      )}
+      </div>
+      <div className="mt-1 text-center hud-sub text-slate-300">{when.value} · {when.sub}</div>
+
+      {/* Events by day */}
+      <div className="mt-4 space-y-3">
+        {groups.map((g) => (
+          <div key={g.key}>
+            <div className="intel-day-h" style={{ ['--ac' as string]: INTEL_DAY_COL[Math.max(0, g.key)] }}>
+              <i aria-hidden="true" />{groupLabel(g.key)}
+            </div>
+            <div className="mt-1.5 space-y-1.5">
+              {g.items.map(({ ev, i }) => (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onMouseEnter={() => setHot(i)}
+                  onFocus={() => setHot(i)}
+                  onBlur={() => setHot(null)}
+                  onClick={() => onPick(i)}
+                  className={`intel-plate group ${hot === i ? 'is-hot' : ''}`}
+                  style={{ ['--ac' as string]: colOf(ev) }}
+                >
+                  <span className="intel-plate-name">{ev.title}</span>
+                  <ChevronRight className="w-4 h-4 shrink-0 intel-plate-go" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1105,6 +1360,9 @@ if (typeof document !== 'undefined') document.documentElement.classList.add(`tie
 // the screen, or the certificate page's backdrop). The render loop idles then, which frees the
 // GPU / CPU for scrolling on phones and integrated-graphics laptops.
 export const sceneGate = { scroll: false, page: false, glide: false, gliding: false };   // gliding: any header jump in progress
+// The arena's announcement board reads the admin panel's announcements from here (newest first); the page sets
+// them and calls redraw, which the scene provides while it is mounted.
+export const boardFeed: { items: { message: string; date: string }[]; redraw: (() => void) | null } = { items: [], redraw: null };
 // While the first-time EXPLORE transition runs it drives the techno-fest vars itself (time-based),
 // so the section's own scroll handler stands aside.
 const tfDrive = { on: false };
@@ -1620,41 +1878,78 @@ const ThreeHeroBackground = ({
       spaced(g, 0);
       infoCv.t.needsUpdate = true;
     };
+    // Announcement board: the latest two announcements posted from the admin panel (boardFeed), redrawn
+    // only when they change; "No Announcements Yet" when there are none.
     const sponsorCv = liveCanvas(1024, 520);
-    const logoImgs: HTMLImageElement[] = [BASE + 'assets/acmw.png', BASE + 'assets/nexora.png'].map((src) => {
-      const im = new Image();
-      im.src = src;
-      return im;
-    });
     const drawSponsor = () => {
       panelBase(sponsorCv);
-      const { g } = sponsorCv;
-      g.textAlign = 'center';
+      const { g, w } = sponsorCv;
       g.textBaseline = 'alphabetic';
+      g.textAlign = 'center';
       spaced(g, 14);
-      g.font = `600 32px ${fontFace}`;
-      g.fillStyle = 'rgba(165,243,252,0.9)';
-      g.fillText('PRESENTED BY', 512, 96);
+      g.font = `700 34px ${fontFace}`;
+      g.fillStyle = 'rgba(252,211,77,0.95)';
+      g.fillText('ANNOUNCEMENTS', w / 2, 92);
       spaced(g, 0);
-      const boxH = 270, cy = 300;
-      logoImgs.forEach((im, i) => {
-        if (!im.complete || !im.naturalWidth) return;
-        const s = Math.min(boxH / im.naturalHeight, 380 / im.naturalWidth);
-        const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
-        const cx = i === 0 ? 266 : 758;
-        g.drawImage(im, cx - dw / 2, cy - dh / 2, dw, dh);
-      });
-      const div = g.createLinearGradient(0, 170, 0, 440);
-      div.addColorStop(0, 'rgba(148,163,184,0)');
-      div.addColorStop(0.5, 'rgba(148,163,184,0.55)');
-      div.addColorStop(1, 'rgba(148,163,184,0)');
-      g.fillStyle = div;
-      g.fillRect(511, 170, 2, 270);
+      g.fillStyle = 'rgba(252,211,77,0.45)';
+      g.fillRect(w / 2 - 90, 112, 180, 3);
+      const items = boardFeed.items.slice(0, 2);
+      if (!items.length) {
+        g.font = `700 52px ${fontFace}`;
+        g.fillStyle = 'rgba(203,213,225,0.85)';
+        g.fillText('No Announcements Yet', w / 2, 300);
+        g.font = `500 26px ${fontFace}`;
+        g.fillStyle = 'rgba(148,163,184,0.75)';
+        spaced(g, 4);
+        g.fillText('UPDATES WILL APPEAR HERE', w / 2, 354);
+        spaced(g, 0);
+      } else {
+        g.textAlign = 'left';
+        const maxW = w - 150;
+        const wrap = (text: string, maxLines: number) => {
+          const words = text.replace(/\s+/g, ' ').trim().split(' ');
+          const lines: string[] = [];
+          let cur = '';
+          for (let i = 0; i < words.length; i++) {
+            const next = cur ? `${cur} ${words[i]}` : words[i];
+            if (g.measureText(next).width <= maxW) { cur = next; continue; }
+            if (lines.length === maxLines - 1) { cur = next; break; }
+            lines.push(cur || words[i]);
+            cur = cur ? words[i] : '';
+          }
+          if (cur) lines.push(cur);
+          let last = lines[maxLines - 1];
+          if (last !== undefined && (lines.length > maxLines || g.measureText(last).width > maxW || words.join(' ').length > lines.join(' ').length)) {
+            while (last.length && g.measureText(last + '…').width > maxW) last = last.slice(0, -1);
+            if (last.includes(' ')) last = last.slice(0, last.lastIndexOf(' '));   // end on a whole word
+            lines[maxLines - 1] = last.trimEnd() + '…';
+          }
+          return lines.slice(0, maxLines);
+        };
+        let y = items.length === 1 ? 210 : 172;
+        items.forEach((it, i) => {
+          spaced(g, 4);
+          g.font = `700 22px ${fontFace}`;
+          g.fillStyle = i === 0 ? 'rgba(252,211,77,0.95)' : 'rgba(148,163,184,0.85)';
+          g.fillText(`${i === 0 ? 'NEW  ·  ' : ''}${it.date}`, 78, y);
+          spaced(g, 0);
+          g.font = `600 ${items.length === 1 ? 44 : 38}px ${fontFace}`;
+          g.fillStyle = '#f1f5f9';
+          const lh = items.length === 1 ? 58 : 48;
+          const lines = wrap(it.message, items.length === 1 ? 4 : 2);
+          lines.forEach((ln, k) => g.fillText(ln, 76, y + 50 + k * lh));
+          // gold tick beside each item
+          g.fillStyle = i === 0 ? 'rgba(252,211,77,0.9)' : 'rgba(100,116,139,0.7)';
+          g.fillRect(52, y - 18, 5, 26 + lines.length * lh);
+          y += 50 + lines.length * lh + 34;
+        });
+      }
       sponsorCv.t.needsUpdate = true;
     };
     drawInfo();
     drawSponsor();
-    logoImgs.forEach((im) => { im.onload = drawSponsor; });
+    boardFeed.redraw = () => { drawSponsor(); redrawOnce = true; };
+   
     document.fonts?.load(`700 70px Inter`).then(() => { drawInfo(); drawSponsor(); }).catch(() => {});
 
     const standGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x67e8f9).multiplyScalar(2.2) });
@@ -3147,6 +3442,7 @@ const ThreeHeroBackground = ({
     let quickChecked = false;   // the one quick look right after the scene first shows (see the frame-time check)
     let skipOdd = false;
     let snapFrames = 0;
+    let lastFocus: string | null = null;   // opening a leader page hides the other leaders at once (see below)
     const frameCap = lite;
     let lastDrawAt = 0;
     let perfAcc = 0, perfFrames = 0, slowWindows = 0;
@@ -3374,6 +3670,10 @@ const ThreeHeroBackground = ({
       // Once a header jump has landed, the instant hide applies for a couple of frames, then normal fades resume.
       if (stage?.current.snapHide && !sceneGate.gliding && ++snapFrames > 2) { stage.current.snapHide = false; snapFrames = 0; }
 
+      // A leader page just opened: the other leaders vanish on this very frame instead of fading out
+      // around the subject (they used to stay visible for a moment, standing next to its vehicle).
+      const snapFocus = !!focus && focus !== lastFocus;
+      lastFocus = focus;
       HEROES.forEach((hero) => {
         const rec = records[hero.key];
         const focused = focus === hero.key;
@@ -3383,7 +3683,7 @@ const ThreeHeroBackground = ({
         const leaving = staging && !staged && st!.leaveKey === hero.key && rec.group.visible
           && Math.abs(rec.group.position.x) < halfW * 1.15;
         const hidden = (!!focus && !focused) || (staging && !staged && !leaving);
-        if (hidden && st?.snapHide && rec.introStart < 0) {
+        if (hidden && ((st?.snapHide && rec.introStart < 0) || snapFocus)) {
           rec.materials.forEach((m) => { m.opacity = 0; if (m.userData.solid) m.transparent = true; });
           rec.group.visible = false;
         }
@@ -3707,6 +4007,7 @@ const ThreeHeroBackground = ({
     /* ---------- cleanup ---------- */
     return () => {
       cancelAnimationFrame(raf);
+      boardFeed.redraw = null;
       el.removeEventListener('mousedown', md);
       window.removeEventListener('mousemove', mm);
       el.removeEventListener('mouseup', mu);
@@ -3762,6 +4063,92 @@ const GATE_MOTES = Array.from({ length: 26 }, (_, i) => {
 });
 
 const MOTION_CSS = `
+/* HUD boxes (HudBox): the DATES panel's look. The outer layer is the gold-to-cyan edge, the inner the panel. */
+.hud-box { --hc: 14px; position: relative; padding: 1px;
+  background: linear-gradient(135deg, rgba(250,204,21,.75), rgba(34,211,238,.35) 60%, rgba(250,204,21,.5));
+  clip-path: polygon(var(--hc) 0, 100% 0, 100% calc(100% - var(--hc)), calc(100% - var(--hc)) 100%, 0 100%, 0 var(--hc)); }
+.hud-box-lg { --hc: 18px; }
+.hud-box-xl { --hc: 24px; padding: 1.5px; }
+.hud-box-in { position: relative; height: 100%;
+  background: linear-gradient(180deg, rgba(15,23,42,.97), rgba(3,7,18,.97));
+  clip-path: polygon(calc(var(--hc) - 1px) 0, 100% 0, 100% calc(100% - var(--hc) + 1px), calc(100% - var(--hc) + 1px) 100%, 0 100%, 0 calc(var(--hc) - 1px)); }
+.hud-lbl { display: flex; align-items: center; gap: .5rem; font-family: 'Archivo', sans-serif; font-stretch: 112%; font-weight: 800;
+  text-transform: uppercase; letter-spacing: .16em; font-size: .72rem; color: #a5f3fc; text-shadow: 0 0 12px rgba(34,211,238,.45); }
+.hud-dia { width: 6px; height: 6px; flex-shrink: 0; transform: rotate(45deg); background: #22d3ee; box-shadow: 0 0 6px rgba(34,211,238,.8); }
+.hud-val { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; line-height: 1; color: #fff; text-transform: uppercase;
+  letter-spacing: .01em; word-spacing: .12em; }
+.hud-sub { font-family: 'IBM Plex Sans', ui-sans-serif, sans-serif; font-size: .68rem; font-weight: 700; letter-spacing: .14em;
+  text-transform: uppercase; color: #fcd34d; }
+.hud-title { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; line-height: .95; text-transform: uppercase; letter-spacing: .01em; color: #fff; }
+.hud-rank { display: block; font-family: 'Archivo', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .62rem; letter-spacing: .18em;
+  text-transform: uppercase; color: #67e8f9; }
+.hud-num { flex-shrink: 0; min-width: 1.9rem; padding: .1rem .35rem; text-align: center; font-family: ui-monospace, monospace; font-size: .7rem; font-weight: 700;
+  color: #0b0f17; background: linear-gradient(180deg, #fde047, #f59e0b);
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
+.hud-seg { display: flex; gap: 4px; }
+.hud-seg span { height: 4px; flex: 1; background: rgba(51,65,85,.7); }
+.hud-seg span.is-on { background: rgba(251,191,36,.8); }
+.ev-modal { box-shadow: none; filter: drop-shadow(0 0 30px rgba(250,204,21,.15)); }
+
+/* CountUp: amounts rise into place as they count (tabular figures keep the width steady) */
+.cu { display: inline-block; font-variant-numeric: tabular-nums; opacity: .25; transform: translateY(.35em);
+  /* gradient-text parents (gold / silver / bronze): the moving inner text carries the same gradient itself */
+  background: inherit; -webkit-background-clip: text; background-clip: text;
+  transition: opacity .5s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+.cu.cu-on { opacity: 1; transform: none; }
+
+/* Roster leader cards in the HUD box theme: on hover the edge takes the leader's colour */
+.leader-card.hud-box:hover, .leader-card.hud-box:focus-visible { background: linear-gradient(135deg, var(--c), rgba(34,211,238,.6) 55%, var(--c)); }
+
+/* Leader page: arena intel (right of the robot): reactor dial + event plates, no box around it */
+.intel { position: relative; padding: 1rem 0; }
+.intel-dial { position: relative; width: min(15rem, 70vw); aspect-ratio: 1; margin: .9rem auto 0; }
+.intel-dial::before { content: ''; position: absolute; inset: 14%; border-radius: 50%;
+  background: radial-gradient(circle, rgba(15,23,42,.92) 0 58%, rgba(15,23,42,.55) 70%, transparent 72%); }
+.intel-dial::after { content: ''; position: absolute; inset: -6%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(250,204,21,.10), transparent 65%); }
+.intel-dial > div { z-index: 1; }
+.intel-ticks { transform-origin: 110px 110px; animation: intelSpin 60s linear infinite; }
+.intel-inner { transform-origin: 110px 110px; animation: intelSpin 30s linear infinite reverse; }
+@keyframes intelSpin { to { transform: rotate(360deg); } }
+.intel-arc { opacity: .3; transition: opacity .25s ease, stroke-width .25s ease, filter .25s ease; }
+.intel-arc.is-lit { opacity: 1; filter: drop-shadow(0 0 6px var(--ac)); }
+.intel-core { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; line-height: 1; color: #fff; font-size: 2.6rem; margin: .2rem 0 .25rem;
+  text-shadow: 0 0 18px rgba(250,204,21,.35); }
+.intel-core-sm { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; line-height: 1; color: #fff; font-size: 2.1rem; margin: .2rem 0 .25rem; }
+.intel-day-h { display: flex; align-items: center; gap: .5rem; font-family: 'Archivo', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .66rem;
+  letter-spacing: .18em; text-transform: uppercase; color: var(--ac); }
+.intel-day-h i { width: 14px; height: 3px; background: var(--ac); box-shadow: 0 0 6px var(--ac); }
+.intel-plate { position: relative; width: 100%; display: flex; align-items: center; gap: .6rem; padding: .62rem .8rem .62rem 1rem; text-align: left;
+  background: linear-gradient(90deg, rgba(15,23,42,.92), rgba(15,23,42,.6)); border: 1px solid rgba(51,65,85,.8);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  transition: translate .2s ease, border-color .2s ease, background .2s ease; }
+.intel-plate::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ac); box-shadow: 0 0 8px var(--ac); }
+.intel-plate-name { flex: 1; min-width: 0; font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 800; text-transform: uppercase;
+  font-size: 1.05rem; line-height: 1.1; color: #e2e8f0; transition: color .2s ease; }
+.intel-plate-go { color: #64748b; transition: color .2s ease, translate .2s ease; }
+.intel-plate:hover, .intel-plate.is-hot, .intel-plate:focus-visible { translate: -4px 0; border-color: color-mix(in srgb, var(--ac) 60%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ac) 14%, #0f172a), rgba(15,23,42,.75)); }
+.intel-plate:hover .intel-plate-name, .intel-plate.is-hot .intel-plate-name { color: #fff; }
+.intel-plate:hover .intel-plate-go, .intel-plate.is-hot .intel-plate-go { color: var(--ac); translate: 3px 0; }
+@media (prefers-reduced-motion: reduce) { .intel-ticks, .intel-inner { animation: none; } .intel-plate, .intel-arc { transition: none; } }
+
+/* Leader page: the briefing scrolls up over the arena on a dark backdrop; tabs pick the event */
+.brief-sec { background: linear-gradient(180deg, rgba(3,5,11,0) 0, rgba(3,5,11,.88) 7rem, #03050b 16rem); }
+.brief-hint { opacity: .85; transition: opacity .2s ease; }
+.brief-hint:hover { opacity: 1; }
+.brief-hint svg { animation: briefHint 1.6s ease-in-out infinite; }
+@keyframes briefHint { 0%, 100% { transform: rotate(90deg) translateX(-2px); } 50% { transform: rotate(90deg) translateX(4px); } }
+.brief-tab { cursor: pointer; transition: translate .25s ease, filter .25s ease; opacity: .78; }
+.brief-tab:hover { translate: 0 -3px; opacity: 1; }
+.brief-tab.is-on { opacity: 1; background: linear-gradient(135deg, var(--c), rgba(34,211,238,.6) 55%, var(--c)); }
+.brief-tab.is-on .hud-box-in { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 16%, #0f172a), rgba(3,7,18,.97)); }
+.brief-tab-title { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; text-transform: uppercase; font-size: 1.15rem; line-height: 1.05; color: #e2e8f0; }
+.brief-tab.is-on .brief-tab-title { color: #fff; }
+.brief-card { animation: briefIn .45s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes briefIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .brief-hint svg, .brief-card { animation: none; } .brief-tab { transition: none; } }
+
 @keyframes heroIn { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
 .hero-in { animation: heroIn .8s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes hudIn {
@@ -3975,7 +4362,9 @@ const MOTION_CSS = `
 .pass-hatch { width: 54px; height: 11px; flex-shrink: 0;
   background: repeating-linear-gradient(115deg, var(--c) 0 3px, transparent 3px 7px); opacity: .9; }
 .pass-num { position: absolute; right: 1.1rem; bottom: .2rem; font-size: 6.5rem; line-height: 1; font-weight: 900;
-  color: transparent; -webkit-text-stroke: 1.2px color-mix(in srgb, var(--c) 55%, transparent); letter-spacing: -.04em; pointer-events: none; }
+  /* a soft filled fade, not an outline: outlining this variable font draws its overlapping shapes (a stray box on the 4) */
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 34%, transparent), color-mix(in srgb, var(--c) 4%, transparent) 85%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: -.04em; pointer-events: none; }
 .pass-book { position: relative; z-index: 1; }
 .pass-card:hover .pass-book { text-decoration: underline; text-underline-offset: 5px; }
 @media (min-width: 1024px) {
@@ -4175,14 +4564,14 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tl-tabs { display: inline-flex; gap: .4rem; padding: .3rem; border: 1px solid #1e293b; background: rgba(2,6,23,.8);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 .tl-tab { padding: .55rem 1rem; font-family: ui-monospace, monospace; font-size: .7rem; font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
-  color: #94a3b8; transition: color .2s ease, background .2s ease; }
-.tl-tab:hover { color: #fff; }
+  color: #f8fafc; transition: color .2s ease, background .2s ease; }
+.tl-tab:hover { color: #fde68a; }
 .tl-tab.is-on { color: #0b0f17; background: linear-gradient(180deg, #fde047, #f59e0b);
   clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
 
 .tl-rail { --tl-fill: 0px; position: relative; padding-left: 2.25rem; }
 .tl-rail::before, .tl-rail::after { content: ''; position: absolute; left: 7px; top: 8px; width: 2px; }
-.tl-rail::before { bottom: 0; background: linear-gradient(180deg, #334155, rgba(51,65,85,.15)); }
+.tl-rail::before { height: var(--tl-end, 0px); background: linear-gradient(180deg, #334155, rgba(51,65,85,.4)); }
 .tl-rail::after { height: var(--tl-fill); background: linear-gradient(180deg, #fde047, #f59e0b 70%, #ea580c);
   box-shadow: 0 0 10px rgba(245,158,11,.55); transition: height .25s ease-out; }
 .tl-item { position: relative; padding-bottom: 2.6rem; }
@@ -4208,14 +4597,15 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tl-times { margin-top: .8rem; display: grid; gap: .35rem; }
 .tl-times li { color: #e2e8f0; font-size: .95rem; }
 .tl-t { display: inline-block; min-width: 5.6rem; font-family: ui-monospace, monospace; font-size: .8rem; color: #fbbf24; }
-.tl-groups { margin-top: 1rem; display: grid; gap: .9rem; }
-.tl-group { padding: .85rem 1rem; border: 1px solid #1e293b; background: rgba(15,23,42,.55);
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
-.tl-glabel { margin-bottom: .55rem; font-family: ui-monospace, monospace; font-size: .65rem; font-weight: 700; letter-spacing: .25em;
-  text-transform: uppercase; color: #64748b; }
-.tl-chip { padding: .3rem .7rem; border: 1px solid rgba(251,191,36,.35); background: rgba(251,191,36,.07); color: #fde68a;
-  font-size: .85rem; font-weight: 600; }
-.tl-note { margin-top: .55rem; color: #94a3b8; font-size: .85rem; line-height: 1.5; }
+.tl-row { display: grid; gap: .45rem 1rem; padding: .9rem 0; }
+.tl-row + .tl-row { border-top: 1px solid rgba(51,65,85,.6); }
+@media (min-width: 640px) { .tl-row { grid-template-columns: 10.5rem minmax(0, 1fr); align-items: baseline; } }
+.tl-names { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; }
+.tl-name { position: relative; padding-left: .85rem; font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 800; text-transform: uppercase;
+  font-size: 1.2rem; line-height: 1.15; color: #f1f5f9; letter-spacing: .01em; }
+.tl-name::before { content: ''; position: absolute; left: 0; top: .42em; width: 5px; height: 5px; transform: rotate(45deg); background: #facc15;
+  box-shadow: 0 0 6px rgba(250,204,21,.7); }
+.tl-note { margin-top: .3rem; color: #94a3b8; font-size: .85rem; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .tl-rail::after, .tl-node, .tl-when, .tl-title { transition: none; } }
 
 /* Passes: access-vault backdrop */
@@ -5730,6 +6120,7 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
       // the fill runs down to the line, capped at the last node
       fill = Math.min(last, line - r.top);
       rail.style.setProperty('--tl-fill', `${Math.max(0, fill)}px`);
+      rail.style.setProperty('--tl-end', `${Math.max(0, last - 8)}px`);   // the track stops at the last node
     };
     const queue = () => { if (!raf) raf = requestAnimationFrame(update); };
     update();
@@ -5754,17 +6145,19 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
               </ul>
             )}
             {it.groups && (
-              <div className="tl-groups">
+              <HudBox className="mt-4" inner="px-4 sm:px-5 py-1">
                 {it.groups.map((g) => (
-                  <div key={g.label} className="tl-group">
-                    <div className="tl-glabel">{g.label}</div>
-                    <div className="flex flex-wrap gap-2">
-                      {g.items.map((x) => <span key={x} className="tl-chip">{x}</span>)}
+                  <div key={g.label} className="tl-row">
+                    <HudLabel>{g.label}</HudLabel>
+                    <div className="min-w-0">
+                      <div className="tl-names">
+                        {g.items.map((x) => <span key={x} className="tl-name">{x}</span>)}
+                      </div>
+                      {g.note && <p className="tl-note">{g.note}</p>}
                     </div>
-                    {g.note && <p className="tl-note">{g.note}</p>}
                   </div>
                 ))}
-              </div>
+              </HudBox>
             )}
           </div>
         </li>
@@ -6063,7 +6456,7 @@ function PrizePoolSection() {
                 <span className={`font-plex text-[10px] sm:text-xs font-bold tracking-[0.35em] ${pz.rank === 'WINNER' ? 'text-amber-300' : 'text-slate-300'}`}>{pz.rank}</span>
                 <span className="mt-1 mb-2 h-px w-10 sm:w-16 bg-gradient-to-r from-transparent via-amber-400/70 to-transparent" aria-hidden="true" />
                 <span className={`${pz.cls} font-black leading-none tabular-nums`} style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', fontSize: pz.size }}>
-                  {inr(pz.amt)}
+                  <CountUp value={pz.amt} delay={pz.rank === 'WINNER' ? 0 : 150} dur={1800} />
                 </span>
               </div>
             ))}
@@ -6095,7 +6488,7 @@ function PrizePoolSection() {
                         className={`font-black leading-none tabular-nums ${['pz-gold', 'pz-silver', 'pz-bronze'][i]}`}
                         style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', fontSize: ['clamp(2.4rem, 5vw, 3.1rem)', 'clamp(1.7rem, 3.4vw, 2.1rem)', 'clamp(1.35rem, 2.6vw, 1.6rem)'][i] }}
                       >
-                        {inr(amt)}
+                        <CountUp value={amt} delay={i * 120} />
                       </span>
                     </div>
                   ))}
@@ -6253,7 +6646,9 @@ export default function App() {
   }, [gateReady]);
   // Becomes true as the entry screen starts to open: resumes the 3D scene and eases the site in.
   const [entered, setEntered] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
+  // Which event's briefing a leader page shows (its tabs); back to the first on every leader.
+  const [evTab, setEvTab] = useState(0);
+  useEffect(() => { setEvTab(0); }, [activeHero]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // Header is see-through at the very top and gains a dark background once the page scrolls.
   const [scrolled, setScrolled] = useState(false);
@@ -6269,6 +6664,14 @@ export default function App() {
   /* ---- content from the admin panel ---- */
   const [, setContentRev] = useState(0);   // bumped after admin event edits are applied, to re-render
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  // the arena's announcement board shows the same list
+  useEffect(() => {
+    boardFeed.items = announcements.map((a) => ({
+      message: a.message,
+      date: new Date(a.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()
+    }));
+    boardFeed.redraw?.();
+  }, [announcements]);
   useEffect(() => {
     recordVisit();
     if (BACKEND_ENABLED) return;   // the shared copies are loaded below
@@ -6521,7 +6924,7 @@ export default function App() {
   const exploreRef = useRef(explore);
   exploreRef.current = explore;
   const modalOpenRef = useRef(false);
-  modalOpenRef.current = isRegisterOpen || !!selectedEvent || mobileMenuOpen;
+  modalOpenRef.current = isRegisterOpen || mobileMenuOpen;
   useEffect(() => {
     if (homePhase !== 'hero' || activeHero || subPage || gate !== 'gone') return;
     const atBottom = () => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
@@ -6752,7 +7155,6 @@ export default function App() {
 
   const openRegister = (passId?: PassId) => {
     if (passId) setFormData((f) => ({ ...f, pass: passId }));
-    setSelectedEvent(null);
     setRegisterSuccess(false);
     setIsRegisterOpen(true);
   };
@@ -6811,13 +7213,12 @@ export default function App() {
   };
 
   /* ---- modal escape / scroll lock ---- */
-  const anyModal = isRegisterOpen || !!selectedEvent;
+  const anyModal = isRegisterOpen;
   useEffect(() => {
     if (!anyModal) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsRegisterOpen(false);
-        setSelectedEvent(null);
       }
     };
     document.body.style.overflow = 'hidden';
@@ -7192,24 +7593,6 @@ export default function App() {
                   {/* Countdown stays where it was: below a 52px button row that started at 68.2vh */}
                   <div className="sm:absolute sm:inset-x-0 sm:top-[calc(68.2vh-5rem+52px)]">
                     <Countdown />
-                    {/* EXPLORE: the way into the rest of the site. A glowing gold key: a light sweep crosses
-                        it, rings pulse out and chevrons flow downward. A deliberate scroll down does the same
-                        (see the hero effect). */}
-                    <div className="mt-3 sm:mt-4 flex flex-col items-center pointer-events-auto">
-                      <span className="relative inline-block">
-                        {/* angular pulse behind the plate (outside its clip so it can glow outward) */}
-                        <span className="explore-pulse" aria-hidden="true" />
-                        <span className="explore-pulse explore-pulse-2" aria-hidden="true" />
-                        <button onClick={explore} aria-label="Explore the fest" className="tfb tfb-gold explore-btn group">
-                          <span className="explore-shine" aria-hidden="true" />
-                          <span className="relative">EXPLORE</span>
-                          <span className="explore-chevs relative" aria-hidden="true">
-                            <ChevronRight className="w-4 h-4 rotate-90" />
-                            <ChevronRight className="w-4 h-4 rotate-90" />
-                          </span>
-                        </button>
-                      </span>
-                                          </div>
                   </div>
                 </div>
 
@@ -7346,41 +7729,34 @@ export default function App() {
                         </div>
                         <button
                           onClick={() => goHero(h.key)}
-                          className={`leader-card group w-full lg:w-[min(52%,760px)] text-left relative overflow-hidden rounded-3xl tf-plate bg-slate-950/85 border border-slate-800 ${onHover(ht.ring)} ${onHover(ht.glow)} p-6 sm:p-8 lg:p-10`}
+                          className="leader-card hud-box hud-box-xl group w-full lg:w-[min(52%,760px)] text-left relative"
                           style={{ ['--c' as string]: hex }}
                         >
+                          <div className="hud-box-in p-6 sm:p-8 lg:p-10 overflow-hidden">
                           {/* Hover: the card lifts, a light sweep crosses it and corner brackets lock on in the leader's colour */}
                           <span className="lc-sweep" aria-hidden="true" />
                           {['lc-tr', 'lc-bl'].map((c) => <span key={c} className={`lc-corner ${c}`} aria-hidden="true" />)}
                           <div className={`absolute -top-12 ${card === 'right' ? '-right-12' : '-left-12'} w-48 h-48 rounded-full bg-gradient-to-br ${ht.grad} opacity-15 blur-3xl`} />
                           <div className="relative space-y-3">
-                            {/* Event number beside the name (01 · 02 …), in the leader's colour */}
-                            <div className="flex items-start gap-3 sm:gap-4">
-                              <span className={`lc-num font-mono text-sm sm:text-base font-bold tracking-wider pt-1 sm:pt-1.5 ${ht.text} opacity-80`}>
-                                {String(idx + 1).padStart(2, '0')}
-                              </span>
-                              <h3 className={`text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight uppercase ${ht.text}`}>{h.name}</h3>
-                            </div>
+                            {/* Arena number and what it holds, then the leader's name in its colour */}
+                            <HudLabel>{String(idx + 1).padStart(2, '0')} · {h.tagline}</HudLabel>
+                            <h3 className="hud-title text-5xl sm:text-6xl lg:text-7xl" style={{ color: hex, textShadow: `0 0 28px ${hex}40` }}>{h.name}</h3>
                           </div>
-                          <p className="relative mt-5 text-slate-300 text-sm sm:text-base lg:text-lg leading-relaxed">
-                            <span className="font-bold text-white">{h.tagline}.</span> {h.lore}
-                          </p>
-                          <div className="relative mt-6 pt-5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
-                            {/* Prize pool as a big glowing figure; workshops (no prizes) show what you gain instead */}
-                            <div className="flex items-center gap-2.5">
-                              <span
-                                className={`text-3xl sm:text-4xl font-black tracking-tight leading-none ${ht.text}`}
-                                style={{ fontStretch: '110%', textShadow: `0 0 22px ${hex}66` }}
-                              >
-                                {h.prizePool ? inr(h.prizePool) : 'HANDS-ON'}
-                              </span>
-                              <span className="font-mono text-[10px] sm:text-[11px] font-bold tracking-[0.25em] text-slate-400 leading-tight">
-                                {h.prizePool ? <>PRIZE<br />POOL</> : <>EXPERIENCE<br />+ CERTIFICATE</>}
-                              </span>
+                          <p className="relative mt-4 text-slate-300 text-sm sm:text-base lg:text-lg leading-relaxed">{h.lore}</p>
+                          <div className="relative mt-6 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
+                            {/* Prize pool as a readout; the workshop arena shows what you gain instead */}
+                            <div className="min-w-0">
+                              <div className="flex items-baseline gap-x-2 flex-wrap">
+                                <span className="hud-val text-4xl sm:text-5xl">{h.prizePool ? inr(h.prizePool) : 'Certified'}</span>
+                                <span className="hud-sub">{h.prizePool ? 'Prize pool' : 'Hands-on'}</span>
+                              </div>
+                              <HudBar on={h.events.length} of={4} className="mt-3 max-w-[15rem]" />
+                              <span className="mt-1.5 block hud-rank text-slate-400">{String(h.events.length).padStart(2, '0')} {h.events.length === 1 ? 'event' : 'events'}</span>
                             </div>
-                            <span className={`inline-flex items-center gap-2 px-6 py-3.5 rounded-xl ${ht.btn} text-xs lg:text-sm font-black tracking-widest`}>
+                            <span className={`inline-flex items-center gap-2 px-6 py-3.5 ${ht.btn} text-xs lg:text-sm font-black tracking-widest`}>
                               ENTER ARENA <ChevronRight className="w-4 h-4" />
                             </span>
+                          </div>
                           </div>
                         </button>
                         </div>
@@ -7506,160 +7882,122 @@ export default function App() {
           </>
         ) : (
           /* ======================= HERO PAGE ======================= */
-          <section key={active.key} className="min-h-[calc(100vh-5rem)] px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-10">
-            <div className="grid lg:grid-cols-2 gap-10 items-start">
-              {/* Left: identity (the 3D figure sits behind, visible around this column) */}
-              <div className="space-y-6 lg:sticky lg:top-28 hero-in" style={{ animationDelay: introDelay(0) }}>
-                <h1 className={`text-5xl sm:text-7xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r ${t.titleGrad}`}>
-                  {active.name}
-                </h1>
-                <p className={`text-lg sm:text-2xl font-extrabold tracking-wide uppercase ${t.text}`}>{active.tagline}</p>
-                <p className="text-slate-300 leading-relaxed text-sm sm:text-base max-w-lg">{active.lore}</p>
-                {/* Prize pool as a big glowing figure (same style as the home page's event cards);
-                    the workshop arena shows what you gain instead */}
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`text-4xl sm:text-5xl font-black tracking-tight leading-none ${t.text}`}
-                    style={{ fontStretch: '110%', textShadow: `0 0 26px ${CURSOR_HEX[active.theme]}66` }}
+          (() => { const leaderEvents = [...active.events].sort((x, y) => (EVENT_SCHEDULE[x.id]?.day ?? 0) - (EVENT_SCHEDULE[y.id]?.day ?? 0)); return (
+          /* Two parts: the stage (the leader's identity on the left, a few readouts on the far right, the middle
+             left clear for the robot) and, scrolling down, the full briefing of its events (tabs when it has more
+             than one). */
+          <section key={active.key} className="leader-page">
+            <div className="relative min-h-[calc(100svh-5rem)] px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-8 pb-28 lg:pb-24 flex flex-col">
+              <div className="flex-1 grid lg:grid-cols-[minmax(0,26rem)_1fr_19rem] gap-8 items-center">
+                {/* Left: who this leader is */}
+                <div className="space-y-5 hero-in" style={{ animationDelay: introDelay(0) }}>
+                  <h1
+                    className={`leading-[.9] font-black uppercase bg-clip-text text-transparent bg-gradient-to-r ${t.titleGrad}`}
+                    style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', fontSize: 'clamp(3.2rem, 6vw, 5.6rem)', letterSpacing: '.01em' }}
                   >
-                    {active.prizePool ? inr(active.prizePool) : 'HANDS-ON'}
-                  </span>
-                  <span className="font-mono text-[11px] sm:text-xs font-bold tracking-[0.25em] text-slate-300 leading-tight">
-                    {active.prizePool ? <>PRIZE<br />POOL</> : <>EXPERIENCE<br />+ CERTIFICATE</>}
-                  </span>
-                </div>
-                <div className="pt-1">
-                  <button onClick={() => openRegister(active.kind === 'main' ? 'hackathon' : 'oneday')} className={`px-7 py-3.5 rounded-xl ${t.btn} text-xs sm:text-sm font-black tracking-widest`}>
-                    REGISTER FOR {active.name}
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-3">
-                  {HEROES.filter((h) => h.key !== active.key).map((h) => (
-                    <button key={h.key} onClick={() => goHero(h.key)} className={`group inline-flex items-center gap-2 px-5 py-3 ${THEME[h.theme].btn} text-[11px] sm:text-xs font-black tracking-widest`}>
-                      {h.name}
-                      <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                    {active.name}
+                  </h1>
+                  <p className={`text-lg sm:text-2xl font-extrabold tracking-wide uppercase ${t.text}`}>{active.tagline}</p>
+                  {/* phones and tablets: an open window where the robot stands, between the name and the rest */}
+                  <div className="lg:hidden h-[46svh]" aria-hidden="true" />
+                  <p className="text-slate-300 leading-relaxed text-sm sm:text-base max-w-md">{active.lore}</p>
+                  <div className="pt-1">
+                    <button onClick={() => openRegister(active.kind === 'main' ? 'hackathon' : 'oneday')} className={`px-7 py-3.5 ${t.btn} text-xs sm:text-sm font-black tracking-widest`}>
+                      REGISTER FOR {active.name}
                     </button>
-                  ))}
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    {HEROES.filter((h) => h.key !== active.key).map((h) => (
+                      <button key={h.key} onClick={() => goHero(h.key)} className={`group inline-flex items-center gap-2 px-5 py-3 ${THEME[h.theme].btn} text-[11px] sm:text-xs font-black tracking-widest`}>
+                        {h.name}
+                        <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Middle: open floor for the robot */}
+                <div className="hidden lg:block" aria-hidden="true" />
+
+                {/* Right edge: arena intel (reactor dial + events by day); an event opens its briefing below */}
+                <div className="hero-in" style={{ animationDelay: introDelay(0.1) }}>
+                  <ArenaIntel
+                    hero={active}
+                    events={leaderEvents}
+                    onPick={(i) => { setEvTab(i); document.getElementById('briefing')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                  />
                 </div>
               </div>
 
-              {/* Right: events under this leader */}
-              <div className="space-y-4">
-                {/* Heading for the list: enters with the event cards, after the robot has arrived */}
-                <div className="hero-in flex items-center gap-3 sm:gap-4 pb-1" style={{ animationDelay: introDelay(0.04), ['--c' as string]: CURSOR_HEX[active.theme] } as React.CSSProperties}>
-                  <span className="pass-hatch shrink-0" style={{ ['--c' as string]: CURSOR_HEX[active.theme] }} aria-hidden="true" />
-                  <h2 className="text-lg sm:text-xl font-black uppercase tracking-wide text-white whitespace-nowrap" style={{ fontStretch: '110%' }}>
+              {/* Down to the briefing */}
+              <button
+                onClick={() => document.getElementById('briefing')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="brief-hint hero-in absolute left-1/2 -translate-x-1/2 bottom-6 flex flex-col items-center gap-1"
+                style={{ animationDelay: introDelay(0.2) }}
+              >
+                <span className="hud-lbl"><span className="hud-dia" aria-hidden="true" />Mission briefing</span>
+                <ChevronRight className="w-5 h-5 rotate-90 text-amber-300" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* The briefing: every detail of the event, right on the page. With several events, the choices run
+                down the left of the briefing (day order), so switching never needs a scroll back up. */}
+            <div id="briefing" className="brief-sec relative scroll-mt-20">
+              <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-16 pb-6">
+                <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-5" style={{ ['--c' as string]: CURSOR_HEX[active.theme] } as React.CSSProperties}>
+                  <span className="pass-hatch shrink-0 hidden sm:block" style={{ ['--c' as string]: CURSOR_HEX[active.theme] }} aria-hidden="true" />
+                  <h2 className="text-lg sm:text-xl font-black uppercase tracking-wide text-white sm:whitespace-nowrap" style={{ fontStretch: '110%' }}>
                     Events under <span className={t.text}>{active.name}</span>
                   </h2>
-                  <span className="ev-count shrink-0"><b>{String(active.events.length).padStart(2, '0')}</b> {active.events.length === 1 ? 'EVENT' : 'EVENTS'}</span>
-                  <span className="flex-1 h-px bg-gradient-to-r from-slate-500/60 to-transparent" />
+                  <span className="ev-count shrink-0"><b>{String(leaderEvents.length).padStart(2, '0')}</b> {leaderEvents.length === 1 ? 'EVENT' : 'EVENTS'}</span>
+                  <span className="hidden sm:block flex-1 h-px bg-gradient-to-r from-slate-500/60 to-transparent" />
                 </div>
-                {active.events.map((ev, i) => (
-                  <div
-                    key={ev.id}
-                    style={{ animationDelay: introDelay(0.12 + i * 0.1) }}
-                    onClick={() => setSelectedEvent(ev)}
-                    className={`hero-in group p-6 rounded-2xl tf-plate tf-plate-sm bg-slate-900/90 border border-slate-800 hover:border-slate-600 ${t.glow} transition-all cursor-pointer hover:-translate-y-1`}
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="space-y-2">
-                        <h3 className={`text-xl font-black tracking-wide uppercase ${t.hoverText} transition-colors`}>{ev.title}</h3>
-                        <p className="text-slate-300 text-sm leading-relaxed max-w-md">{ev.desc}</p>
-                      </div>
-                      <span className="p-2.5 rounded-xl bg-slate-800 text-slate-200 group-hover:bg-slate-700 transition-colors shrink-0">
-                        <ChevronRight className="w-5 h-5" />
-                      </span>
+                <div className={leaderEvents.length > 1 ? 'grid lg:grid-cols-[15rem_minmax(0,1fr)] gap-3 lg:gap-4 items-stretch' : ''}>
+                  {leaderEvents.length > 1 && (
+                    <div className="brief-tabs grid grid-cols-2 lg:flex lg:flex-col gap-3" role="tablist" aria-label={`Events under ${active.name}`}>
+                      {leaderEvents.map((ev, i) => {
+                        const on = i === Math.min(evTab, leaderEvents.length - 1);
+                        return (
+                          <button
+                            key={ev.id}
+                            role="tab"
+                            aria-selected={on}
+                            onClick={() => setEvTab(i)}
+                            className={`brief-tab hud-box text-left lg:flex-1 ${on ? 'is-on' : ''}`}
+                            style={{ ['--c' as string]: CURSOR_HEX[active.theme] } as React.CSSProperties}
+                          >
+                            <span className="hud-box-in flex flex-col justify-center px-4 py-3 lg:px-5">
+                              <span className="hud-rank">{String(i + 1).padStart(2, '0')} · {DAY_LABEL(ev.id)?.value ?? KIND_LABEL[EVENT_SCHEDULE[ev.id]?.kind ?? 'nontech']}</span>
+                              <span className="brief-tab-title block mt-1">{ev.title}</span>
+                              <span className="hidden lg:block mt-2 text-xs font-semibold text-amber-300/90 leading-snug">{ev.tag}</span>
+                              <span className="hidden lg:block mt-2 hud-sub text-slate-400">{ev.prize.startsWith('₹') ? `${ev.prize} prize` : 'Certificate'}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
-                    <EventFacts ev={ev} t={t} />
-                    <EventPrize ev={ev} hex={CURSOR_HEX[active.theme]} t={t} />
-                  </div>
-                ))}
+                  )}
+                  {(() => {
+                    const ev = leaderEvents[Math.min(evTab, leaderEvents.length - 1)];
+                    return (
+                      <HudBox big className="brief-card" key={ev.id} inner="px-5 py-6 sm:px-8 sm:py-8">
+                        <EventBriefing
+                          ev={ev}
+                          leader={active}
+                          btn={t.btn}
+                          onRegister={() => openRegister(ev.id === 'hackathon' ? 'hackathon' : 'oneday')}
+                        />
+                      </HudBox>
+                    );
+                  })()}
+                </div>
               </div>
             </div>
           </section>
+          ); })()
         )}
 
       </main>
-
-      {/* ===================== EVENT MODAL ===================== */}
-      {selectedEvent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80" onClick={() => setSelectedEvent(null)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={selectedEvent.title}
-            onClick={(e) => e.stopPropagation()}
-            className={`max-w-4xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto overflow-x-hidden overscroll-contain rounded-3xl tf-plate bg-slate-900 border ${t.ring} ${t.glow} p-6 sm:p-8 relative`}
-          >
-            <button onClick={() => setSelectedEvent(null)} className="absolute top-6 right-6 p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
-              <X className="w-5 h-5" />
-            </button>
-            {/* Landscape: the event on the left, how to take part on the right (fits a laptop screen without scrolling) */}
-            <div className="grid md:grid-cols-2 gap-6 md:gap-8">
-            <div className="space-y-5 min-w-0">
-            <div className="space-y-2 pr-12 md:pr-0">
-              {/* Every event opens with its prize up top (workshops: what you take home) */}
-              <div className="flex items-center gap-3">
-                {selectedEvent.prize.startsWith('₹')
-                  ? <Trophy className={`w-9 h-9 shrink-0 ${t.text}`} style={{ filter: `drop-shadow(0 0 12px ${hexOf(t)}88)` }} />
-                  : <Award className={`w-9 h-9 shrink-0 ${t.text}`} style={{ filter: `drop-shadow(0 0 12px ${hexOf(t)}88)` }} />}
-                <span className={`font-black leading-none tracking-tight ${t.text}`} style={{ fontSize: 'clamp(2rem, 7vw, 3rem)', fontStretch: '110%', textShadow: `0 0 24px ${hexOf(t)}55` }}>
-                  {selectedEvent.prize.startsWith('₹') ? selectedEvent.prize : 'CERTIFIED'}
-                </span>
-                <span className="text-[11px] sm:text-xs font-mono font-bold tracking-[0.3em] text-slate-300 uppercase leading-tight">
-                  {selectedEvent.prize.startsWith('₹') ? <>Prize<br />Pool</> : <>Hands-on<br />Workshop</>}
-                </span>
-              </div>
-              <h3 className="text-2xl font-black uppercase pt-1">{selectedEvent.title}</h3>
-              <p className="text-xs font-mono text-slate-400">Commanded by {active?.name}</p>
-            </div>
-            <p className="text-slate-300 text-sm leading-relaxed">{selectedEvent.desc}</p>
-            <div className="p-4 rounded-2xl tf-plate tf-plate-sm bg-slate-950 border border-slate-800">
-              <EventFacts ev={selectedEvent} t={t} bare />
-              {selectedEvent.split && (
-                <div className="mt-4 pt-4 border-t border-slate-800/80 grid grid-cols-3 gap-3 font-mono">
-                  {selectedEvent.split.map((amt, k) => (
-                    <div key={k}>
-                      <span className="text-slate-500 uppercase block text-[10px] tracking-wider">{['1st Prize', '2nd Prize', '3rd Prize'][k]}</span>
-                      <span className={`text-sm font-black ${['pz-gold', 'pz-silver', 'pz-bronze'][k]}`}>{inr(amt)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            </div>
-            <div className="space-y-5 min-w-0 md:pt-14 flex flex-col">
-            <div className="space-y-2">
-              <h4 className="text-xs font-mono uppercase text-slate-400 tracking-wider">Rules &amp; Protocols</h4>
-              <ul className="space-y-2 text-sm text-slate-300">
-                {selectedEvent.rules.map((r, i) => (
-                  <li key={i} className="flex items-center gap-2">
-                    <CheckCircle className={`w-4 h-4 ${t.text} flex-shrink-0`} /> {r}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="space-y-2">
-              <h4 className="text-xs font-mono uppercase text-slate-400 tracking-wider">Included In</h4>
-              <div className="flex flex-wrap gap-2">
-                {passesFor(selectedEvent).map((p) => (
-                  <span key={p.id} className="pass-key" style={{ ['--c' as string]: CURSOR_HEX[p.theme] }}>
-                    <i aria-hidden="true" />{p.name}<b>{inr(p.price)}</b>
-                  </span>
-                ))}
-              </div>
-            </div>
-            <button
-              onClick={() => openRegister(selectedEvent.id === 'hackathon' ? 'hackathon' : 'oneday')}
-              className={`w-full py-4 rounded-xl ${t.btn} font-black tracking-widest uppercase shadow-lg text-xs md:mt-auto`}
-            >
-              GET A PASS FOR THIS EVENT
-            </button>
-            </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ===================== REGISTER MODAL ===================== */}
       {/* Before an Optimus ID exists, the "get your ID first" screen wears the colours of the leader
