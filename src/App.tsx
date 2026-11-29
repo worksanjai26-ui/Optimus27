@@ -4100,6 +4100,50 @@ const MOTION_CSS = `
 /* Roster leader cards in the HUD box theme: on hover the edge takes the leader's colour */
 .leader-card.hud-box:hover, .leader-card.hud-box:focus-visible { background: linear-gradient(135deg, var(--c), rgba(34,211,238,.6) 55%, var(--c)); }
 
+/* Footer: the fest's name across the full width (sized to fit: 11 condensed characters ≈ 5.6em) */
+.ft-mark { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; text-transform: uppercase; text-align: center;
+  line-height: .78; letter-spacing: .01em; white-space: nowrap; font-size: min(16.5vw, 13.8rem); padding-bottom: .06em; }
+.ft-mark-a { background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 40%, rgba(100,116,139,.35) 78%, rgba(15,23,42,0) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ft-mark-b { background: linear-gradient(180deg, #fde68a 0%, #f59e0b 45%, rgba(180,83,9,.35) 78%, rgba(15,23,42,0) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* The footer's T: a plain T most of the time; every 5 s its plates transform and glitch, then lock back */
+.ft-t { display: inline-block; width: .475em; height: .69em; vertical-align: baseline; overflow: visible; }
+.ft-t polygon, .ft-t-body, .ft-t-ghost { transform-box: fill-box; animation-duration: 5s; animation-iteration-count: infinite;
+  animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+.ft-t-wl { transform-origin: 100% 100%; animation-name: ftTWl; }
+.ft-t-wr { transform-origin: 0% 100%; animation-name: ftTWr; }
+.ft-t-up { transform-origin: 50% 0%; animation-name: ftTUp; }
+.ft-t-lo { transform-origin: 50% 0%; animation-name: ftTLo; }
+.ft-t-slit { transform-origin: 50% 50%; animation-name: ftTSlit; opacity: 0; }
+.ft-t-core { transform-origin: 50% 0%; animation-name: ftTCore; opacity: 0; }
+.ft-t-body { animation-name: ftTJit; animation-timing-function: steps(1, end); }
+.ft-t-ghost { opacity: 0; animation-timing-function: steps(1, end); }
+.ft-t-solid, .ft-t-plates { animation-duration: 5s; animation-iteration-count: infinite; animation-timing-function: steps(1, end); }
+.ft-t-solid { animation-name: ftTSolid; }
+.ft-t-plates { opacity: 0; animation-name: ftTPlates; }
+@keyframes ftTSolid { 0% { opacity: 1; } 71.5% { opacity: 0; } 89.5% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes ftTPlates { 0% { opacity: 0; } 71.5% { opacity: 1; } 89.5% { opacity: 0; } 100% { opacity: 0; } }
+.ft-t-ghost-c { animation-name: ftTGc; }
+.ft-t-ghost-r { animation-name: ftTGr; }
+/* 0–70 %: a plain T. 72 %: glitch hit. 75–86 %: transformed. 89 %: slams back. 92 %: last flicker. */
+@keyframes ftTWl { 0%, 70% { transform: none; } 75%, 86% { transform: translate(-5px, -7px) rotate(-16deg); } 89%, 100% { transform: none; } }
+@keyframes ftTWr { 0%, 70% { transform: none; } 75%, 86% { transform: translate(5px, -7px) rotate(16deg); } 89%, 100% { transform: none; } }
+@keyframes ftTUp { 0%, 70% { transform: none; } 75%, 86% { transform: translateY(4px) scaleX(.84); } 89%, 100% { transform: none; } }
+@keyframes ftTLo { 0%, 70% { transform: none; } 75%, 86% { transform: translateY(12px) scaleX(.74); } 89%, 100% { transform: none; } }
+@keyframes ftTSlit { 0%, 72% { opacity: 0; } 76%, 85% { opacity: 1; } 88%, 100% { opacity: 0; } }
+@keyframes ftTCore { 0%, 71% { opacity: 0; transform: scale(.2); } 76% { opacity: 1; transform: scale(1.25); filter: drop-shadow(0 0 8px #facc15); }
+  80%, 85% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 5px #facc15); } 89%, 100% { opacity: 0; transform: scale(.2); } }
+@keyframes ftTJit { 0%, 71% { transform: none; } 72% { transform: translateX(3px) skewX(-6deg); } 73% { transform: translateX(-2px); }
+  74% { transform: none; } 80% { transform: translateX(1px); } 81% { transform: none; } 89% { transform: translateX(-3px) skewX(5deg); }
+  90% { transform: translateX(2px); } 91%, 100% { transform: none; } }
+@keyframes ftTGc { 0%, 71% { opacity: 0; transform: none; } 72% { opacity: .7; transform: translate(-6px, 1px); } 74% { opacity: .35; transform: translate(-3px, 0); }
+  78% { opacity: 0; } 89% { opacity: .6; transform: translate(-5px, -1px); } 91%, 100% { opacity: 0; transform: none; } }
+@keyframes ftTGr { 0%, 71% { opacity: 0; transform: none; } 72% { opacity: .6; transform: translate(6px, -1px); } 74% { opacity: .3; transform: translate(3px, 0); }
+  78% { opacity: 0; } 89% { opacity: .5; transform: translate(5px, 1px); } 91%, 100% { opacity: 0; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ft-t polygon, .ft-t-body, .ft-t-ghost, .ft-t-solid, .ft-t-plates { animation: none; } }
+
 /* Leader page: arena intel (right of the robot): reactor dial + event plates, no box around it */
 .intel { position: relative; padding: 1rem 0; }
 .intel-dial { position: relative; width: min(15rem, 70vw); aspect-ratio: 1; margin: .9rem auto 0; }
@@ -4510,15 +4554,14 @@ const MOTION_CSS = `
 @media (prefers-reduced-motion: reduce) { .hud-live { animation: none; } .hud-step { animation-duration: .01s; } }
 
 /* Site scrollbar: the native page scrollbar is hidden (it took width on some pages and not others, which shifted
-   the whole layout at every switch); SiteScrollbar draws a slim overlay one instead. */
+   the whole layout at every switch); SiteScrollbar shows a gold progress line along the top instead. */
 html.custom-scroll { scrollbar-width: none; }
 html.custom-scroll::-webkit-scrollbar { display: none; }
-.site-sb { position: fixed; top: 0; right: 0; bottom: 0; width: 12px; z-index: 65; opacity: 0; pointer-events: none; transition: opacity .3s ease; }
-.site-sb.is-on { opacity: 1; pointer-events: auto; }
-.site-sb-thumb { position: absolute; top: 0; right: 3px; width: 5px; border-radius: 3px; touch-action: none;
-  background: linear-gradient(180deg, rgba(253,224,71,.75), rgba(245,158,11,.6)); box-shadow: 0 0 8px rgba(250,204,21,.25);
-  transition: width .15s ease, right .15s ease, background .15s ease; will-change: transform; }
-.site-sb:hover .site-sb-thumb, .site-sb.is-drag .site-sb-thumb { width: 8px; right: 2px; background: linear-gradient(180deg, #fde047, #f59e0b); }
+.site-sb { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 70; opacity: 0; pointer-events: none;
+  background: rgba(15,23,42,.55); transition: opacity .3s ease; }
+.site-sb.is-on { opacity: 1; }
+.site-sb-thumb { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); will-change: transform;
+  background: linear-gradient(90deg, rgba(245,158,11,.75), #fde047); box-shadow: 0 0 8px rgba(250,204,21,.55), 0 0 2px rgba(253,224,71,.9); }
 /* Popups and other inner scroll areas: the same slim, dark, gold-thumbed look */
 .custom-scroll .overflow-y-auto { scrollbar-width: thin; scrollbar-color: rgba(250,204,21,.55) transparent; }
 .custom-scroll .overflow-y-auto::-webkit-scrollbar { width: 6px; }
@@ -5969,6 +6012,8 @@ const PRIZE_MOTES = Array.from({ length: 16 }, (_, i) => {
 // hold: stay hidden (the hero page and the switches to / from the techno-fest page, which scroll the page
 // programmatically: the bar would appear mid-way and then jump to the top as the hero is dropped).
 function SiteScrollbar({ hold }: { hold: boolean }) {
+  // Now a progress line along the top edge of the header: the native scrollbar stays hidden (no layout shift)
+  // and this gold line fills from left to right with how far down the page you are.
   const trackRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
   const holdRef = useRef(hold);
@@ -5978,50 +6023,23 @@ function SiteScrollbar({ hold }: { hold: boolean }) {
     const root = document.documentElement;
     root.classList.add('custom-scroll');
     const track = trackRef.current!, thumb = thumbRef.current!;
-    let raf = 0, thumbH = 0, maxScroll = 0;
+    let raf = 0;
     const update = () => {
       raf = 0;
-      const vh = window.innerHeight;
-      maxScroll = root.scrollHeight - vh;
+      const maxScroll = root.scrollHeight - window.innerHeight;
       const scrollable = !holdRef.current && maxScroll > 2 && document.body.style.overflow !== 'hidden';
       track.classList.toggle('is-on', scrollable);
       if (!scrollable) return;
-      thumbH = Math.max(36, (vh * vh) / root.scrollHeight);
-      thumb.style.height = `${thumbH}px`;
-      thumb.style.transform = `translateY(${(window.scrollY / maxScroll) * (vh - thumbH)}px)`;
+      const p = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      thumb.style.transform = `scaleX(${p.toFixed(4)})`;
     };
     const queue = () => { if (!raf) raf = requestAnimationFrame(update); };
     refreshRef.current = queue;
-    // Dragging the thumb: page position follows the pointer.
-    let drag: { y: number; scroll: number } | null = null;
-    const down = (e: PointerEvent) => {
-      if (e.target === thumb) {
-        drag = { y: e.clientY, scroll: window.scrollY };
-        thumb.setPointerCapture(e.pointerId);
-        track.classList.add('is-drag');
-      } else {
-        // clicking the track: one screen towards the click
-        const r = thumb.getBoundingClientRect();
-        window.scrollBy({ top: e.clientY < r.top ? -window.innerHeight * 0.9 : window.innerHeight * 0.9, behavior: 'smooth' });
-      }
-      e.preventDefault();
-    };
-    const move = (e: PointerEvent) => {
-      if (!drag) return;
-      const range = window.innerHeight - thumbH;
-      if (range > 0) window.scrollTo({ top: drag.scroll + ((e.clientY - drag.y) / range) * maxScroll, behavior: 'instant' as ScrollBehavior });
-    };
-    const up = () => { drag = null; track.classList.remove('is-drag'); };
-    track.addEventListener('pointerdown', down);
-    thumb.addEventListener('pointermove', move);
-    thumb.addEventListener('pointerup', up);
-    thumb.addEventListener('pointercancel', up);
     window.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);
-    // page height changes (sections appear, a leader page opens, a popup locks scrolling …)
     // The page's height changes without any single element to watch (pages switch, sections are revealed, content
     // overflows a one-screen root), so it is simply re-checked twice a second, plus on every scroll / resize,
-    // page change and popup (which locks the page: the bar hides).
+    // page change and popup (which locks the page: the line hides).
     const tick = window.setInterval(queue, 500);
     window.addEventListener('hashchange', queue);
     window.addEventListener('popstate', queue);
@@ -6031,10 +6049,6 @@ function SiteScrollbar({ hold }: { hold: boolean }) {
     return () => {
       cancelAnimationFrame(raf);
       root.classList.remove('custom-scroll');
-      track.removeEventListener('pointerdown', down);
-      thumb.removeEventListener('pointermove', move);
-      thumb.removeEventListener('pointerup', up);
-      thumb.removeEventListener('pointercancel', up);
       window.removeEventListener('scroll', queue);
       window.removeEventListener('resize', queue);
       window.removeEventListener('hashchange', queue);
@@ -8264,43 +8278,10 @@ export default function App() {
       {/* ===================== FOOTER ===================== */}
       {/* Home page only, below the hero (not on a leader page, My Pass or the certificate page) */}
       {!active && !subPage && homePhase !== 'hero' && (
-      <footer className="border-t border-slate-800/80 bg-slate-950/95 relative z-10 pt-14 pb-28 lg:pb-12 text-slate-400">
+      <footer className="border-t border-slate-800/80 bg-[#03050b] relative z-10 pt-14 pb-28 lg:pb-10 text-slate-400 overflow-hidden">
         <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          {/* Brand + presented-by */}
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-8">
-            <div className="space-y-4 max-w-xl">
-              <button onClick={goHome} className="flex items-center gap-3 text-left">
-                <img src={BASE + 'assets/logo-hd.webp'} alt="" width={44} height={44} decoding="async" className="w-11 h-11 object-contain" />
-                <div>
-                  <div className="font-black uppercase leading-none text-3xl" style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', letterSpacing: '0.14em' }}>
-                    <span className="text-slate-100">OPTIMUS</span> <span className="text-amber-400">'27</span>
-                  </div>
-                  <div className="mt-1.5 font-plex text-[11px] font-semibold tracking-[0.3em] text-slate-400">KPRIET · COIMBATORE</div>
-                </div>
-              </button>
-              <p className="text-sm leading-relaxed text-slate-300">
-                National Level Techno Fest at KPR Institute of Engineering and Technology, Coimbatore. Four arenas, ten-plus events and a 24-hour flagship hackathon<br />on Feb 5 – 6, 2027.
-              </p>
-              {/* Social keys: the link an admin set in the panel (Events tab), else KPRIET's own page */}
-              <div className="flex items-center gap-3">
-                {(['youtube', 'instagram', 'linkedin'] as SocialId[]).map((id) => {
-                  const net = SOCIAL_NETWORKS.find((n) => n.id === id)!;
-                  const Icon = net.icon;
-                  const href = SOCIAL[id] || SOCIAL_DEFAULTS[id];
-                  return (
-                    <a key={id} href={href} target="_blank" rel="noopener noreferrer" aria-label={`OPTIMUS '27 on ${net.label}`} title={net.label} className="soc-key">
-                      <Icon className="w-[18px] h-[18px]" />
-                    </a>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <div className="my-10 h-px bg-slate-800/80" />
-
           {/* Link columns */}
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-10">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10">
             {([
               {
                 title: 'EXPLORE',
@@ -8352,12 +8333,82 @@ export default function App() {
                 </ul>
               </div>
             ))}
+            {/* Social keys: the link an admin set in the panel (Events tab), else KPRIET's own page */}
+            <div className="space-y-4">
+              <p className="font-plex text-[11px] font-semibold tracking-[0.35em] text-slate-500">FOLLOW</p>
+              <div className="flex items-center gap-3">
+                {(['youtube', 'instagram', 'linkedin'] as SocialId[]).map((id) => {
+                  const net = SOCIAL_NETWORKS.find((n) => n.id === id)!;
+                  const Icon = net.icon;
+                  const href = SOCIAL[id] || SOCIAL_DEFAULTS[id];
+                  return (
+                    <a key={id} href={href} target="_blank" rel="noopener noreferrer" aria-label={`OPTIMUS '27 on ${net.label}`} title={net.label} className="soc-key">
+                      <Icon className="w-[18px] h-[18px]" />
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
-          <div className="mt-12 h-px bg-slate-800/80" />
+          {/* The name, as big as the page is wide: brushed silver fading into the dark, '27 in gold */}
+          <div className="ft-mark mt-14 sm:mt-16 select-none" aria-hidden="true">
+            <span className="ft-mark-a">OP</span>
+            {/* The T: four armour plates that sit together as a plain T. Every few seconds they transform (split,
+                the crest wings swing out, an energon core flares, the outline glitches) and lock back into a T. */}
+            <svg className="ft-t" viewBox="0 0 95 138" aria-hidden="true">
+              <defs>
+                {/* plates are solid silver (so where they overlap there is no seam); the fade into the dark is
+                    one mask over the whole letter, matching the text's gradient */}
+                <linearGradient id="ftTSilver" gradientUnits="userSpaceOnUse" x1="0" y1="-38" x2="0" y2="180">
+                  <stop offset="0" stopColor="#f8fafc" />
+                  <stop offset=".40" stopColor="#cbd5e1" />
+                  <stop offset=".78" stopColor="#64748b" />
+                  <stop offset="1" stopColor="#334155" />
+                </linearGradient>
+                <linearGradient id="ftTFadeG" gradientUnits="userSpaceOnUse" x1="0" y1="-38" x2="0" y2="180">
+                  <stop offset="0" stopColor="#fff" />
+                  <stop offset=".40" stopColor="#fff" />
+                  <stop offset=".78" stopColor="#fff" stopOpacity=".35" />
+                  <stop offset="1" stopColor="#fff" stopOpacity="0" />
+                </linearGradient>
+                <mask id="ftTFade" maskUnits="userSpaceOnUse" x="-30" y="-40" width="155" height="225">
+                  <rect x="-30" y="-40" width="155" height="225" fill="url(#ftTFadeG)" />
+                </mask>
+                <linearGradient id="ftTCore" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="#fef3c7" />
+                  <stop offset="1" stopColor="#f59e0b" />
+                </linearGradient>
+                <g id="ftTShape">
+                  <polygon points="2,0 93,0 93,32 65.5,32 65.5,138 29.5,138 29.5,32 2,32" />
+                </g>
+              </defs>
+              {/* glitch ghosts: energon cyan and Decepticon red, split sideways while it transforms */}
+              <use href="#ftTShape" className="ft-t-ghost ft-t-ghost-c" fill="#22d3ee" mask="url(#ftTFade)" />
+              <use href="#ftTShape" className="ft-t-ghost ft-t-ghost-r" fill="#ef4444" mask="url(#ftTFade)" />
+              <g mask="url(#ftTFade)">
+              <g className="ft-t-body">
+                {/* at rest: one solid T (no seams); the plates take over only while it transforms */}
+                <use href="#ftTShape" className="ft-t-solid" fill="url(#ftTSilver)" />
+                <g className="ft-t-plates">
+                <polygon className="ft-t-wl" points="2,0 47.75,0 47.75,32 2,32" fill="url(#ftTSilver)" />
+                <polygon className="ft-t-wr" points="47.25,0 93,0 93,32 47.25,32" fill="url(#ftTSilver)" />
+                <polygon className="ft-t-up" points="29.5,31.5 65.5,31.5 65.5,85.5 29.5,85.5" fill="url(#ftTSilver)" />
+                <polygon className="ft-t-lo" points="29.5,85 65.5,85 65.5,138 29.5,138" fill="url(#ftTSilver)" />
+                <polygon className="ft-t-slit" points="45.5,44 49.5,44 49.5,72 47.5,76 45.5,72" fill="#03050b" />
+                <polygon className="ft-t-core" points="41,24 54,24 54,32 47.5,42 41,32" fill="url(#ftTCore)" />
+                </g>
+              </g>
+              </g>
+            </svg>
+            <span className="ft-mark-a">IMUS</span> <span className="ft-mark-b">'27</span>
+          </div>
+
+          <div className="h-px bg-slate-800/80" />
 
           {/* Bottom row */}
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-5">
+          {/* lg: room on the right for the floating AUDIO pill */}
+          <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-5 lg:pr-36">
             <p className="font-plex text-[11px] font-semibold tracking-[0.2em] text-slate-500 text-center sm:text-left">
               © 2027 OPTIMUS '27 · KPR INSTITUTE OF ENGINEERING AND TECHNOLOGY
             </p>
