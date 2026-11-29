@@ -93,12 +93,13 @@ test('strangers see nothing; people see only their own rows; admins see all', as
   await fails(as('asha', 'select * from public.staff where email = $1', ['x']).then(() => as('asha', `insert into public.staff values ('asha@x.test','admin','{}')`)), /row-level security/);
 });
 
-test('hackathon: team of 2-4, names must match, one team per person', async () => {
+test('hackathon: team of 3-4, names must match, one team per person', async () => {
   const [b, c] = [await idOf('ben'), await idOf('cara')];
   assert.deepEqual(await rpc('asha', 'check_members', 'hackathon', JSON.stringify([{ id: b, name: 'BEN K' }, { id: c, name: 'WRONG' }, { id: 'nope', name: '' }])),
     ['ok', 'name-mismatch', 'bad-format']);
-  await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Solo', '[]', null), /2 to 4/);
-  await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Bad', JSON.stringify([{ id: b, name: 'NOT BEN' }]), null), /do not match/);
+  await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Solo', '[]', null), /3 or 4/);
+  await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Duo', JSON.stringify([{ id: b, name: 'BEN K' }]), null), /3 or 4/);
+  await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Bad', JSON.stringify([{ id: b, name: 'NOT BEN' }, { id: c, name: 'CARA S' }]), null), /do not match/);
   await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'X', JSON.stringify([{ id: b, name: 'BEN K' }]), null), /team name/);
   const reg = await rpc('asha', 'submit_registration', 'hackathon', null, 'Cyber Knights', JSON.stringify([{ id: b, name: 'BEN K' }, { id: c, name: 'CARA S' }]), null);
   assert.equal(reg.amount, 1497);   // price is worked out on the server: 3 x 499
@@ -106,8 +107,8 @@ test('hackathon: team of 2-4, names must match, one team per person', async () =
   assert.equal((await as('dev', 'select * from public.registrations')).length, 0);
   // ben is already in a team: neither he nor anyone adding him can double-book
   assert.deepEqual(await rpc('dev', 'check_members', 'hackathon', JSON.stringify([{ id: b, name: 'BEN K' }])), ['busy']);
-  await fails(rpc('dev', 'submit_registration', 'hackathon', null, 'Other', JSON.stringify([{ id: b, name: 'BEN K' }]), null), /already in a team/);
-  await fails(rpc('ben', 'submit_registration', 'hackathon', null, 'Again', JSON.stringify([{ id: await idOf('dev'), name: 'DEV P' }]), null), /already in a team/);
+  await fails(rpc('dev', 'submit_registration', 'hackathon', null, 'Other', JSON.stringify([{ id: b, name: 'BEN K' }, { id: await idOf('eli'), name: 'ELI M' }]), null), /already in a team/);
+  await fails(rpc('ben', 'submit_registration', 'hackathon', null, 'Again', JSON.stringify([{ id: await idOf('dev'), name: 'DEV P' }, { id: await idOf('eli'), name: 'ELI M' }]), null), /already in a team/);
   // every member is booked into the hackathon
   const mine = await rpc('cara', 'my_pass');
   assert.deepEqual(mine.events.map((e) => e.event_id), ['hackathon']);
@@ -135,7 +136,7 @@ test('two-day pass: two of each kind; exclusive: everything but the hackathon', 
   await rpc('fay', 'issue_optimus_id', 'FAY T', '9876543210', 'KPR');
   const ex = await rpc('fay', 'submit_registration', 'exclusive', null, null, null, null);
   assert.equal(ex.amount, 499);
-  assert.equal((await rpc('fay', 'my_pass')).events.length, 10);
+  assert.equal((await rpc('fay', 'my_pass')).events.length, 9);   // every event but the hackathon (2 workshops)
 });
 
 test('admin delete frees the places again', async () => {
@@ -144,7 +145,7 @@ test('admin delete frees the places again', async () => {
   await rpc('admin', 'admin_delete_registration', reg);
   assert.deepEqual(await rpc('dev', 'check_members', 'hackathon', JSON.stringify([{ id: await idOf('ben'), name: 'BEN K' }])), ['ok']);
   // put the team back for the scanning tests below
-  await rpc('asha', 'submit_registration', 'hackathon', null, 'Cyber Knights', JSON.stringify([{ id: await idOf('ben'), name: 'BEN K' }]), null);
+  await rpc('asha', 'submit_registration', 'hackathon', null, 'Cyber Knights', JSON.stringify([{ id: await idOf('ben'), name: 'BEN K' }, { id: await idOf('cara'), name: 'CARA S' }]), null);
 });
 
 test('QR tokens: signed, short-lived, and the scan rules hold', async () => {

@@ -39,7 +39,6 @@ insert into public.events (id, title, kind, day, code) values
   ('poster',           'Poster Presentation',   'presentation', 1, 'PO'),
   ('presentation-4',   'Pitch Presentation',    'presentation', 1, 'PI'),
   ('workshop-core',    'Technical Workshop',    'workshop',     0, 'W1'),
-  ('workshop-track-3', 'Workshop - Track 3',    'workshop',     0, 'W3'),
   ('workshop-track-2', 'Workshop - Track 2',    'workshop',     1, 'W2'),
   ('photography',      'Photography / Reels',   'nontech',      0, 'PH'),
   ('quiz-fun',         'Quiz & Fun Events',     'nontech',      0, 'QZ'),
@@ -100,6 +99,10 @@ create table if not exists public.attendance (
   voided_by  text,
   check ((kind = 'entry' and event_id is null) or (kind = 'event' and event_id is not null))
 );
+-- Two workshops only: drop the old third track, unless someone already booked or attended it.
+delete from public.events e where e.id = 'workshop-track-3'
+  and not exists (select 1 from public.bookings b where b.event_id = e.id)
+  and not exists (select 1 from public.attendance a where a.event_id = e.id);
 -- A scan counts once; an undone (voided) scan no longer blocks a new one.
 create unique index if not exists attendance_once
   on public.attendance (user_id, kind, coalesce(event_id, ''), day) where voided_at is null;
@@ -234,7 +237,7 @@ begin
   select optimus_id into v_me from public.profiles where user_id = v_uid;
   if v_me is null then raise exception 'Get your Optimus ID first.'; end if;
   if p_pass <> 'hackathon' then return '[]'::jsonb; end if;
-  if jsonb_typeof(p_members) <> 'array' or jsonb_array_length(p_members) > 3 then raise exception 'A hackathon team has 2 to 4 members.'; end if;
+  if jsonb_typeof(p_members) <> 'array' or jsonb_array_length(p_members) > 3 then raise exception 'A hackathon team has 3 or 4 members.'; end if;
   v_seen := array[v_me];
   for m in select * from jsonb_array_elements(p_members) loop
     v_id := upper(btrim(coalesce(m ->> 'id', '')));
@@ -284,8 +287,8 @@ begin
   if p_pass = 'hackathon' then
     v_team := btrim(coalesce(p_team_name, ''));
     if length(v_team) < 2 or length(v_team) > 40 then raise exception 'Enter a team name (2 to 40 characters).'; end if;
-    if p_members is null or jsonb_typeof(p_members) <> 'array' or jsonb_array_length(p_members) not between 1 and 3 then
-      raise exception 'A hackathon team has 2 to 4 members.';
+    if p_members is null or jsonb_typeof(p_members) <> 'array' or jsonb_array_length(p_members) not between 2 and 3 then
+      raise exception 'A hackathon team has 3 or 4 members.';
     end if;
     v_n := 1;
     for m in select * from jsonb_array_elements(p_members) loop

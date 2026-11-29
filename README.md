@@ -35,14 +35,14 @@ the arenas, pick a fest pass and register.
   |---|---|---|---|
   | Bumblebee | 24-hour Hackathon (flagship) | Bumblebee Hackathon | ₹60,000 |
   | Megatron | Presentation Arena | Paper, project, poster and pitch presentations | ₹40,000 |
-  | Shockwave | Hands-on Workshops | Three mentor-led workshop tracks | Certificate |
+  | Shockwave | Hands-on Workshops | Two mentor-led workshop tracks | Certificate |
   | Ratchet | Non-Technical Zone | Photography/reels, gaming, quiz & fun events | ₹9,000 |
 
 - **Fest passes** with an in-page registration form (hackathon teams register together):
 
   | Pass | Price | Covers |
   |---|---|---|
-  | Hackathon Pass | ₹499 per member | 24-hour hackathon, teams of 2–4 |
+  | Hackathon Pass | ₹499 per member | 24-hour hackathon, teams of 3–4 with a mentor |
   | Exclusive Pass | ₹499 per person | Every event except the hackathon, both days |
   | Two-Day Pass | ₹399 per person | 2 presentations, 2 workshops, 2 non-technical events |
   | One-Day Pass | ₹299 per person | 1 presentation, 1 workshop, 1 non-technical event on one day |

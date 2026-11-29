@@ -21,7 +21,7 @@ public identifiers, not passwords.
 ## How attendance works
 
 1. **Register.** A participant signs in with Google, gets an Optimus ID, and registers for a pass.
-   Hackathon: team of 2-4. One-Day pass: pick one presentation, one workshop and one non-technical event on your
+   Hackathon: team of 3-4. One-Day pass: pick one presentation, one workshop and one non-technical event on your
    day. Two-Day pass: pick two of each. Exclusive: everything except the hackathon, booked automatically.
 2. **Gate.** On arrival the gate desk scans the QR on **My Pass**. That records "at the fest" for that day.
 3. **Events.** Each event's coordinator scans the QR. It only counts if the person booked that event and the
