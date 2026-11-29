@@ -7750,7 +7750,7 @@ export default function App() {
                                 <span className="hud-val text-4xl sm:text-5xl">{h.prizePool ? inr(h.prizePool) : 'Certified'}</span>
                                 <span className="hud-sub">{h.prizePool ? 'Prize pool' : 'Hands-on'}</span>
                               </div>
-                              <HudBar on={h.events.length} of={4} className="mt-3 max-w-[15rem]" />
+                              <HudBar on={h.events.length} of={h.events.length} className="mt-3 max-w-[15rem]" />
                               <span className="mt-1.5 block hud-rank text-slate-400">{String(h.events.length).padStart(2, '0')} {h.events.length === 1 ? 'event' : 'events'}</span>
                             </div>
                             <span className={`inline-flex items-center gap-2 px-6 py-3.5 ${ht.btn} text-xs lg:text-sm font-black tracking-widest`}>
