@@ -21,10 +21,10 @@ const panel = 'rounded-2xl bg-slate-900 border border-slate-800';
 const lbl = 'text-[10px] font-mono tracking-widest text-slate-400 block mb-1.5';
 const eventTitle = (id: string) => HEROES.flatMap((h) => h.events).find((e) => e.id === id)?.title ?? id;
 
-// Which fest day it is right now (Feb 4 = day 1), so the scanner starts on the right one.
+// Which fest day it is right now (Feb 5 = day 1), so the scanner starts on the right one.
 const todayIndex = () => {
   const d = new Date();
-  return d.getFullYear() === 2027 && d.getMonth() === 1 && d.getDate() === 5 ? 1 : 0;
+  return d.getFullYear() === 2027 && d.getMonth() === 1 && d.getDate() === 6 ? 1 : 0;
 };
 
 type Mode = 'entry' | 'event';

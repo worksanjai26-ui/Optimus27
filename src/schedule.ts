@@ -17,7 +17,7 @@ export const KIND_LABEL: Record<EventKind, string> = {
   nontech: 'Non-technical'
 };
 
-// day: 0 = Feb 4, 1 = Feb 5. The hackathon starts on day 0 and is checked in once, at the start.
+// day: 0 = Feb 5, 1 = Feb 6. The hackathon starts on day 0 and is checked in once, at the start.
 export const EVENT_SCHEDULE: Record<string, { kind: EventKind; day: 0 | 1 }> = {
   hackathon: { kind: 'hackathon', day: 0 },
   paper: { kind: 'presentation', day: 0 },

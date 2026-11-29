@@ -1,7 +1,7 @@
 # OPTIMUS '27 — National Level Techno Fest
 
 Official website for **OPTIMUS '27**, the national-level techno fest of
-**KPR Institute of Engineering and Technology**, Coimbatore — **Feb 4–5, 2027**.
+**KPR Institute of Engineering and Technology**, Coimbatore — **Feb 5–6, 2027**.
 
 The site is themed around the Transformers: a live 3D stage of four leaders, each
 commanding one arena of events. Visitors enter through an animated gate, explore
@@ -22,10 +22,10 @@ the arenas, pick a fest pass and register.
   - **"The biggest national level techno fest"** — scroll-driven headline and fact panels.
   - **Prize vault** — ₹1,00,000+ overall pool, the hackathon podium
     (₹30k / ₹20k / ₹10k) and the technical / non-technical prize panels.
-  - **Events stage** — one card per leader. On laptops and desktops each card pins
-    while its robot drives in, transforms (first visit only), stands beside it and
-    walks off the far edge; scrolling down holds briefly at each card until its robot
-    has arrived. Scrolling up, nav links and the TOP button are never held.
+  - **The Allspark roster** — one board per leader over an Autobot armour wall with a
+    giant glowing insignia. On laptops and desktops each leader's picture (rendered from
+    the 3D model, `public/assets/bots/`) stands beside its board.
+  - **FAQ** below the passes.
   - **Fest passes** as a deck of cut-corner "access key" cards — the hovered pass rises
     out of the deck.
 - **Four arenas**, one per leader, each with its own page (prize pool, events with
@@ -42,10 +42,10 @@ the arenas, pick a fest pass and register.
 
   | Pass | Price | Covers |
   |---|---|---|
-  | Hackathon Pass | ₹500 per member | 24-hour hackathon, teams of 2–4 |
-  | Exclusive Pass | ₹500 per person | Every event except the hackathon, both days |
-  | One-Day Pass | ₹300 per person | 1 presentation, 1 workshop, 1 non-technical event on one day |
-  | Two-Day Pass | ₹400 per person | 2 presentations, 2 workshops, 2 non-technical events |
+  | Hackathon Pass | ₹499 per member | 24-hour hackathon, teams of 2–4 |
+  | Exclusive Pass | ₹499 per person | Every event except the hackathon, both days |
+  | Two-Day Pass | ₹399 per person | 2 presentations, 2 workshops, 2 non-technical events |
+  | One-Day Pass | ₹299 per person | 1 presentation, 1 workshop, 1 non-technical event on one day |
 
 - **Optimus ID & My Pass** (`/#mypass`) — a personal fest ID (e.g. `OPT27-00142`) with a
   renewing QR code for gate and event check-in, plus your booked events and attendance. See [Sign-in, registration, QR attendance and certificates](#sign-in-registration-qr-attendance-and-certificates).
@@ -93,9 +93,8 @@ The site is built to stay smooth on low-end phones and Intel-graphics (i3-class)
   ≤ 4 CPU cores, ≤ 4 GB memory and Intel / mobile GPUs get *low*: no bloom, shadows,
   mirror floor or HDR lighting, lower render resolution). If frames still run slow it
   sheds effects and lowers its resolution on its own.
-- **The scene idles when hidden** — while the techno-fest and prize sections fill the
-  screen, or on the certificate page, the 3D scene stops drawing entirely. Scrolled down
-  elsewhere it draws at half rate unless a robot is on the events stage.
+- **The scene idles when hidden** — on the techno-fest page (every section below the hero has its
+  own backdrop) and on the certificate page, the 3D scene stops drawing entirely.
 - **Lighter CSS on weak devices** — blur filters, glass effects, particle layers and
   decorative animations are dropped or simplified on the *low* tier.
 - **Split bundles** — three.js and React load as separate, long-cached files alongside
@@ -129,7 +128,7 @@ http://localhost:5178/?quality=high   # full effects, mirror floor
 ├── supabase/schema.sql      Tables, row-level security and functions (run once in Supabase)
 ├── tests/backend.test.mjs   Runs the schema in an in-process Postgres and checks the rules
 ├── public/
-│   ├── assets/              Logos (fest, KPR, ACM-W)
+│   ├── assets/              Logos (fest, KPR, sponsors)
 │   ├── env/                 HDR environment lighting for the 3D scene
 │   ├── music/theme.mp3      Background theme
 │   └── sfx/transform.mp3    Transformation sound
@@ -195,6 +194,6 @@ variables > Actions > Variables*); the database itself is set up once by running
 ## Credits
 
 - Night-city HDR lighting: "Shanghai Bund" from [Poly Haven](https://polyhaven.com) (CC0).
-- Presented by **ACM-W**.
+- Presented by **ACM-W** and **Nexora**.
 - Transformers names and imagery belong to their respective owners; used here as a
   fest theme.

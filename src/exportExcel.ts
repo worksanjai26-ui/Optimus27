@@ -16,11 +16,11 @@ const PASS_TABS: { pass: string; tab: string }[] = [
   { pass: 'twoday', tab: 'Two-Day Pass' },
   { pass: 'exclusive', tab: 'Exclusive Pass' }
 ];
-const FEST_DAYS = ['FEB 4', 'FEB 5'];
+const FEST_DAYS = ['FEB 5', 'FEB 6'];
 
 const head = (labels: string[]): Cell[] => labels.map((value) => ({ value, fontWeight: 'bold' as const }));
 const dayLabel = (r: Registration) =>
-  r.pass === 'oneday' ? (r.day == null ? '' : FEST_DAYS[r.day] ?? '') : r.pass === 'hackathon' ? 'FEB 4-5 (24 HOURS)' : 'FEB 4 & 5';
+  r.pass === 'oneday' ? (r.day == null ? '' : FEST_DAYS[r.day] ?? '') : r.pass === 'hackathon' ? 'FEB 5-6 (24 HOURS)' : 'FEB 5 & 6';
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
 export const buildSheets = (registrations: Registration[], profiles: Profile[], attendance: AttendanceRow[]): SheetSpec[] => {

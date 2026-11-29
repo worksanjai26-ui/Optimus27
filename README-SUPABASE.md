@@ -95,9 +95,9 @@ Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `worksho
 ## Before the fest
 
 - Supabase pauses a free project after about a week without use. Open the dashboard (or the site) in the days before
-  Feb 4 and, if it says *Paused*, press *Restore*.
+  Feb 5 and, if it says *Paused*, press *Restore*.
 - Try the whole flow once with test Google accounts: register, gate scan, event scan, certificate
-  (locally, `?certdemo` opens the certificate page before Feb 6).
+  (locally, `?certdemo` opens the certificate page before Feb 7).
 - Payment is not part of this yet; registrations only record the amount due.
 
 ## Testing

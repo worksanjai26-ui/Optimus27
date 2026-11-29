@@ -101,7 +101,7 @@ test('hackathon: team of 2-4, names must match, one team per person', async () =
   await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Bad', JSON.stringify([{ id: b, name: 'NOT BEN' }]), null), /do not match/);
   await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'X', JSON.stringify([{ id: b, name: 'BEN K' }]), null), /team name/);
   const reg = await rpc('asha', 'submit_registration', 'hackathon', null, 'Cyber Knights', JSON.stringify([{ id: b, name: 'BEN K' }, { id: c, name: 'CARA S' }]), null);
-  assert.equal(reg.amount, 1500);   // price is worked out on the server: 3 x 500
+  assert.equal(reg.amount, 1497);   // price is worked out on the server: 3 x 499
   assert.equal((await as('ben', 'select * from public.registrations')).length, 1);   // a member can see the team
   assert.equal((await as('dev', 'select * from public.registrations')).length, 0);
   // ben is already in a team: neither he nor anyone adding him can double-book
@@ -121,7 +121,7 @@ test('one-day pass: pick events on your day, one of each kind', async () => {
   await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['hackathon']), /not available/);
   await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, JSON.stringify([{ id: 'x', name: 'y' }]), ['paper']), /Only the hackathon/);
   const reg = await rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['paper', 'workshop-core', 'quiz-fun']);
-  assert.equal(reg.amount, 300);
+  assert.equal(reg.amount, 299);
   const mine = await rpc('dev', 'my_pass');
   assert.deepEqual(mine.events.map((e) => e.event_id).sort(), ['paper', 'quiz-fun', 'workshop-core']);
   await fails(rpc('dev', 'submit_registration', 'twoday', null, null, null, ['paper']), /already hold a fest pass/);
@@ -130,11 +130,11 @@ test('one-day pass: pick events on your day, one of each kind', async () => {
 test('two-day pass: two of each kind; exclusive: everything but the hackathon', async () => {
   await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['paper', 'project', 'poster']), /at most 2 presentation/);
   const two = await rpc('eli', 'submit_registration', 'twoday', null, null, null, ['paper', 'poster', 'gaming', 'quiz-fun', 'workshop-core', 'workshop-track-2']);
-  assert.equal(two.amount, 400);
+  assert.equal(two.amount, 399);
   await addUser('fay', 'fay@x.test');
   await rpc('fay', 'issue_optimus_id', 'FAY T', '9876543210', 'KPR');
   const ex = await rpc('fay', 'submit_registration', 'exclusive', null, null, null, null);
-  assert.equal(ex.amount, 500);
+  assert.equal(ex.amount, 499);
   assert.equal((await rpc('fay', 'my_pass')).events.length, 10);
 });
 

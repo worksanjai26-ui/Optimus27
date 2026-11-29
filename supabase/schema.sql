@@ -23,7 +23,7 @@ insert into public.staff (email, role) values
 on conflict (email) do nothing;
 
 /* ------------------------------ events ----------------------------- */
--- Keep in step with src/schedule.ts. day: 0 = Feb 4, 1 = Feb 5.
+-- Keep in step with src/schedule.ts. day: 0 = Feb 5, 1 = Feb 6.
 create table if not exists public.events (
   id    text primary key,
   title text not null,
@@ -271,7 +271,7 @@ begin
   select * into v_me from public.profiles where user_id = v_uid;
   if not found then raise exception 'Get your Optimus ID first.'; end if;
 
-  v_price := case p_pass when 'hackathon' then 500 when 'oneday' then 300 when 'twoday' then 400 when 'exclusive' then 500 end;
+  v_price := case p_pass when 'hackathon' then 499 when 'oneday' then 299 when 'twoday' then 399 when 'exclusive' then 499 end;
   if v_price is null then raise exception 'Unknown pass.'; end if;
   v_grp := case when p_pass = 'hackathon' then 'hackathon' else 'fest' end;
   if exists (select 1 from public.registration_members where user_id = v_uid and grp = v_grp) then
