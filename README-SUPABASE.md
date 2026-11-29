@@ -83,6 +83,11 @@ Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `worksho
   account, choose *Gate entry* or *Event* (and the event), pick the day, and press *Start scanning*.
 - **Admin panel:** `https://worksanjai26-ui.github.io/Optimus27/#admin`. The **EXCEL** button downloads one workbook:
   Participants, a sheet per pass, **Gate Entry** and **Event Attendance**.
+- **Chief guests and sponsors:** the **GUESTS & SPONSORS** tab of the admin panel. Add each guest (photo, name,
+  designation, label such as Chief Guest) and each sponsor (logo, name, tier, optional website), reorder them and
+  save. The first guest is the headline on the site; untick "Show on site" to keep a guest as "to be announced".
+  Pictures are shrunk in the browser before saving. They are stored in the `event_overrides` table
+  (`site:guests`, `site:sponsors`), so no extra setup is needed.
 
 ## Settings you may want to change
 

@@ -852,6 +852,42 @@ function ArenaIntel({ hero, events, onPick }: { hero: Hero; events: EventItem[];
 
 // Event fields the admin panel may override (see adminData.ts).
 export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder'] as const;
+/* Chief guests and sponsors, managed from the admin panel (Guests & sponsors tab). Stored as two rows of the
+   same shared edits table as the event edits ('site:guests', 'site:sponsors'), each { items: [...] }. */
+export const GUESTS_KEY = 'site:guests';
+export const SPONSORS_KEY = 'site:sponsors';
+export type Guest = { id: string; name: string; role: string; tag: string; photo: string; revealed: boolean };
+export type Sponsor = { id: string; name: string; tier: string; logo: string; url: string };
+// Tiers in the order the site lists them; any other tier an admin types comes after these.
+export const SPONSOR_TIERS = ['Title Sponsor', 'Presented By', 'Co-Sponsor', 'Associate Sponsor', 'Prize Sponsor', 'Technical Partner',
+  'Knowledge Partner', 'Hospitality Partner', 'Media Partner', 'Merchandise Partner', 'Partner'];
+export const GUEST_TAGS = ['Chief Guest', 'Guest of Honour', 'Special Guest', 'Keynote Speaker'];
+// Until the organisers announce them: three encrypted slots.
+const GUESTS_DEFAULT: Guest[] = [
+  { id: 'g1', name: '', role: '', tag: 'Chief Guest', photo: '', revealed: false },
+  { id: 'g2', name: '', role: '', tag: 'Guest of Honour', photo: '', revealed: false },
+  { id: 'g3', name: '', role: '', tag: 'Special Guest', photo: '', revealed: false }
+];
+let GUESTS: Guest[] = GUESTS_DEFAULT;
+let SPONSORS: Sponsor[] = [];
+/** Only pictures the site can show safely: an uploaded image (data URL) or an https link. */
+export const safeImg = (u: unknown): string =>
+  typeof u === 'string' && (/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,[a-z0-9+/=]+$/i.test(u) || /^https:\/\/[^\s"'<>]+$/i.test(u)) ? u : '';
+export const safeLink = (u: unknown): string => {
+  if (typeof u !== 'string' || !u.trim()) return '';
+  try { const x = new URL(/^https?:\/\//i.test(u.trim()) ? u.trim() : `https://${u.trim()}`); x.protocol = 'https:'; return x.toString(); } catch { return ''; }
+};
+const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.slice(0, max) : '');
+export const readGuests = (data: Record<string, unknown> | undefined): Guest[] =>
+  Array.isArray(data?.items) ? (data!.items as Record<string, unknown>[]).map((g, i) => ({
+    id: str(g.id, 40) || `g${i}`, name: str(g.name, 80), role: str(g.role, 160), tag: str(g.tag, 40) || 'Guest',
+    photo: safeImg(g.photo), revealed: g.revealed !== false
+  })) : [];
+export const readSponsors = (data: Record<string, unknown> | undefined): Sponsor[] =>
+  Array.isArray(data?.items) ? (data!.items as Record<string, unknown>[]).map((x, i) => ({
+    id: str(x.id, 40) || `s${i}`, name: str(x.name, 80), tier: str(x.tier, 40) || 'Partner', logo: safeImg(x.logo), url: safeLink(x.url)
+  })).filter((x) => x.name || x.logo) : [];
+
 /* Social links shown in the footer, set from the admin panel (Events tab). Empty until an admin adds them. */
 export const SOCIAL_KEY = 'site:social';
 export const SOCIAL_NETWORKS = [
@@ -887,6 +923,8 @@ const applyOverrides = (overrides: Overrides) => {
       for (const n of SOCIAL_NETWORKS) SOCIAL[n.id] = cleanSocialUrl(n.id, data[n.id]);
       continue;
     }
+    if (id === GUESTS_KEY) { const g = readGuests(data); GUESTS = g.length ? g : GUESTS_DEFAULT; continue; }
+    if (id === SPONSORS_KEY) { SPONSORS = readSponsors(data); continue; }
     if (id.startsWith('hero:')) {
       const h = heroByKey(id.slice(5));
       if (h && typeof data.prizePool === 'number') h.prizePool = data.prizePool;
@@ -4144,6 +4182,79 @@ const MOTION_CSS = `
   78% { opacity: 0; } 89% { opacity: .5; transform: translate(5px, 1px); } 91%, 100% { opacity: 0; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ft-t polygon, .ft-t-body, .ft-t-ghost, .ft-t-solid, .ft-t-plates { animation: none; } }
 
+/* Chief guests: dark steel with a warm spotlight; portraits greyscale until pointed at, a scan line passing */
+.guests-sec { background: #03050b; }
+.guests-glow { background: radial-gradient(50rem 26rem at 70% 30%, rgba(250,204,21,.08), transparent 70%),
+  linear-gradient(180deg, #03050b 0, transparent 8rem, transparent calc(100% - 8rem), #03050b 100%); }
+.guest-name { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; text-transform: uppercase; line-height: .86;
+  font-size: clamp(3.2rem, 9vw, 7.5rem); letter-spacing: .005em;
+  background: linear-gradient(180deg, #fff7d6 0%, #fde047 35%, #f59e0b 70%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 22px rgba(245,158,11,.25)); }
+.guest-name-locked { background: linear-gradient(180deg, #e2e8f0, #64748b); -webkit-background-clip: text; background-clip: text; filter: none; }
+.guest-frame { --hc: 22px; position: relative; aspect-ratio: 3 / 4; overflow: hidden; padding: 1.5px;
+  background: linear-gradient(135deg, rgba(250,204,21,.8), rgba(34,211,238,.4) 55%, rgba(250,204,21,.55));
+  clip-path: polygon(var(--hc) 0, 100% 0, 100% calc(100% - var(--hc)), calc(100% - var(--hc)) 100%, 0 100%, 0 var(--hc)); isolation: isolate; }
+.guest-frame::before { content: ''; position: absolute; inset: 1.5px; z-index: -1;
+  background: radial-gradient(circle at 50% 35%, #1e293b, #0b1220 60%, #03050b);
+  clip-path: polygon(calc(var(--hc) - 1px) 0, 100% 0, 100% calc(100% - var(--hc) + 1px), calc(100% - var(--hc) + 1px) 100%, 0 100%, 0 calc(var(--hc) - 1px)); }
+.guest-frame-big { --hc: 30px; }
+.guest-ins { position: absolute; left: 50%; top: 42%; width: 70%; transform: translate(-50%, -50%); opacity: .06; pointer-events: none; }
+.guest-photo { position: absolute; inset: 1.5px; width: calc(100% - 3px); height: calc(100% - 3px); object-fit: cover; object-position: 50% 20%;
+  filter: grayscale(1) contrast(1.08) brightness(.95); transition: filter .6s ease, transform .8s cubic-bezier(.2,.8,.2,1);
+  clip-path: inherit; }
+.guest-frame:hover .guest-photo, .guest-card:hover .guest-photo { filter: none; transform: scale(1.03); }
+.guest-scan { position: absolute; left: 0; right: 0; top: 0; height: 22%; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(34,211,238,.12) 70%, rgba(34,211,238,.45) 98%, transparent);
+  animation: guestScan 5.5s linear infinite; mix-blend-mode: screen; }
+@keyframes guestScan { 0% { transform: translateY(-110%); } 60%, 100% { transform: translateY(560%); } }
+.guest-lock { position: absolute; left: 0; right: 0; top: 9%; display: flex; flex-direction: column; align-items: center; gap: .35rem; text-align: center; }
+.guest-lock-k { font-family: 'Archivo', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .7rem; letter-spacing: .3em; color: #67e8f9;
+  text-shadow: 0 0 10px rgba(34,211,238,.7); padding: .3rem .7rem; border: 1px solid rgba(34,211,238,.45); background: rgba(3,7,18,.75); }
+.guest-lock-b { font-family: ui-monospace, monospace; font-size: .8rem; letter-spacing: .25em; color: rgba(250,204,21,.7); animation: guestCipher 1.2s steps(2) infinite; }
+@keyframes guestCipher { 50% { opacity: .35; letter-spacing: .4em; } }
+.guest-card { position: relative; transition: translate .35s cubic-bezier(.2,.8,.2,1); }
+.guest-card:hover { translate: 0 -6px; }
+.guest-card-text { position: relative; margin-top: -5.5rem; padding: 0 1.25rem 1.25rem; z-index: 1; }
+.guest-card .guest-frame::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 45%, rgba(3,5,11,.85) 80%, #03050b); }
+@media (prefers-reduced-motion: reduce) { .guest-scan, .guest-lock-b { animation: none; } .guest-photo, .guest-card { transition: none; } }
+
+/* Sponsors: tier name huge on the left, logos on chamfered white plates on the right; a convoy of logos below */
+.sponsors-sec { background: #03050b; }
+.sponsors-glow { background: radial-gradient(46rem 24rem at 30% 20%, rgba(34,211,238,.07), transparent 70%),
+  linear-gradient(180deg, #03050b 0, transparent 8rem, transparent calc(100% - 8rem), #03050b 100%); }
+.sp-tier { display: grid; gap: 1.25rem; padding: 2rem 0; border-top: 1px solid rgba(51,65,85,.6); }
+.sp-tier:last-child { border-bottom: 1px solid rgba(51,65,85,.6); }
+@media (min-width: 1024px) { .sp-tier { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem; align-items: center; } }
+.sp-tier-num { font-family: ui-monospace, monospace; font-size: .8rem; font-weight: 700; color: #fbbf24; letter-spacing: .1em; }
+.sp-tier-name { margin-top: .35rem; font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; text-transform: uppercase; line-height: .9;
+  font-size: clamp(2.6rem, 6vw, 4.6rem); color: #f1f5f9; letter-spacing: .01em; }
+.sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1rem; }
+.sp-grid-lead { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+.sp-item { display: flex; flex-direction: column; gap: .55rem; transition: translate .3s cubic-bezier(.2,.8,.2,1); }
+a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
+.sp-plate { --k: 12px; position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; padding: 1rem 1.25rem;
+  background: linear-gradient(180deg, #ffffff, #e2e8f0);
+  clip-path: polygon(var(--k) 0, 100% 0, 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, 0 100%, 0 var(--k));
+  box-shadow: inset 0 -3px 0 rgba(250,204,21,.85); transition: box-shadow .3s ease, filter .3s ease; }
+.sp-item:hover .sp-plate { box-shadow: inset 0 -3px 0 #fde047, inset 0 0 0 2px rgba(250,204,21,.7); filter: drop-shadow(0 0 14px rgba(250,204,21,.35)); }
+.sp-plate img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.sp-grid-lead .sp-plate { aspect-ratio: 2 / 1; padding: 1.25rem 2rem; }
+.sp-plate-name { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; font-size: 1.4rem; text-transform: uppercase; color: #0f172a; text-align: center; }
+.sp-cap { font-family: ui-monospace, monospace; font-size: .68rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: #94a3b8; text-align: center; }
+.sp-open { --hc: 16px; padding: 1.4rem 1.5rem; border: 1px dashed rgba(34,211,238,.4); background: rgba(15,23,42,.5);
+  clip-path: polygon(var(--hc) 0, 100% 0, 100% calc(100% - var(--hc)), calc(100% - var(--hc)) 100%, 0 100%, 0 var(--hc)); }
+.sp-convoy { position: relative; margin-top: 1rem; padding: 1.1rem 0; overflow: hidden;
+  border-top: 1px solid rgba(250,204,21,.25); border-bottom: 1px solid rgba(250,204,21,.25); background: rgba(15,23,42,.55);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.sp-convoy-track { display: flex; gap: 1rem; width: max-content; animation: spConvoy calc(var(--n) * 3.2s) linear infinite; }
+.sp-convoy:hover .sp-convoy-track { animation-play-state: paused; }
+@keyframes spConvoy { to { transform: translateX(-50%); } }
+.sp-convoy-item { --k: 8px; display: flex; align-items: center; justify-content: center; width: 10rem; height: 4.5rem; padding: .6rem 1rem; background: #f8fafc;
+  clip-path: polygon(var(--k) 0, 100% 0, 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, 0 100%, 0 var(--k)); }
+.sp-convoy-item img { max-width: 100%; max-height: 100%; object-fit: contain; }
+@media (prefers-reduced-motion: reduce) { .sp-convoy-track { animation: none; } .sp-item, .sp-plate { transition: none; } }
+
 /* Leader page: arena intel (right of the robot): reactor dial + event plates, no box around it */
 .intel { position: relative; padding: 1rem 0; }
 .intel-dial { position: relative; width: min(15rem, 70vw); aspect-ratio: 1; margin: .9rem auto 0; }
@@ -6002,6 +6113,176 @@ const PRIZE_MOTES = Array.from({ length: 16 }, (_, i) => {
   const r = (n: number) => { const x = Math.sin(i * 41.17 + n * 13.3) * 9731.7; return x - Math.floor(x); };
   return { left: r(1) * 100, top: 12 + r(2) * 74, size: 2 + r(3) * 3.5, dur: 7 + r(4) * 7, delay: -r(5) * 12 };
 });
+
+/* ========================= CHIEF GUESTS ========================= */
+// The guests of the fest, from the admin panel. The first one is the headline: a spotlight with the name set
+// huge beside a framed portrait; the rest follow as tall cards. A guest not yet announced shows an encrypted
+// silhouette. Portraits are greyscale until pointed at, like a hologram coming online.
+function GuestSilhouette() {
+  return (
+    <svg viewBox="0 0 200 240" className="absolute inset-0 w-full h-full" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <defs>
+        <linearGradient id="gsFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#334155" /><stop offset="1" stopColor="#0f172a" />
+        </linearGradient>
+      </defs>
+      <path d="M100 38c24 0 40 19 40 45 0 18-7 33-18 42 4 9 12 13 26 18 22 8 40 22 44 57H8c4-35 22-49 44-57 14-5 22-9 26-18-11-9-18-24-18-42 0-26 16-45 40-45z" fill="url(#gsFill)" />
+    </svg>
+  );
+}
+function GuestPortrait({ g, big = false }: { g: Guest; big?: boolean }) {
+  return (
+    <div className={`guest-frame ${big ? 'guest-frame-big' : ''}`}>
+      <img src={BASE + 'assets/logo-hd.webp'} alt="" aria-hidden="true" className="guest-ins" />
+      {g.revealed && g.photo
+        ? <img src={g.photo} alt={g.name} loading="lazy" decoding="async" className="guest-photo" />
+        : <GuestSilhouette />}
+      {!g.revealed && (
+        <div className="guest-lock">
+          <span className="guest-lock-k">IDENTITY ENCRYPTED</span>
+          <span className="guest-lock-b" aria-hidden="true">▚▞▚▞▚▞▚</span>
+        </div>
+      )}
+      <span className="guest-scan" aria-hidden="true" />
+    </div>
+  );
+}
+function GuestsSection({ guests }: { guests: Guest[] }) {
+  const [lead, ...rest] = guests;
+  if (!lead) return null;
+  const name = (g: Guest) => (g.revealed && g.name ? g.name : 'To be announced');
+  return (
+    <section id="guests" aria-labelledby="guests-title" className="guests-sec relative scroll-mt-20 overflow-hidden">
+      <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+        <div className="tf-hex absolute inset-0 opacity-[0.05]" />
+        <div className="guests-glow absolute inset-0" />
+      </div>
+      <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
+      <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-20 sm:pb-24">
+        <div className="text-center mb-12 sm:mb-14 space-y-3">
+          <div className="inline-flex items-center gap-3 sm:gap-4">
+            <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
+            <span className="lead-label text-xs sm:text-sm">The command council</span>
+            <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
+          </div>
+          <h2 id="guests-title" className="text-3xl sm:text-5xl font-black tracking-tight uppercase">Chief Guests</h2>
+        </div>
+
+        {/* The headline guest */}
+        <div className="guest-lead grid lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] gap-8 lg:gap-12 items-center">
+          <div className="order-2 lg:order-1 space-y-4">
+            <HudLabel>{lead.tag}</HudLabel>
+            <h3 className={`guest-name ${lead.revealed && lead.name ? '' : 'guest-name-locked'}`}>{name(lead)}</h3>
+            <p className="text-base sm:text-lg text-slate-300 max-w-xl">{lead.revealed && lead.role ? lead.role : 'Revealed soon. Watch this space.'}</p>
+            <HudBar on={lead.revealed ? 5 : 1} className="max-w-[16rem]" />
+          </div>
+          <div className="order-1 lg:order-2"><GuestPortrait g={lead} big /></div>
+        </div>
+
+        {/* Everyone else */}
+        {rest.length > 0 && (
+          <div className="mt-14 sm:mt-16 flex flex-wrap justify-center gap-5 sm:gap-6">
+            {rest.map((g) => (
+              <article key={g.id} className="guest-card w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] max-w-sm">
+                <GuestPortrait g={g} />
+                <div className="guest-card-text">
+                  <HudLabel>{g.tag}</HudLabel>
+                  <h3 className={`hud-title text-3xl mt-2 ${g.revealed && g.name ? '' : 'text-slate-400'}`}>{name(g)}</h3>
+                  <p className="mt-1.5 text-sm text-slate-300 leading-snug">{g.revealed && g.role ? g.role : 'Revealed soon'}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* =========================== SPONSORS ============================= */
+// The alliance: sponsors grouped by tier (the tier set huge on the left, the logos on armour plates on the
+// right), then every logo again in a convoy that rolls across the bottom. Empty until the admin adds sponsors:
+// then the open slots are shown instead.
+function SponsorPlate({ s }: { s: Sponsor }) {
+  const body = (
+    <>
+      <span className="sp-plate">
+        {s.logo ? <img src={s.logo} alt={s.name} loading="lazy" decoding="async" /> : <span className="sp-plate-name">{s.name}</span>}
+      </span>
+      <span className="sp-cap">{s.name}</span>
+    </>
+  );
+  return s.url
+    ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="sp-item" aria-label={`${s.name} (opens their site)`}>{body}</a>
+    : <div className="sp-item">{body}</div>;
+}
+function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
+  const order = (t: string) => { const i = SPONSOR_TIERS.findIndex((x) => x.toLowerCase() === t.toLowerCase()); return i < 0 ? 99 : i; };
+  const tiers: { tier: string; items: Sponsor[] }[] = [];
+  sponsors.forEach((s) => {
+    const g = tiers.find((x) => x.tier.toLowerCase() === s.tier.toLowerCase());
+    if (g) g.items.push(s); else tiers.push({ tier: s.tier, items: [s] });
+  });
+  tiers.sort((a, b) => order(a.tier) - order(b.tier));
+  const convoy = sponsors.filter((s) => s.logo);
+  return (
+    <section id="sponsors" aria-labelledby="sponsors-title" className="sponsors-sec relative scroll-mt-20 overflow-hidden">
+      <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+        <div className="pv-glyphs absolute inset-0 opacity-[0.05]" />
+        <div className="sponsors-glow absolute inset-0" />
+      </div>
+      <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
+      <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-16">
+        <div className="text-center mb-12 sm:mb-14 space-y-3">
+          <div className="inline-flex items-center gap-3 sm:gap-4">
+            <span className="pass-hatch" style={{ ['--c' as string]: '#22d3ee' }} aria-hidden="true" />
+            <span className="lead-label faq-label text-xs sm:text-sm">The alliance</span>
+            <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#22d3ee' }} aria-hidden="true" />
+          </div>
+          <h2 id="sponsors-title" className="text-3xl sm:text-5xl font-black tracking-tight uppercase">Sponsors &amp; Partners</h2>
+        </div>
+
+        {tiers.length ? (
+          <div className="sp-tiers">
+            {tiers.map((t, i) => (
+              <div key={t.tier} className="sp-tier">
+                <div className="sp-tier-head">
+                  <span className="sp-tier-num">/{String(i + 1).padStart(2, '0')}</span>
+                  <h3 className="sp-tier-name">{t.tier}</h3>
+                </div>
+                <div className={`sp-grid ${i === 0 ? 'sp-grid-lead' : ''}`}>
+                  {t.items.map((s) => <SponsorPlate key={s.id} s={s} />)}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="grid sm:grid-cols-3 gap-4">
+            {['Title Sponsor', 'Associate Sponsor', 'Technical Partner'].map((t) => (
+              <div key={t} className="sp-open">
+                <HudLabel>{t}</HudLabel>
+                <span className="hud-title text-3xl text-slate-300 mt-3 block">Slot open</span>
+                <span className="mt-2 block text-sm text-slate-400">Partner with OPTIMUS '27 and put your brand in front of the region's builders.</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* The convoy: every logo rolling past, twice over so the loop never shows a gap */}
+      {convoy.length >= 3 && (
+        <div className="sp-convoy" aria-hidden="true">
+          <div className="sp-convoy-track" style={{ ['--n' as string]: convoy.length } as React.CSSProperties}>
+            {[...convoy, ...convoy].map((s, i) => (
+              <span key={i} className="sp-convoy-item"><img src={s.logo} alt="" loading="lazy" decoding="async" /></span>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="h-16 sm:h-20" />
+    </section>
+  );
+}
 
 // FAQ, below the passes: chamfered Cybertronian panels, one open at a time. Answers use the site's own
 // facts (dates, passes and prices come from the data above, so they stay in step).
@@ -7889,6 +8170,10 @@ export default function App() {
             </section>
 
             <TimelineSection />
+
+            <GuestsSection guests={GUESTS} />
+
+            <SponsorsSection sponsors={SPONSORS} />
 
             <FaqSection />
             </div>
