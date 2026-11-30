@@ -858,10 +858,10 @@ function CertificateTemplateEditor({ eventId, eventTitle, initialImage, onChange
     if (!image) { setPreview(''); return; }
     let stop = false;
     loadImg(image)
-      .then((img) => drawOnTemplate(img, layout, { name: 'JOSEPH VIJAY', event: eventTitle, id: 'OPT27-4821' }))
+      .then((img) => drawOnTemplate(img, layout, { name: 'JOSEPH VIJAY' }))
       .then((cv) => { if (!stop) setPreview(cv.toDataURL('image/jpeg', 0.85)); }, () => { if (!stop) setPreview(''); });
     return () => { stop = true; };
-  }, [image, layout, eventTitle]);
+  }, [image, layout]);
 
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -928,7 +928,7 @@ function CertificateTemplateEditor({ eventId, eventTitle, initialImage, onChange
           <div className="text-[10px] font-mono tracking-widest text-slate-400">CERTIFICATE DESIGN</div>
           <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">{eventTitle}</h2>
           <p className="text-xs text-slate-400 mt-1">
-            Upload this event's certificate (PNG, JPG or WebP; leave the name, event and ID spaces blank), then place the text with the sliders.
+            Upload this event's certificate (PNG, JPG or WebP; leave the space for the participant's name blank), then place the name with the sliders.
           </p>
         </div>
         <button onClick={onClose} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono">CLOSE</button>
@@ -949,9 +949,9 @@ function CertificateTemplateEditor({ eventId, eventTitle, initialImage, onChange
       {image && (
         <div className="grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-5">
           <div className="space-y-2">
-            <p className={label}>PREVIEW · SAMPLE DETAILS</p>
+            <p className={label}>PREVIEW · SAMPLE NAME</p>
             {preview
-              ? <img src={preview} alt="Certificate preview with sample details" className="w-full rounded-xl border border-slate-700 bg-white" />
+              ? <img src={preview} alt="Certificate preview with a sample name" className="w-full rounded-xl border border-slate-700 bg-white" />
               : <div className="aspect-[1.414] rounded-xl border border-slate-800 bg-slate-950 flex items-center justify-center text-xs font-mono text-slate-500">Drawing preview…</div>}
           </div>
           <div className="space-y-4">
@@ -959,15 +959,12 @@ function CertificateTemplateEditor({ eventId, eventTitle, initialImage, onChange
               <fieldset key={key} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
                 <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">{title}</legend>
                 <div className="flex items-center gap-4 text-xs text-slate-300">
-                  <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={layout[key].show} onChange={(e) => setSpot(key, { show: e.target.checked })} /> Show</label>
                   <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={layout[key].bold} onChange={(e) => setSpot(key, { bold: e.target.checked })} /> Bold</label>
                   <label className="inline-flex items-center gap-1.5">Colour <input type="color" value={layout[key].color} onChange={(e) => setSpot(key, { color: e.target.value })} className="w-7 h-6 bg-transparent border-0 p-0" /></label>
                 </div>
-                {layout[key].show && <>
-                  {slider(key, 'y', 'UP / DOWN', 0, 100, 0.5)}
-                  {slider(key, 'x', 'LEFT / RIGHT', 0, 100, 0.5)}
-                  {slider(key, 'size', 'SIZE', 0.5, 15, 0.1)}
-                </>}
+                {slider(key, 'y', 'UP / DOWN', 0, 100, 0.5)}
+                {slider(key, 'x', 'LEFT / RIGHT', 0, 100, 0.5)}
+                {slider(key, 'size', 'SIZE', 0.5, 15, 0.1)}
               </fieldset>
             ))}
           </div>

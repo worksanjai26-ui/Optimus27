@@ -4484,7 +4484,7 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
       const pages: CertPage[] = [];
       for (let i = 0; i < events.length; i++) {
         const ev = events[i], t = tpls[i];
-        const cv = t ? await drawOnTemplate(t.img, t.layout, { name: nm, event: ev.title, id }) : await drawCertificate(nm, id, ev.title);
+        const cv = t ? await drawOnTemplate(t.img, t.layout, { name: nm }) : await drawCertificate(nm, id, ev.title);
         // Encoded once: the preview image, this event's PDF and the all-in-one PDF share the bytes.
         const page = await certificatePage(cv);
         pages.push(page);

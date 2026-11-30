@@ -1,8 +1,8 @@
 /* ------------------------------------------------------------------ *
  *  Certificates drawn on the template an admin uploaded (admin panel, Certificates tab: one per event).
  *
- *  The template is an image; the layout says where the participant's name, the event and the
- *  Optimus ID are printed on it. Positions and sizes are percentages of the image, so the same
+ *  The template is an image (the event is already part of each event's design); the layout says
+ *  where the participant's name is printed on it. Positions and sizes are percentages of the image, so the same
  *  layout works whatever the image's resolution. The admin preview and the certificate page
  *  both draw with drawOnTemplate, so what the admin sees is exactly what participants get.
  * ------------------------------------------------------------------ */
@@ -15,18 +15,14 @@ export type TextSpot = {
   color: string;   // #rrggbb
   bold: boolean;
 };
-export type CertLayout = { name: TextSpot; event: TextSpot; id: TextSpot };
+export type CertLayout = { name: TextSpot };
 export type CertTemplate = { image: string; layout: CertLayout };
 
 export const DEFAULT_LAYOUT: CertLayout = {
-  name: { show: true, x: 50, y: 50, size: 6.5, color: '#111827', bold: true },
-  event: { show: true, x: 50, y: 64, size: 3.6, color: '#1f2937', bold: true },
-  id: { show: true, x: 50, y: 57, size: 2.2, color: '#374151', bold: false }
+  name: { show: true, x: 50, y: 50, size: 6.5, color: '#111827', bold: true }
 };
 export const LAYOUT_FIELDS: { key: keyof CertLayout; label: string }[] = [
-  { key: 'name', label: 'PARTICIPANT NAME' },
-  { key: 'event', label: 'EVENT NAME' },
-  { key: 'id', label: 'OPTIMUS ID' }
+  { key: 'name', label: 'PARTICIPANT NAME' }
 ];
 
 const clamp = (v: unknown, lo: number, hi: number, d: number) =>
@@ -40,7 +36,7 @@ export const cleanLayout = (raw: unknown): CertLayout => {
   for (const { key } of LAYOUT_FIELDS) {
     const d = DEFAULT_LAYOUT[key], s = src[key] ?? {};
     out[key] = {
-      show: typeof s.show === 'boolean' ? s.show : d.show,
+      show: true,   // the name is always printed
       x: clamp(s.x, 0, 100, d.x),
       y: clamp(s.y, 0, 100, d.y),
       size: clamp(s.size, 0.5, 20, d.size),
@@ -58,8 +54,8 @@ export const loadImg = (src: string) => new Promise<HTMLImageElement>((res, rej)
   im.src = src;
 });
 
-/** Draws one certificate: the template image, then the name, event and Optimus ID where the layout says. */
-export async function drawOnTemplate(img: HTMLImageElement, layout: CertLayout, data: { name: string; event: string; id: string }) {
+/** Draws one certificate: the template image, then the participant's name where the layout says. */
+export async function drawOnTemplate(img: HTMLImageElement, layout: CertLayout, data: { name: string }) {
   // Keep big templates to a sensible size (still print quality), small ones as they are.
   const scale = Math.min(1, 3000 / Math.max(img.naturalWidth, img.naturalHeight));
   const W = Math.round(img.naturalWidth * scale), H = Math.round(img.naturalHeight * scale);
@@ -75,7 +71,7 @@ export async function drawOnTemplate(img: HTMLImageElement, layout: CertLayout, 
     const weight = spot.bold ? 800 : 400;
     let size = (spot.size / 100) * H;
     g.font = `${weight} ${size}px ${family}`;
-    // Long names and event titles shrink to fit within 86% of the width.
+    // Long names shrink to fit within 86% of the width.
     while (g.measureText(text).width > W * 0.86 && size > 6) {
       size *= 0.95;
       g.font = `${weight} ${size}px ${family}`;
@@ -86,8 +82,6 @@ export async function drawOnTemplate(img: HTMLImageElement, layout: CertLayout, 
     g.fillText(text, (spot.x / 100) * W, (spot.y / 100) * H);
   };
   put(layout.name, data.name, "'Archivo', 'Inter', sans-serif");
-  put(layout.event, data.event, "'Inter', sans-serif");
-  put(layout.id, data.id ? `OPTIMUS ID · ${data.id}` : '', "'Inter', sans-serif");
   return cv;
 }
 
