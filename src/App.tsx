@@ -1636,13 +1636,19 @@ const ThreeHeroBackground = ({
     // animate() still lowers it (and then the effects) on any device that runs slow, so this cannot cause lag
     // for long. Lite (weak) devices stay at 1.
     const strongDevice = (navigator.hardwareConcurrency || 4) >= 6;
-    const DPR_MAX = Math.min(
+    const DPR_CAP = Math.min(
       window.devicePixelRatio,
       lite ? 1 : isPhone ? (strongDevice ? 1.5 : 1.25) : tier === 'high' ? 1.5 : 1.25
     );
-    // Never render below the screen's real pixels (0.85 on the weakest devices): a lower scale is what made the
-    // leaders look blurry. A slow device now sheds effects (bloom, mirror floor, shadows) first, which keeps them sharp.
-    const DPR_MIN = Math.min(DPR_MAX, lite ? 0.85 : 1);
+    // Pixel budget: how many pixels the GPU draws per frame, whatever the screen's density or size. A high-res
+    // laptop (2560×1600 and up) or a big monitor would otherwise push 4–9 million pixels through MSAA and bloom
+    // every frame, which is what made those screens stutter. Smoothness wins over the last bit of sharpness.
+    const PIX_BUDGET = lite ? 1.4e6 : isPhone ? 1.6e6 : tier === 'high' ? 2.6e6 : 2.0e6;
+    const budgetDpr = (s: { w: number; h: number }) => Math.sqrt(PIX_BUDGET / Math.max(1, s.w * s.h));
+    // Never render below the screen's real pixels (0.85 on the weakest devices) unless the budget needs it: a lower
+    // scale is what made the leaders look blurry. A slow device sheds effects (bloom, mirror floor, shadows) first.
+    let DPR_MAX = Math.min(DPR_CAP, budgetDpr(size0));
+    let DPR_MIN = Math.min(DPR_MAX, lite ? 0.85 : 1);
     let dpr = DPR_MAX;
     renderer.setSize(size0.w, size0.h);
     renderer.setPixelRatio(dpr);
@@ -3597,6 +3603,14 @@ const ThreeHeroBackground = ({
       if (s.w < 2 || s.h < 2) return;
       camera.aspect = s.w / s.h;
       camera.updateProjectionMatrix();
+      // A bigger window (or the page moved to a bigger screen) gets a lower scale, so the pixel budget holds.
+      DPR_MAX = Math.min(DPR_CAP, budgetDpr(s));
+      DPR_MIN = Math.min(DPR_MAX, lite ? 0.85 : 1);
+      if (dpr > DPR_MAX) {
+        dpr = DPR_MAX;
+        renderer.setPixelRatio(dpr);
+        composer?.setPixelRatio(dpr);
+      }
       renderer.setSize(s.w, s.h);
       redrawOnce = true;   // resizing clears the canvas: draw a fresh frame even if the scene is idling
       composer?.setSize(s.w, s.h);
@@ -5144,7 +5158,8 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 }
 .tf-kicker {
   --q: clamp(0, calc((var(--p) - 0.6) * 6), 1);
-  opacity: var(--q); transform: translateY(calc((1 - var(--q)) * 18px)); letter-spacing: calc(0.06em + (1 - var(--q)) * 0.3em);
+  /* opacity and transform only: an animated letter-spacing re-lays out the text on every frame of EXPLORE */
+  opacity: var(--q); transform: translateY(calc((1 - var(--q)) * 18px)) scaleX(calc(1 + (1 - var(--q)) * 0.12));
 }
 .tf-stat {
   --q: clamp(0, calc((var(--p) - 0.72) * 8 - var(--k) * 0.3), 1);
@@ -6228,12 +6243,13 @@ function EnergonShards({ className }: { className?: string }) {
       thick: Math.random() < 0.2 ? 2.2 : 1.2, ...s
     });
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, lowTier ? 1 : 1.5);
       // Hidden (0 × 0: built behind the hero page, or the page switched back to the hero): keep the last
       // real size and leave the shards alone. Otherwise they would all (re)spawn in the same corner and fly
       // along one diagonal — a single long streak across the headline.
       const nw = cv.clientWidth, nh = cv.clientHeight;
       if (!nw || !nh) return;
+      // thin streaks: no need for more than ~1.6 million pixels, however big or dense the screen is
+      const dpr = Math.min(window.devicePixelRatio || 1, lowTier ? 1 : 1.5, Math.sqrt(1.6e6 / (nw * nh)));
       w = nw; h = nh;
       cv.width = Math.max(1, Math.round(w * dpr));
       cv.height = Math.max(1, Math.round(h * dpr));
@@ -8307,6 +8323,11 @@ export default function App() {
               <TechnoFestSection full />
             </div>
 
+            {/* The rest of the second page stays skipped while EXPLORE (or its reverse) glides: only the headline is
+                on screen then, and revealing everything below it in the first frame was a ~100 ms freeze that made
+                the switch stutter. It comes in once the glide has landed and the screen is still. */}
+            <div className={homePhase !== 'explored' && page2Primed ? 'page2-off' : undefined}>
+
             {/* Announcements posted from /admin, in their own section (hidden when there are none) */}
             {announcements.length > 0 && (
               /* Opaque dark steel like the sections around it (the 3D scene idles under this page), with the
@@ -8552,6 +8573,7 @@ export default function App() {
             <SponsorsSection sponsors={SPONSORS} />
 
             <FaqSection />
+            </div>
             </div>
 
           </>
