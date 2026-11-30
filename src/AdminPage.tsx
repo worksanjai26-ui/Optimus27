@@ -20,7 +20,7 @@ import { downloadWorkbook } from './exportExcel';
 import {
   HEROES, PASSES, THEME, FEST_DAYS, EDITABLE_EVENT_FIELDS, inr, EventItem, PassId,
   SOCIAL_KEY, SOCIAL_NETWORKS, SocialId, cleanSocialUrl,
-  Contact, COORDINATORS_KEY, EVENT_COORDINATORS, OVERALL_STUDENTS, OVERALL_FACULTY, cleanContacts, isPhone
+  Contact, COORDINATORS_KEY, eventCoordinatorLimit, OVERALL_STUDENTS, OVERALL_FACULTY, cleanContacts, isPhone
 } from './App';
 
 /* ------------------------------------------------------------------ *
@@ -307,7 +307,7 @@ function ContactRows({ rows, onChange, prefix, idBase }: { rows: Contact[]; onCh
 const toDraft = (ev: EventItem): EventDraft => ({
   title: ev.title, tag: ev.tag, team: ev.team, prize: ev.prize, desc: ev.desc,
   rules: ev.rules.join('\n'), placeholder: !!ev.placeholder,
-  coordinators: contactRows(ev.coordinators, EVENT_COORDINATORS)
+  coordinators: contactRows(ev.coordinators, eventCoordinatorLimit(ev.id))
 });
 
 function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Record<string, unknown>; onSaved: () => void }) {
@@ -321,7 +321,7 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
     const data: Record<string, unknown> = {
       ...draft,
       rules: draft.rules.split('\n').map((s) => s.trim()).filter(Boolean),
-      coordinators: cleanContacts(draft.coordinators, EVENT_COORDINATORS)
+      coordinators: cleanContacts(draft.coordinators, eventCoordinatorLimit(ev.id))
     };
     // Store only the fields that differ from the built-in data, so later code changes still show through.
     for (const f of EDITABLE_EVENT_FIELDS) {
@@ -363,7 +363,7 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
         <div className="sm:col-span-2"><label className={label}>DESCRIPTION</label><textarea rows={3} value={draft.desc} onChange={(e) => set('desc', e.target.value)} className={input} /></div>
         <div className="sm:col-span-2"><label className={label}>RULES (ONE PER LINE)</label><textarea rows={3} value={draft.rules} onChange={(e) => set('rules', e.target.value)} className={input} /></div>
         <fieldset className="sm:col-span-2 p-3 rounded-lg border border-slate-800 space-y-2">
-          <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">EVENT COORDINATORS (STUDENTS)</legend>
+          <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">EVENT COORDINATORS (STUDENTS · {eventCoordinatorLimit(ev.id)})</legend>
           <ContactRows rows={draft.coordinators} onChange={(rows) => set('coordinators', rows)} prefix="COORDINATOR" idBase={`coord-${ev.id}`} />
         </fieldset>
       </div>

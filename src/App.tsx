@@ -298,7 +298,7 @@ export type EventItem = {
   tag: string;            // the event's domain, shown in its facts strip
   team: string; prize: string;
   desc: string; rules: string[]; placeholder?: boolean;
-  coordinators?: Contact[];   // student coordinators of this event (up to 2), set from the admin panel
+  coordinators?: Contact[];   // student coordinators of this event (hackathon 4, others 2), set from the admin panel
   split?: number[];       // 1st / 2nd / 3rd prize, in rupees
   extra?: { label: string; value: string }[];   // more facts (duration, format …)
 };
@@ -603,12 +603,13 @@ function EventPrize({ ev, hex, t }: { ev: EventItem; hex: string; t: ThemeTok })
 // Event fields the admin panel may override (see adminData.ts).
 export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder', 'coordinators'] as const;
 
-/* Coordinators: two student coordinators per event (stored with the event's edits), and the overall
+/* Coordinators: student coordinators per event (4 for the hackathon, 2 for the others) (stored with the event's edits), and the overall
    student (3) and faculty (2) coordinators for the whole fest, shown on the main page. Set from the admin
    panel, Events tab. */
 export type Contact = { name: string; phone: string };
 export const COORDINATORS_KEY = 'site:coordinators';
-export const EVENT_COORDINATORS = 2;
+/** Student coordinators an event has: 4 for the hackathon, 2 for every other event. */
+export const eventCoordinatorLimit = (eventId: string) => (eventId === 'hackathon' ? 4 : 2);
 export const OVERALL_STUDENTS = 3;
 export const OVERALL_FACULTY = 2;
 /** A phone number as typed: digits, spaces, dashes and a leading +, 7 to 15 digits. */
@@ -685,7 +686,7 @@ const applyOverrides = (overrides: Overrides) => {
     const ev = HEROES.flatMap((h) => h.events).find((e) => e.id === id);
     if (!ev) continue;
     for (const f of EDITABLE_EVENT_FIELDS) if (f in data) (ev as Record<string, unknown>)[f] = data[f];
-    if ('coordinators' in data) ev.coordinators = cleanContacts(data.coordinators, EVENT_COORDINATORS);
+    if ('coordinators' in data) ev.coordinators = cleanContacts(data.coordinators, eventCoordinatorLimit(ev.id));
   }
 };
 
