@@ -4717,6 +4717,33 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background: linear-gradient(90deg, #fde68a, #facc15 50%, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 10px rgba(250,204,21,.35)); }
 .lead-hatch-r { transform: scaleX(-1); }
+/* section number in front of a section's label (01 · THE LEADERS) */
+.sec-n { margin-right: .9em; padding-right: .9em; border-right: 1px solid rgba(250,204,21,.45); }
+/* section titles: the fest's condensed gold type, the same on every section (the timeline's .tl-big is its larger sibling) */
+.sec-title { margin-top: .55rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase;
+  font-size: clamp(2.5rem, 6.4vw, 4.6rem); line-height: .92; letter-spacing: .01em;
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 55%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Hazard-tape ticker under the techno-fest headline: the key facts scroll by on a slanted gold-and-black tape */
+.tape { position: relative; z-index: 2; margin: -1.25rem -2% 0; transform: rotate(-1.6deg); overflow: hidden;
+  background: linear-gradient(180deg, #fde047, #facc15 55%, #f59e0b); box-shadow: 0 10px 30px -10px rgba(250,204,21,.45);
+  border-top: 5px solid transparent; border-bottom: 5px solid transparent;
+  border-image: repeating-linear-gradient(-45deg, #0b0f17 0 10px, #facc15 10px 20px) 5; }
+.tape-run { display: flex; width: max-content; animation: tapeRun 38s linear infinite; will-change: transform; }
+.tape-run span { display: inline-flex; align-items: center; gap: 1.1rem; padding: .7rem 0 .65rem 1.1rem; white-space: nowrap;
+  font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 70%; font-size: clamp(1rem, 1.6vw, 1.35rem); letter-spacing: .06em;
+  text-transform: uppercase; color: #0b0f17; }
+.tape-run span::after { content: ''; width: .55rem; height: .55rem; background: #0b0f17; transform: rotate(45deg); }
+@keyframes tapeRun { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .tape-run { animation: none; } }
+
+/* How to join: four numbered steps */
+.join-step { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.1rem; align-items: start; padding: 1.1rem 0; }
+.join-step + .join-step { border-top: 1px solid rgba(51,65,85,.6); }
+.join-n { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; font-size: 2.6rem; line-height: .85;
+  background: linear-gradient(180deg, #fde047 0%, #fbbf24 45%, #f97316 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.join-t { font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 85%; font-size: 1.2rem; color: #f8fafc; }
+.join-d { margin-top: .25rem; color: #94a3b8; font-size: .92rem; line-height: 1.6; }
 /* Leader cards: lift, light sweep and corner brackets on hover (transform / opacity only) */
 .leader-card { transition: transform .4s cubic-bezier(.2,.8,.2,1), border-color .3s ease, box-shadow .3s ease; }
 .leader-card:hover { transform: translateY(-6px) scale(1.012); }
@@ -6601,12 +6628,8 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
       <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-20 sm:pb-24">
         <div className="text-center mb-12 sm:mb-14 space-y-3">
-          <div className="inline-flex items-center gap-3 sm:gap-4">
-            <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-            <span className="lead-label text-xs sm:text-sm">The command council</span>
-            <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-          </div>
-          <h2 id="guests-title" className="text-3xl sm:text-5xl font-black tracking-tight uppercase">Chief Guests</h2>
+          <SectionLabel n="06">Guests</SectionLabel>
+          <h2 id="guests-title" className="sec-title">Chief guests</h2>
         </div>
 
         <div className={`guest-rail ${edge.l ? 'g-more-l' : ''} ${edge.r ? 'g-more-r' : ''}`}>
@@ -6665,12 +6688,8 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
       <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
       <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-16">
         <div className="text-center mb-12 sm:mb-14 space-y-3">
-          <div className="inline-flex items-center gap-3 sm:gap-4">
-            <span className="pass-hatch" style={{ ['--c' as string]: '#22d3ee' }} aria-hidden="true" />
-            <span className="lead-label faq-label text-xs sm:text-sm">The alliance</span>
-            <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#22d3ee' }} aria-hidden="true" />
-          </div>
-          <h2 id="sponsors-title" className="text-3xl sm:text-5xl font-black tracking-tight uppercase">Sponsors &amp; Partners</h2>
+          <SectionLabel n="07">Partners</SectionLabel>
+          <h2 id="sponsors-title" className="sec-title">Sponsors &amp; partners</h2>
         </div>
 
         {tiers.length ? (
@@ -6824,6 +6843,18 @@ const HACKATHON_SCHEDULE: TlItem[] = [
   { when: '11:00 AM', title: 'Closing ceremony' }
 ];
 
+// Every section opens the same way: its number and name in gold between hazard stripes, then the title in the
+// fest's condensed gold type (.sec-title). One heading system across the page, like a printed programme.
+function SectionLabel({ n, children }: { n?: string; children: React.ReactNode }) {
+  return (
+    <div className="inline-flex items-center gap-3 sm:gap-4">
+      <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
+      <span className="lead-label text-xs sm:text-sm">{n && <span className="sec-n">{n}</span>}{children}</span>
+      <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
+    </div>
+  );
+}
+
 // One rail. The fill and the lit nodes follow the scroll position directly (no React state per frame).
 function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }) {
   const railRef = useRef<HTMLOListElement>(null);
@@ -6898,11 +6929,7 @@ function TimelineSection() {
   const head = (n: string, label: string, title: React.ReactNode, sub: React.ReactNode) => (
     <div className="tl-head">
       {/* same label as FEST PASSES / CHOOSE YOUR LEADER: gold hazard hatches either side */}
-      <div className="inline-flex items-center gap-3 sm:gap-4" data-step={n}>
-        <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-        <span className="lead-label text-xs sm:text-sm">{label}</span>
-        <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-      </div>
+      <SectionLabel n={n}>{label}</SectionLabel>
       <h2 className="tl-big">{title}</h2>
       <div className="tl-sub">{sub}</div>
     </div>
@@ -6911,11 +6938,11 @@ function TimelineSection() {
     <section id="timeline" aria-label="Timeline" className="tl-sec relative scroll-mt-24">
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pt-16 sm:pt-24">
         <div className="tl-block">
-          {head('01', 'Timeline', <>KEY<br />DATES</>, <p>From registration to the two fest days, Feb 5 – 6, 2027. All times are in Indian Standard Time.</p>)}
+          {head('04', 'Timeline', <>KEY<br />DATES</>, <p>From registration to the two fest days, Feb 5 – 6, 2027. All times are in Indian Standard Time.</p>)}
           <TimelineRail items={KEY_DATES} />
         </div>
         <div className="tl-block pb-20 sm:pb-28">
-          {head('02', 'Schedule', <>{tab === 'events' ? 'EVENT' : 'HACKATHON'}<br />SCHEDULE</>, (
+          {head('05', 'Schedule', <>{tab === 'events' ? 'EVENT' : 'HACKATHON'}<br />SCHEDULE</>, (
             <>
               <div className="tl-tabs" role="tablist" aria-label="Schedule">
                 {([['events', 'Event days'], ['hackathon', 'Hackathon']] as const).map(([k, label]) => (
@@ -6928,6 +6955,99 @@ function TimelineSection() {
             </>
           ))}
           <TimelineRail key={tab} items={tab === 'events' ? EVENT_DAY_SCHEDULE : HACKATHON_SCHEDULE} compact />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// The tape's facts, read from the site's own data so they stay in step with the rest of the page.
+function FactTape({ latest }: { latest?: string }) {
+  const events = HEROES.reduce((n, h) => n + h.events.length, 0);
+  const facts = [
+    ...(latest ? [latest] : []),
+    'Feb 5 – 6, 2027',
+    '₹1,00,000+ prize pool',
+    '24-hour hackathon',
+    `${events} events · ${HEROES.length} arenas`,
+    'KPRIET, Coimbatore',
+    'Get your Optimus ID on My Pass'
+  ];
+  // two copies side by side: the run slides by exactly one copy and loops without a seam
+  const run = [...facts, ...facts];
+  return (
+    <div className="tape" role="marquee" aria-label={facts.join('. ')}>
+      <div className="tape-run" aria-hidden="true">
+        {run.map((f, i) => <span key={i}>{f}</span>)}
+      </div>
+    </div>
+  );
+}
+
+// How to join, in four steps, with the two ways in beside them.
+function JoinSteps({ onRegister, onMyPass }: { onRegister: () => void; onMyPass: () => void }) {
+  const steps = [
+    { t: 'Get your Optimus ID', d: 'Open My Pass, sign in with Google and fill in your name, college and mobile number.' },
+    { t: 'Pick your pass', d: 'One-Day, Two-Day, Exclusive or Hackathon, then choose the events you will attend.' },
+    { t: 'Hackathon? Add your team', d: 'Teams of 3 or 4. The leader registers and adds each teammate by Optimus ID and name.' },
+    { t: 'Show your QR', d: 'One QR on My Pass for the gate and every event you booked. A screenshot works too.' }
+  ];
+  return (
+    <section id="join" aria-labelledby="join-title" className="tl-sec relative scroll-mt-24">
+      <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-14 items-start">
+        <div>
+          <SectionLabel n="03">How to join</SectionLabel>
+          <h2 id="join-title" className="sec-title">Register in<br />four steps</h2>
+          <p className="mt-4 text-slate-300 text-sm sm:text-base max-w-md">
+            Registration happens on this site. Every participant needs their own Optimus ID first, including each hackathon teammate.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <button type="button" onClick={onRegister} className="tfb tfb-gold px-6 py-3.5 text-xs tracking-[0.2em]">Register now</button>
+            <button type="button" onClick={onMyPass} className="tfb tfb-steel text-xs tracking-[0.2em]"><span className="tfb-in px-6 py-3.5">My pass</span></button>
+          </div>
+        </div>
+        <ol>
+          {steps.map((st, i) => (
+            <li key={st.t} className="join-step">
+              <span className="join-n" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <div>
+                <h3 className="join-t">{st.t}</h3>
+                <p className="join-d">{st.d}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+// Contact the organisers: the overall coordinators (set in the admin panel, Events tab) and the venue. Home page only.
+function ContactSection() {
+  const groups = ([['Student coordinators', OVERALL.students, 'text-amber-300'], ['Faculty coordinators', OVERALL.faculty, 'text-cyan-300']] as const)
+    .filter(([, people]) => people.length);
+  return (
+    <section id="contact" aria-labelledby="contact-title" className="tl-sec relative scroll-mt-24">
+      <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pt-4 pb-16 sm:pb-24 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-14 items-start">
+        <div>
+          <SectionLabel n="09">Contact</SectionLabel>
+          <h2 id="contact-title" className="sec-title">Contact the<br />organisers</h2>
+          <p className="mt-4 text-slate-300 text-sm sm:text-base max-w-md">Questions about registering, your pass or the events? Call the coordinators.</p>
+        </div>
+        <div className="grid xl:grid-cols-2 gap-4">
+          {groups.map(([title, people, accent]) => (
+            <HudBox key={title} label={title} inner="px-5 py-4">
+              <div className="mt-3"><ContactList people={people} accent={accent} /></div>
+            </HudBox>
+          ))}
+          <HudBox label="Venue" inner="px-5 py-4" className={groups.length % 2 ? '' : 'xl:col-span-2'}>
+            <p className="mt-3 text-sm font-bold text-slate-100">KPR Institute of Engineering and Technology</p>
+            <p className="text-xs text-slate-400">Coimbatore · Feb 5 – 6, 2027</p>
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs font-mono font-bold tracking-widest">
+              <a href={VENUE_MAP} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-amber-300 hover:underline"><MapPin className="w-3.5 h-3.5" /> GET DIRECTIONS</a>
+              <a href={FEST_ICS} download="optimus27.ics" className="inline-flex items-center gap-1.5 text-cyan-300 hover:underline"><CalendarPlus className="w-3.5 h-3.5" /> ADD TO CALENDAR</a>
+            </div>
+          </HudBox>
         </div>
       </div>
     </section>
@@ -6998,12 +7118,8 @@ function FaqSection() {
       <div className="faq-bg absolute inset-0 pointer-events-none" aria-hidden="true" />
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto pt-16 pb-24 sm:pt-20 sm:pb-28">
         <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12 space-y-3">
-          <div className="inline-flex items-center gap-3 sm:gap-4">
-            <span className="pass-hatch" style={{ ['--c' as string]: '#22d3ee' }} aria-hidden="true" />
-            <span className="lead-label faq-label text-xs sm:text-sm">Intel briefing</span>
-            <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#22d3ee' }} aria-hidden="true" />
-          </div>
-          <h2 className="text-3xl sm:text-5xl font-black tracking-tight uppercase">QUESTIONS</h2>
+          <SectionLabel n="08">FAQ</SectionLabel>
+          <h2 className="sec-title">Questions</h2>
           <p className="text-slate-300 text-sm sm:text-base">Doubts about registering, the website or the fest, answered.</p>
         </div>
         <div className="space-y-3">
@@ -8447,6 +8563,9 @@ export default function App() {
               <TechnoFestSection full />
             </div>
 
+            {/* Hazard-tape ticker: the key facts at a glance */}
+            <FactTape latest={announcements[0]?.message} />
+
             {/* The rest of the second page stays skipped while EXPLORE (or its reverse) glides: only the headline is
                 on screen then, and revealing everything below it in the first frame was a ~100 ms freeze that made
                 the switch stutter. It comes in once the glide has landed and the screen is still. */}
@@ -8459,12 +8578,8 @@ export default function App() {
               <section id="announcements" aria-labelledby="announcements-title" className="ann-sec relative scroll-mt-24">
                 <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto py-16 sm:py-20">
                   <div className="text-center mb-8 space-y-3">
-                    <div className="inline-flex items-center gap-3 sm:gap-4">
-                      <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                      <span className="lead-label text-xs sm:text-sm">Latest updates</span>
-                      <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                    </div>
-                    <h2 id="announcements-title" className="text-3xl sm:text-5xl font-black tracking-tight uppercase">ANNOUNCEMENTS</h2>
+                    <SectionLabel>Latest updates</SectionLabel>
+                    <h2 id="announcements-title" className="sec-title">Announcements</h2>
                   </div>
                   <ul className="space-y-3">
                     {announcements.map((a, i) => (
@@ -8519,13 +8634,8 @@ export default function App() {
               <div className="pv-conduit absolute left-1/2 z-20 -top-5 h-[6.25rem] sm:-top-7 sm:h-[6.75rem]" aria-hidden="true"><i /><i /></div>
               <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-20 pb-16">
                 <div className="text-center max-w-3xl mx-auto mb-10 lg:mb-12 space-y-3">
-                  {/* Label: wide display type between energon hazard stripes */}
-                  <div className="inline-flex items-center gap-3 sm:gap-4">
-                    <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                    <span className="lead-label text-xs sm:text-sm">Choose your leader</span>
-                    <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                  </div>
-                  <h2 className="text-3xl sm:text-5xl font-black tracking-tight uppercase">THE ALLSPARK ROSTER</h2>
+                  <SectionLabel n="01">The leaders</SectionLabel>
+                  <h2 className="sec-title">The AllSpark roster</h2>
                   <p className="text-slate-300 text-sm sm:text-base">
                     Every event of OPTIMUS '27 is commanded by a Transformer. Scroll to meet them, or enter a leader's arena to see their events.
                   </p>
@@ -8619,13 +8729,8 @@ export default function App() {
               </div>
               <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-20 sm:py-24" data-jump-in>
                 <div className="text-center max-w-3xl mx-auto mb-12 lg:mb-14 space-y-3">
-                  {/* Label: wide display type between energon hazard stripes (same as "Choose your leader") */}
-                  <div className="inline-flex items-center gap-3 sm:gap-4">
-                    <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                    <span className="lead-label text-xs sm:text-sm">Fest passes</span>
-                    <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                  </div>
-                  <h2 className="text-3xl sm:text-5xl font-black tracking-tight uppercase">CHOOSE YOUR PASS</h2>
+                  <SectionLabel n="02">Fest passes</SectionLabel>
+                  <h2 className="sec-title">Choose your pass</h2>
                   <p className="text-slate-300 text-sm sm:text-base">
                     One pass, many arenas. Pick the access that fits your mission for Feb 5 – 6, 2027.
                   </p>
@@ -8695,6 +8800,8 @@ export default function App() {
               </div>
             </section>
 
+            <JoinSteps onRegister={() => openRegister()} onMyPass={goMyPass} />
+
             <TimelineSection />
 
             <GuestsSection guests={GUESTS} />
@@ -8702,6 +8809,8 @@ export default function App() {
             <SponsorsSection sponsors={SPONSORS} />
 
             <FaqSection />
+
+            <ContactSection />
             </div>
             </div>
 
@@ -9095,22 +9204,6 @@ export default function App() {
       {!active && !subPage && homePhase !== 'hero' && (
       <footer className="border-t border-slate-800/80 bg-[#03050b] relative z-10 pt-14 pb-28 lg:pb-10 text-slate-400 overflow-hidden">
         <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          {/* Overall coordinators (set in the admin panel, Events tab): the footer is on the main page only */}
-          {(OVERALL.students.length > 0 || OVERALL.faculty.length > 0) && (
-            <>
-              <div className="grid md:grid-cols-2 gap-6">
-                {([['STUDENT COORDINATORS', OVERALL.students, 'text-amber-300'], ['FACULTY COORDINATORS', OVERALL.faculty, 'text-cyan-300']] as const)
-                  .filter(([, people]) => people.length)
-                  .map(([title, people, accent]) => (
-                    <div key={title} className="space-y-4 tf-plate tf-plate-sm border border-slate-800/80 bg-slate-900/50 p-5">
-                      <p className="font-plex text-[11px] font-semibold tracking-[0.35em] text-slate-500">{title}</p>
-                      <ContactList people={people} accent={accent} />
-                    </div>
-                  ))}
-              </div>
-              <div className="my-10 h-px bg-slate-800/80" />
-            </>
-          )}
           {/* Link columns */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10">
             {([
