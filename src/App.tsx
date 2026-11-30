@@ -6267,7 +6267,7 @@ function TechnoFestSection({ full = false }: { full?: boolean }) {
                   <span className="font-plex text-[10px] sm:text-[11px] font-bold tracking-widest text-amber-300">{f.sub}</span>
                 </div>
                 <div className="mt-3 flex gap-1" aria-hidden="true">
-                  {[0, 1, 2, 3, 4].map((b) => (
+                  {[0, 1, 2, 3].map((b) => (
                     <span key={b} className={`h-1 flex-1 ${b <= k ? 'bg-amber-400/80' : 'bg-slate-700/70'}`} />
                   ))}
                 </div>
@@ -7978,7 +7978,7 @@ export default function App() {
             <button
               onClick={goMyPass}
               title={profile ? `My pass · ${profile.id}` : 'Get your Optimus ID'}
-              className={`tfb ${profile ? 'tfb-steel tfb-id' : 'tfb-gold tfb-id-get'} group hidden md:inline-flex text-xs tracking-widest ${subPage === 'mypass' ? 'is-on' : ''}`}
+              className={`tfb ${profile ? 'tfb-steel tfb-id' : `tfb-id-get ${t.btn}`} group hidden md:inline-flex text-xs tracking-widest ${subPage === 'mypass' ? 'is-on' : ''}`}
               style={{ ['--c' as string]: CURSOR_HEX[active ? active.theme : 'amber'] }}
             >
               <span className="tfb-in gap-2 px-3 2xl:px-4 py-2.5">
