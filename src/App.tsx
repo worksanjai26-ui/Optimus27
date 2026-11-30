@@ -4743,7 +4743,8 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 /* Hazard-tape ticker under the techno-fest headline: the key facts scroll by on a slanted gold-and-black tape */
 /* The strip the tape lies in: tall enough for the slant at any screen width (no part of the tape is ever covered or
    cut), clipped only at the screen's left and right edges, above the sections around it. */
-.tape-wrap { position: relative; z-index: 20; overflow: hidden; padding: 2.25rem 0; margin: -.5rem 0; }
+.tape-wrap { position: relative; z-index: 20; overflow: hidden; padding: 2.25rem 0; margin: -.5rem 0;
+  background: #03050b; }   /* the same dark as the sections either side: the 3D arena never shows through */
 .tape { position: relative; width: 104%; margin-left: -2%; transform: rotate(-1.1deg); overflow: hidden;
   background: linear-gradient(180deg, #fde047, #facc15 55%, #f59e0b); box-shadow: 0 10px 30px -10px rgba(250,204,21,.45);
   border-top: 5px solid transparent; border-bottom: 5px solid transparent;
@@ -4942,7 +4943,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes prizeHeadSweep { 0% { background-position: 150% 0; opacity: 1; } 100% { background-position: -50% 0; opacity: 0; } }
 
 /* Transformers-style hero buttons: chamfered armour plates (top-left and bottom-right corners cut).
-   Gold = action (REGISTER, EXPLORE); brushed silver = the second action (MEET THE LEADERS).
+   Gold = action (REGISTER, EXPLORE); energon cyan = the second action (MEET THE LEADERS).
    All motion is transform / opacity, so nothing repaints over the 3D canvas. */
 .tfb { --cut: 12px; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   font-weight: 900; text-transform: uppercase; overflow: hidden; isolation: isolate;
@@ -4962,11 +4963,11 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background:
     linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px),
     linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b); }
-/* brushed-silver plate with a lit top edge: REGISTER NOW's twin for the second action (silver like the OPTIMUS wordmark) */
-.tfb-silver { color: #0b1220;
+/* energon-cyan plate with a lit top edge: REGISTER NOW's twin for the second action, in the site's second accent */
+.tfb-cyan { color: #04121a;
   background:
-    linear-gradient(180deg, rgba(255,255,255,.8) 0 1px, transparent 1px),
-    linear-gradient(180deg, #f8fafc, #cbd5e1 55%, #94a3b8); }
+    linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px),
+    linear-gradient(180deg, #67e8f9, #22d3ee 55%, #0891b2); }
 /* Google's G on a small white chamfered badge inside a gold key */
 .g-badge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; background: #fff;
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); box-shadow: inset 0 -1px 0 rgba(0,0,0,.15); }
@@ -8580,7 +8581,7 @@ export default function App() {
                         toExplored();
                         queueJump(() => jumpTo(document.getElementById('roster')));   // the roster's heading, then Bumblebee first
                       }}
-                      className="tfb tfb-silver group flex-1 min-w-0 sm:flex-none px-2 sm:px-10 py-3 sm:py-4 text-[11px] sm:text-xs tracking-wide sm:tracking-widest whitespace-nowrap"
+                      className="tfb tfb-cyan group flex-1 min-w-0 sm:flex-none px-2 sm:px-10 py-3 sm:py-4 text-[11px] sm:text-xs tracking-wide sm:tracking-widest whitespace-nowrap"
                     >
                       <span className="tfb-sweep" aria-hidden="true" />
                       <span className="relative">MEET THE LEADERS</span>
