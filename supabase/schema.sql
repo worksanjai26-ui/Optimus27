@@ -41,12 +41,23 @@ insert into public.events (id, title, kind, day, code) values
   ('poster',           'Poster Presentation',   'presentation', 1, 'PO'),
   ('presentation-4',   'Pitch Presentation',    'presentation', 1, 'PI'),
   ('workshop-core',    'Technical Workshop',    'workshop',     0, 'W1'),
-  ('workshop-track-3', 'Workshop - Track 3',    'workshop',     0, 'W3'),
   ('workshop-track-2', 'Workshop - Track 2',    'workshop',     1, 'W2'),
-  ('photography',      'Photography / Reels',   'nontech',      0, 'PH'),
+  ('photography',      'Photography',           'nontech',      0, 'PH'),
   ('quiz-fun',         'IPL Auction',           'nontech',      0, 'IP'),
   ('gaming',           'Gaming Arena',          'nontech',      1, 'GM')
 on conflict (id) do update set title = excluded.title, kind = excluded.kind, day = excluded.day, code = excluded.code;
+-- Workshop Track 3 was dropped (one workshop per day). Remove it with its bookings, scans and coordinator rights.
+do $$ begin
+  if exists (select 1 from public.events where id = 'workshop-track-3') then
+    delete from public.attendance where event_id = 'workshop-track-3';
+    delete from public.bookings where event_id = 'workshop-track-3';
+    update public.staff set event_ids = array_remove(event_ids, 'workshop-track-3') where 'workshop-track-3' = any (event_ids);
+    if to_regclass('public.feedback') is not null then
+      update public.feedback set best_event = null where best_event = 'workshop-track-3';
+    end if;
+    delete from public.events where id = 'workshop-track-3';
+  end if;
+end $$;
 
 /* ---------------------------- participants ------------------------- */
 create table if not exists public.profiles (

@@ -68,14 +68,14 @@ insert into public.staff (email, role) values ('gate.volunteer@gmail.com', 'gate
 
 -- an event coordinator: may scan only the listed events (and mark entry)
 insert into public.staff (email, role, event_ids) values ('quiz.lead@gmail.com', 'coordinator', '{quiz-fun}');
-insert into public.staff (email, role, event_ids) values ('workshops@gmail.com', 'coordinator', '{workshop-core,workshop-track-2,workshop-track-3}');
+insert into public.staff (email, role, event_ids) values ('workshops@gmail.com', 'coordinator', '{workshop-core,workshop-track-2}');
 
 -- remove someone
 delete from public.staff where email = 'quiz.lead@gmail.com';
 ```
 
 Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `workshop-core`, `workshop-track-2`,
-`workshop-track-3`, `photography`, `gaming`, `quiz-fun` (the IPL Auction; the id stayed the same when it was renamed).
+`photography`, `gaming`, `quiz-fun` (the IPL Auction; the id stayed the same when it was renamed).
 
 ## The scanner and the admin panel
 

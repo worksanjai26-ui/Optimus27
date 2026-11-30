@@ -168,7 +168,7 @@ test('two-day pass: two of each kind; exclusive: everything but the hackathon', 
   await rpc('fay', 'issue_optimus_id', 'FAY T', '9876543210', 'KPR');
   const ex = await rpc('fay', 'submit_registration', 'exclusive', null, null, null, null);
   assert.equal(ex.amount, 500);
-  assert.equal((await rpc('fay', 'my_pass')).events.length, 10);
+  assert.equal((await rpc('fay', 'my_pass')).events.length, 9);
 });
 
 test('admin delete frees the places again', async () => {
@@ -441,7 +441,7 @@ test('certificates: ID and name must match, feedback comes first, and the events
   // exclusive pass: every event except the hackathon
   const fay = await feedback(await idOf('fay'), 'FAY T');
   assert.deepEqual(fay.passes, ['exclusive']);
-  assert.equal(fay.events.length, 10);
+  assert.equal(fay.events.length, 9);
   assert.ok(!ids(fay).includes('hackathon'));
 
   // hackathon pass: the hackathon only, for the leader and for team members
@@ -517,4 +517,19 @@ test('running the schema again moves an old single template onto every event', a
   assert.equal((await rpc(null, 'certificate_template', 'poster')).image, 'data:image/png;base64,OLD');
   assert.equal((await rpc(null, 'certificate_template', 'gaming')).image, 'data:image/png;base64,iVBORw0KGgo=');   // kept
   assert.equal((await db.query(`select to_regclass('public.certificate_template') as t`)).rows[0].t, null);
+});
+
+test('10 events: one workshop per day, and a dropped event is cleaned out when the schema runs again', async () => {
+  const rows = (await db.query(`select id, title, kind, day from public.events order by id`)).rows;
+  assert.equal(rows.length, 10);
+  assert.deepEqual(rows.filter((r) => r.kind === 'workshop').map((r) => [r.id, r.day]), [['workshop-core', 0], ['workshop-track-2', 1]]);
+  assert.equal(rows.find((r) => r.id === 'photography').title, 'Photography');
+  // an old database that still has Workshop Track 3, with a booking and a coordinator on it
+  await db.exec(`insert into public.events (id, title, kind, day, code) values ('workshop-track-3', 'Workshop - Track 3', 'workshop', 0, 'W3');
+                 insert into public.bookings select registration_id, user_id, 'workshop-track-3' from public.bookings where event_id = 'paper' limit 1;
+                 update public.staff set event_ids = '{quiz-fun,workshop-track-3}' where email = 'quiz@kpr.test'`);
+  await db.exec(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
+  assert.equal((await db.query(`select count(*)::int n from public.events where id = 'workshop-track-3'`)).rows[0].n, 0);
+  assert.equal((await db.query(`select count(*)::int n from public.bookings where event_id = 'workshop-track-3'`)).rows[0].n, 0);
+  assert.deepEqual((await db.query(`select event_ids from public.staff where email = 'quiz@kpr.test'`)).rows[0].event_ids, ['quiz-fun']);
 });

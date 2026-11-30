@@ -25,7 +25,6 @@ export const EVENT_SCHEDULE: Record<string, { kind: EventKind; day: 0 | 1 }> = {
   poster: { kind: 'presentation', day: 1 },
   'presentation-4': { kind: 'presentation', day: 1 },
   'workshop-core': { kind: 'workshop', day: 0 },
-  'workshop-track-3': { kind: 'workshop', day: 0 },
   'workshop-track-2': { kind: 'workshop', day: 1 },
   photography: { kind: 'nontech', day: 0 },
   'quiz-fun': { kind: 'nontech', day: 0 },

@@ -458,16 +458,6 @@ export const HEROES: Hero[] = [
         desc: 'A second hands-on track on an in-demand stack — AI/ML, IoT & Robotics, Cloud/DevOps or Cybersecurity. Build alongside a mentor and leave with working code.',
         rules: ['Bring your own laptop', 'Pre-registration required', 'Topic & mentor: TBA'],
         placeholder: true
-      },
-      {
-        id: 'workshop-track-3',
-        title: 'WORKSHOP — TRACK 3',
-        tag: 'Hands-on Lab · Industry Mentors',
-        team: 'Individual',
-        prize: 'Certificate of Completion',
-        desc: 'A third mentor-led lab where you build a small project end to end, with live help at every step and a certificate on completion.',
-        rules: ['Bring your own laptop', 'Pre-registration required', 'Topic & mentor: TBA'],
-        placeholder: true
       }
     ]
   },
@@ -488,12 +478,12 @@ export const HEROES: Hero[] = [
     events: [
       {
         id: 'photography',
-        title: 'PHOTOGRAPHY / REELS',
-        tag: 'Creative · Photography & Reels',
+        title: 'PHOTOGRAPHY',
+        tag: 'Creative · Photography',
         team: 'Individual',
         prize: '₹3,000',
         split: [1500, 1000, 500],
-        desc: 'Capture the spirit of OPTIMUS \'27 through your lens — a photo series or a 30-second reel shot on the fest floor. Judged on storytelling, composition and creativity.',
+        desc: 'Capture the spirit of OPTIMUS \'27 through your lens — a photo series shot on the fest floor. Judged on storytelling, composition and creativity.',
         rules: ['Original content shot during the fest', 'Phones and cameras both allowed', 'Submit before the deadline on the day']
       },
       {

@@ -36,7 +36,7 @@ the arenas, pick a fest pass and register.
   | Bumblebee | 24-hour Hackathon (flagship) | Bumblebee Hackathon | ₹60,000 |
   | Megatron | Presentation Arena | Paper, project, poster and pitch presentations | ₹40,000 |
   | Shockwave | Hands-on Workshops | Three mentor-led workshop tracks | Certificate |
-  | Ratchet | Non-Technical Zone | Photography/reels, gaming, IPL auction | ₹9,000 |
+  | Ratchet | Non-Technical Zone | Photography, gaming, IPL auction | ₹9,000 |
 
 - **Fest passes** with an in-page registration form (hackathon teams register together):
 
