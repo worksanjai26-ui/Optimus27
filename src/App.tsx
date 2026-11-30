@@ -35,7 +35,8 @@ import {
   ScanLine,
   Linkedin,
   Instagram,
-  Youtube
+  Youtube,
+  Phone
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { CertLayout, cleanLayout, loadImg, drawOnTemplate, certificatesPdf, certificatePage, type CertPage } from './certificate';
@@ -297,6 +298,7 @@ export type EventItem = {
   tag: string;            // the event's domain, shown in its facts strip
   team: string; prize: string;
   desc: string; rules: string[]; placeholder?: boolean;
+  coordinators?: Contact[];   // student coordinators of this event (up to 2), set from the admin panel
   split?: number[];       // 1st / 2nd / 3rd prize, in rupees
   extra?: { label: string; value: string }[];   // more facts (duration, format …)
 };
@@ -599,7 +601,48 @@ function EventPrize({ ev, hex, t }: { ev: EventItem; hex: string; t: ThemeTok })
 }
 
 // Event fields the admin panel may override (see adminData.ts).
-export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder'] as const;
+export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder', 'coordinators'] as const;
+
+/* Coordinators: two student coordinators per event (stored with the event's edits), and the overall
+   student (3) and faculty (2) coordinators for the whole fest, shown on the main page. Set from the admin
+   panel, Events tab. */
+export type Contact = { name: string; phone: string };
+export const COORDINATORS_KEY = 'site:coordinators';
+export const EVENT_COORDINATORS = 2;
+export const OVERALL_STUDENTS = 3;
+export const OVERALL_FACULTY = 2;
+/** A phone number as typed: digits, spaces, dashes and a leading +, 7 to 15 digits. */
+export const isPhone = (p: string) => /^\+?[0-9][0-9 -]*$/.test(p) && (p.match(/[0-9]/g) ?? []).length >= 7 && (p.match(/[0-9]/g) ?? []).length <= 15;
+/** Contacts from storage: trimmed, empty rows dropped, at most `max`. */
+export const cleanContacts = (raw: unknown, max: number): Contact[] =>
+  (Array.isArray(raw) ? raw : [])
+    .map((c) => ({
+      name: typeof c?.name === 'string' ? c.name.trim().replace(/\s+/g, ' ').slice(0, 60) : '',
+      phone: typeof c?.phone === 'string' ? c.phone.trim().slice(0, 20) : ''
+    }))
+    .filter((c) => c.name)
+    .slice(0, max);
+const OVERALL: { students: Contact[]; faculty: Contact[] } = { students: [], faculty: [] };
+/** tel: link for a phone number as typed. */
+const telHref = (p: string) => `tel:${p.replace(/[^0-9+]/g, '')}`;
+
+// A list of coordinators with call links.
+function ContactList({ people, accent }: { people: Contact[]; accent: string }) {
+  return (
+    <ul className="space-y-2">
+      {people.map((c) => (
+        <li key={c.name + c.phone} className="flex items-center justify-between gap-3">
+          <span className="text-sm font-bold text-slate-100 truncate">{c.name}</span>
+          {c.phone && (
+            <a href={telHref(c.phone)} onClick={(e) => e.stopPropagation()} className={`shrink-0 inline-flex items-center gap-1.5 font-mono text-xs ${accent} hover:underline`}>
+              <Phone className="w-3.5 h-3.5" /> {c.phone}
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
 /* Social links shown in the footer, set from the admin panel (Events tab). Empty until an admin adds them. */
 export const SOCIAL_KEY = 'site:social';
 export const SOCIAL_NETWORKS = [
@@ -629,6 +672,11 @@ const applyOverrides = (overrides: Overrides) => {
       for (const n of SOCIAL_NETWORKS) SOCIAL[n.id] = cleanSocialUrl(n.id, data[n.id]);
       continue;
     }
+    if (id === COORDINATORS_KEY) {
+      OVERALL.students = cleanContacts(data.students, OVERALL_STUDENTS);
+      OVERALL.faculty = cleanContacts(data.faculty, OVERALL_FACULTY);
+      continue;
+    }
     if (id.startsWith('hero:')) {
       const h = heroByKey(id.slice(5));
       if (h && typeof data.prizePool === 'number') h.prizePool = data.prizePool;
@@ -637,6 +685,7 @@ const applyOverrides = (overrides: Overrides) => {
     const ev = HEROES.flatMap((h) => h.events).find((e) => e.id === id);
     if (!ev) continue;
     for (const f of EDITABLE_EVENT_FIELDS) if (f in data) (ev as Record<string, unknown>)[f] = data[f];
+    if ('coordinators' in data) ev.coordinators = cleanContacts(data.coordinators, EVENT_COORDINATORS);
   }
 };
 
@@ -6987,6 +7036,12 @@ export default function App() {
                     </div>
                     <EventFacts ev={ev} t={t} />
                     <EventPrize ev={ev} hex={CURSOR_HEX[active.theme]} t={t} />
+                    {!!ev.coordinators?.length && (
+                      <div className="mt-4 pt-4 border-t border-slate-800/80">
+                        <span className="text-slate-500 uppercase block text-[10px] font-mono tracking-wider mb-2">Event Coordinators</span>
+                        <ContactList people={ev.coordinators} accent={t.text} />
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -7049,6 +7104,14 @@ export default function App() {
                 ))}
               </ul>
             </div>
+            {!!selectedEvent.coordinators?.length && (
+              <div className="space-y-2">
+                <h4 className="text-xs font-mono uppercase text-slate-400 tracking-wider">Event Coordinators</h4>
+                <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800">
+                  <ContactList people={selectedEvent.coordinators} accent={t.text} />
+                </div>
+              </div>
+            )}
             <div className="space-y-2">
               <h4 className="text-xs font-mono uppercase text-slate-400 tracking-wider">Included In</h4>
               <div className="flex flex-wrap gap-2">
@@ -7354,6 +7417,23 @@ export default function App() {
           </div>
 
           <div className="my-10 h-px bg-slate-800/80" />
+
+          {/* Overall coordinators: on the main page only (each arena shows its own event coordinators) */}
+          {!active && !subPage && (OVERALL.students.length > 0 || OVERALL.faculty.length > 0) && (
+            <>
+              <div className="grid md:grid-cols-2 gap-6">
+                {([['STUDENT COORDINATORS', OVERALL.students, 'text-amber-300'], ['FACULTY COORDINATORS', OVERALL.faculty, 'text-cyan-300']] as const)
+                  .filter(([, people]) => people.length)
+                  .map(([title, people, accent]) => (
+                    <div key={title} className="space-y-4 rounded-2xl border border-slate-800/80 bg-slate-900/50 p-5">
+                      <p className="font-plex text-[11px] font-semibold tracking-[0.35em] text-slate-500">{title}</p>
+                      <ContactList people={people} accent={accent} />
+                    </div>
+                  ))}
+              </div>
+              <div className="my-10 h-px bg-slate-800/80" />
+            </>
+          )}
 
           {/* Link columns */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10">

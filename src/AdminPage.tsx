@@ -19,7 +19,8 @@ import {
 import { downloadWorkbook } from './exportExcel';
 import {
   HEROES, PASSES, THEME, FEST_DAYS, EDITABLE_EVENT_FIELDS, inr, EventItem, PassId,
-  SOCIAL_KEY, SOCIAL_NETWORKS, SocialId, cleanSocialUrl
+  SOCIAL_KEY, SOCIAL_NETWORKS, SocialId, cleanSocialUrl,
+  Contact, COORDINATORS_KEY, EVENT_COORDINATORS, OVERALL_STUDENTS, OVERALL_FACULTY, cleanContacts, isPhone
 } from './App';
 
 /* ------------------------------------------------------------------ *
@@ -264,22 +265,68 @@ function RegistrationsTab() {
 }
 
 /* ============================== EVENTS ============================ */
-type EventDraft = { title: string; tag: string; team: string; prize: string; desc: string; rules: string; placeholder: boolean };
+type EventDraft = { title: string; tag: string; team: string; prize: string; desc: string; rules: string; placeholder: boolean; coordinators: Contact[] };
+
+/** `n` rows for the form: the saved contacts, then blank rows. */
+const contactRows = (saved: unknown, n: number): Contact[] => {
+  const rows = cleanContacts(saved, n);
+  return [...rows, ...Array.from({ length: n - rows.length }, () => ({ name: '', phone: '' }))];
+};
+/** Checks contact rows before saving: a phone needs a name, a name needs a valid phone. Returns an error or ''. */
+const contactError = (rows: Contact[], what: string) => {
+  for (const [i, c] of rows.entries()) {
+    const name = c.name.trim(), phone = c.phone.trim();
+    if (!name && !phone) continue;
+    if (!name) return `${what} ${i + 1}: enter the name.`;
+    if (!phone) return `${what} ${i + 1}: enter the phone number.`;
+    if (!isPhone(phone)) return `${what} ${i + 1}: the phone number does not look right.`;
+  }
+  return '';
+};
+
+// Name + phone rows.
+function ContactRows({ rows, onChange, prefix, idBase }: { rows: Contact[]; onChange: (rows: Contact[]) => void; prefix: string; idBase: string }) {
+  const set = (i: number, k: keyof Contact, v: string) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  return (
+    <div className="space-y-2">
+      {rows.map((r, i) => (
+        <div key={i} className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2">
+          <div>
+            <label htmlFor={`${idBase}-n${i}`} className={label}>{prefix} {i + 1} · NAME</label>
+            <input id={`${idBase}-n${i}`} value={r.name} onChange={(e) => set(i, 'name', e.target.value)} maxLength={60} className={input} />
+          </div>
+          <div>
+            <label htmlFor={`${idBase}-p${i}`} className={label}>PHONE</label>
+            <input id={`${idBase}-p${i}`} type="tel" inputMode="tel" value={r.phone} onChange={(e) => set(i, 'phone', e.target.value)} maxLength={20} placeholder="98765 43210" className={input} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 const toDraft = (ev: EventItem): EventDraft => ({
   title: ev.title, tag: ev.tag, team: ev.team, prize: ev.prize, desc: ev.desc,
-  rules: ev.rules.join('\n'), placeholder: !!ev.placeholder
+  rules: ev.rules.join('\n'), placeholder: !!ev.placeholder,
+  coordinators: contactRows(ev.coordinators, EVENT_COORDINATORS)
 });
 
 function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Record<string, unknown>; onSaved: () => void }) {
   const [draft, setDraft] = useState<EventDraft>(() => toDraft({ ...ev, ...(override as Partial<EventItem>) }));
   const [msg, setMsg] = useState('');
-  const set = (k: keyof EventDraft, v: string | boolean) => setDraft((d) => ({ ...d, [k]: v }));
+  const set = (k: keyof EventDraft, v: string | boolean | Contact[]) => setDraft((d) => ({ ...d, [k]: v }));
 
   const save = async () => {
-    const data: Record<string, unknown> = { ...draft, rules: draft.rules.split('\n').map((s) => s.trim()).filter(Boolean) };
+    const bad = contactError(draft.coordinators, 'Coordinator');
+    if (bad) { setMsg(bad); return; }
+    const data: Record<string, unknown> = {
+      ...draft,
+      rules: draft.rules.split('\n').map((s) => s.trim()).filter(Boolean),
+      coordinators: cleanContacts(draft.coordinators, EVENT_COORDINATORS)
+    };
     // Store only the fields that differ from the built-in data, so later code changes still show through.
     for (const f of EDITABLE_EVENT_FIELDS) {
-      if (JSON.stringify(data[f]) === JSON.stringify(f === 'placeholder' ? !!ev.placeholder : ev[f])) delete data[f];
+      const base = f === 'placeholder' ? !!ev.placeholder : f === 'coordinators' ? ev.coordinators ?? [] : ev[f];
+      if (JSON.stringify(data[f]) === JSON.stringify(base)) delete data[f];
     }
     try {
       if (Object.keys(data).length) await remoteSaveOverride(ev.id, data);
@@ -315,6 +362,10 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
         </label>
         <div className="sm:col-span-2"><label className={label}>DESCRIPTION</label><textarea rows={3} value={draft.desc} onChange={(e) => set('desc', e.target.value)} className={input} /></div>
         <div className="sm:col-span-2"><label className={label}>RULES (ONE PER LINE)</label><textarea rows={3} value={draft.rules} onChange={(e) => set('rules', e.target.value)} className={input} /></div>
+        <fieldset className="sm:col-span-2 p-3 rounded-lg border border-slate-800 space-y-2">
+          <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">EVENT COORDINATORS (STUDENTS)</legend>
+          <ContactRows rows={draft.coordinators} onChange={(rows) => set('coordinators', rows)} prefix="COORDINATOR" idBase={`coord-${ev.id}`} />
+        </fieldset>
       </div>
       <div className="flex items-center gap-2">
         <button onClick={save} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest">
@@ -325,9 +376,60 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
             <RotateCcw className="w-3.5 h-3.5" /> RESET
           </button>
         )}
-        {msg && <span className="text-xs font-mono text-emerald-400">{msg}</span>}
+        {msg && <span className={`text-xs font-mono ${['Saved', 'Reset'].includes(msg) ? 'text-emerald-400' : 'text-rose-400'}`}>{msg}</span>}
       </div>
     </div>
+  );
+}
+
+// The fest's overall coordinators: 3 students and 2 faculty, shown on the main page.
+function OverallCoordinatorsEditor({ override, onSaved }: { override?: Record<string, unknown>; onSaved: () => void }) {
+  const [students, setStudents] = useState(() => contactRows(override?.students, OVERALL_STUDENTS));
+  const [faculty, setFaculty] = useState(() => contactRows(override?.faculty, OVERALL_FACULTY));
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    const bad = contactError(students, 'Student coordinator') || contactError(faculty, 'Faculty coordinator');
+    if (bad) { setMsg({ ok: false, text: bad }); return; }
+    const data = { students: cleanContacts(students, OVERALL_STUDENTS), faculty: cleanContacts(faculty, OVERALL_FACULTY) };
+    setBusy(true);
+    try {
+      if (data.students.length || data.faculty.length) await remoteSaveOverride(COORDINATORS_KEY, data);
+      else await remoteDeleteOverride(COORDINATORS_KEY);
+      setMsg({ ok: true, text: 'Saved. The main page shows these the next time it is loaded.' });
+      onSaved();
+    } catch {
+      setMsg({ ok: false, text: 'Could not save the coordinators.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="p-5 rounded-2xl bg-slate-900 border border-amber-500/40 space-y-4">
+      <div>
+        <div className="text-[10px] font-mono tracking-widest text-slate-400">MAIN PAGE</div>
+        <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Overall coordinators</h2>
+        <p className="text-xs text-slate-400 mt-1">The fest's overall student and faculty coordinators, shown on the main page. Leave a row empty to hide it.</p>
+      </div>
+      <div className="grid lg:grid-cols-2 gap-4">
+        <fieldset className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+          <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">STUDENT COORDINATORS (3)</legend>
+          <ContactRows rows={students} onChange={setStudents} prefix="STUDENT" idBase="overall-student" />
+        </fieldset>
+        <fieldset className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 self-start">
+          <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-cyan-300">FACULTY COORDINATORS (2)</legend>
+          <ContactRows rows={faculty} onChange={setFaculty} prefix="FACULTY" idBase="overall-faculty" />
+        </fieldset>
+      </div>
+      <div className="flex items-center gap-3">
+        <button onClick={save} disabled={busy} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50">
+          <Save className="w-3.5 h-3.5" /> {busy ? 'SAVING…' : 'SAVE COORDINATORS'}
+        </button>
+        {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
+      </div>
+    </section>
   );
 }
 
@@ -452,6 +554,7 @@ function EventsTab() {
         );
       })}
       <SocialLinksEditor override={overrides[SOCIAL_KEY]} onSaved={reload} />
+      <OverallCoordinatorsEditor override={overrides[COORDINATORS_KEY]} onSaved={reload} />
     </div>
   );
 }
