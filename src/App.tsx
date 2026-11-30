@@ -5643,8 +5643,11 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
 
       <CertFrame>
       <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10 space-y-3">
-        <div className="cert-in inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-mono font-bold border bg-amber-500/80 text-white border-amber-300" style={{ animationDelay: '.32s' }}>
-          <Award className="w-3.5 h-3.5" /> PARTICIPATION CERTIFICATE
+        {/* same label as FEST PASSES: gold hazard hatches either side */}
+        <div className="cert-in inline-flex items-center gap-3 sm:gap-4" style={{ animationDelay: '.32s' }}>
+          <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
+          <span className="lead-label text-xs sm:text-sm">Participation certificate</span>
+          <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
         </div>
         <h1 className="cert-in text-4xl sm:text-6xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-cyan-400" style={{ animationDelay: '.4s' }}>
           Get Your Certificate
