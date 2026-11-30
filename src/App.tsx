@@ -6964,6 +6964,11 @@ function PrizePoolSection() {
             </div>
           ))}
         </div>
+
+        {/* Quiet footnote, in the same low-key style as "Excludes GST" on the passes */}
+        <p className="prize-rise mt-6 max-w-2xl text-[11px] sm:text-xs tracking-wide leading-relaxed text-slate-500" style={{ animationDelay: '.74s' }}>
+          The prize pool is not fixed. It may increase or decrease based on registration count and sponsorships, and more prizes and special awards may be added.
+        </p>
       </div>
     </section>
   );
@@ -8132,17 +8137,22 @@ export default function App() {
                   </div>
                   <ul className="space-y-3">
                     {announcements.map((a, i) => (
-                      <li key={a.id} className={`flex items-start gap-4 rounded-2xl tf-plate tf-plate-sm border bg-slate-950/85 px-5 py-4 ${i === 0 ? 'border-amber-500/50' : 'border-slate-800'}`}>
-                        <span className={`mt-0.5 shrink-0 w-9 h-9 tf-plate tf-plate-sm border flex items-center justify-center ${i === 0 ? 'border-amber-500/50 text-amber-300' : 'border-slate-700 text-slate-400'}`}>
-                          <Megaphone className="w-4 h-4" />
-                        </span>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <p className="text-sm sm:text-base text-slate-100 leading-relaxed break-words">{a.message}</p>
-                          <p className="text-[10px] font-mono tracking-widest text-slate-500">
-                            {i === 0 && <span className="mr-2 font-bold text-amber-300">NEW</span>}
-                            {new Date(a.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()}
-                          </p>
-                        </div>
+                      <li key={a.id}>
+                        <HudBox inner="ann-in flex items-start gap-4 px-5 py-4 sm:px-6">
+                          <span className="hud-num ann-icon mt-0.5 shrink-0 w-9 h-9 flex items-center justify-center">
+                            <Megaphone className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div className="hud-lbl">
+                              <span className="hud-dia" aria-hidden="true" />
+                              {i === 0 ? 'New transmission' : 'Transmission'}
+                            </div>
+                            <p className="text-sm sm:text-base font-semibold text-white leading-relaxed break-words">{a.message}</p>
+                            <p className="hud-sub">
+                              {new Date(a.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()}
+                            </p>
+                          </div>
+                        </HudBox>
                       </li>
                     ))}
                   </ul>
