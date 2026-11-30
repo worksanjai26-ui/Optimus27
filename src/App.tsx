@@ -4895,8 +4895,10 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   transition: background .3s ease, border-color .3s ease, transform .3s ease, box-shadow .3s ease; }
 .tl-item.is-on .tl-node { background: #fbbf24; border-color: #fde68a; transform: rotate(45deg) scale(1);
   box-shadow: 0 0 0 4px rgba(251,191,36,.15), 0 0 14px rgba(251,191,36,.7); }
-.tl-when { font-family: ui-monospace, monospace; font-size: .8rem; font-weight: 700; letter-spacing: .08em; color: #64748b;
-  line-height: 16px; transition: color .3s ease; }
+.tl-when { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-size: 1.5rem; font-weight: 900; letter-spacing: .04em;
+  text-transform: uppercase; color: #64748b; line-height: 1; margin-top: -2px; transition: color .3s ease; }
+.tl-compact .tl-when { font-family: ui-monospace, monospace; font-stretch: normal; font-size: .95rem; font-weight: 700; letter-spacing: .06em;
+  text-transform: none; line-height: 16px; margin-top: 0; }
 .tl-item.is-on .tl-when { color: #fbbf24; }
 .tl-title { margin-top: .35rem; font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 85%; font-size: 1.35rem; line-height: 1.2;
   color: #cbd5e1; letter-spacing: .01em; transition: color .3s ease; }
