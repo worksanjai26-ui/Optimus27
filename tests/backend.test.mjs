@@ -546,3 +546,18 @@ test('10 events: one workshop per day, and a dropped event is cleaned out when t
   assert.equal((await db.query(`select count(*)::int n from public.bookings where event_id = 'workshop-track-3'`)).rows[0].n, 0);
   assert.deepEqual((await db.query(`select event_ids from public.staff where email = 'quiz@kpr.test'`)).rows[0].event_ids, ['quiz-fun']);
 });
+
+test('overall coordinators: only the super admin can save them; other admins still edit the rest of the site', async () => {
+  const row = (id) => `insert into public.event_overrides (id, data) values ('${id}', '{"x":1}') on conflict (id) do update set data = excluded.data`;
+  if (!users.sanjai) await addUser('sanjai', 'work.sanjai26@gmail.com');   // the super admin
+  await fails(as('admin', row('site:coordinators')), /row-level security/);
+  await as('admin', row('site:social'));                                  // other site content: any admin
+  await as('sanjai', row('site:coordinators'));
+  await as('admin', `delete from public.event_overrides where id = 'site:coordinators'`);   // silently nothing for an admin
+  assert.equal((await db.query(`select count(*)::int n from public.event_overrides where id = 'site:coordinators'`)).rows[0].n, 1);
+  await as('sanjai', `delete from public.event_overrides where id = 'site:coordinators'`);
+  assert.equal((await db.query(`select count(*)::int n from public.event_overrides where id = 'site:coordinators'`)).rows[0].n, 0);
+  // everyone can still read them (the site shows them)
+  await as('sanjai', row('site:coordinators'));
+  assert.equal((await as(null, `select id from public.event_overrides where id = 'site:coordinators'`)).length, 1);
+});

@@ -239,7 +239,10 @@ create policy attendance_read    on public.attendance           for select to au
 create policy announcements_read  on public.announcements   for select to anon, authenticated using (true);
 create policy announcements_admin on public.announcements   for all    to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy overrides_read      on public.event_overrides for select to anon, authenticated using (true);
-create policy overrides_admin     on public.event_overrides for all    to authenticated using (public.is_admin()) with check (public.is_admin());
+-- Admins edit the site's content; the overall coordinators (row 'site:coordinators') only the super admin.
+create policy overrides_admin     on public.event_overrides for all    to authenticated
+  using (public.is_admin() and (id <> 'site:coordinators' or public.is_super_admin()))
+  with check (public.is_admin() and (id <> 'site:coordinators' or public.is_super_admin()));
 
 -- The website can never write these directly; only the functions below (which run as the owner) can.
 revoke insert, update, delete, truncate on

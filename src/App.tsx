@@ -7057,8 +7057,8 @@ function JoinSteps({ onRegister, onMyPass }: { onRegister: () => void; onMyPass:
 
 // Contact the organisers: the overall coordinators (set in the admin panel, Events tab) and the venue. Home page only.
 function ContactSection() {
-  const groups = ([['Student coordinators', OVERALL.students, 'text-amber-300'], ['Faculty coordinators', OVERALL.faculty, 'text-cyan-300']] as const)
-    .filter(([, people]) => people.length);
+  // Both boxes always show; until the super admin fills them in (admin panel, Events tab) they say so.
+  const groups = [['Student coordinators', OVERALL.students, 'text-amber-300'], ['Faculty coordinators', OVERALL.faculty, 'text-cyan-300']] as const;
   return (
     <section id="contact" aria-labelledby="contact-title" className="tl-sec relative scroll-mt-24">
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-14 items-start">
@@ -7070,10 +7070,14 @@ function ContactSection() {
         <div className="grid xl:grid-cols-2 gap-4">
           {groups.map(([title, people, accent]) => (
             <HudBox key={title} label={title} inner="px-5 py-4">
-              <div className="mt-3"><ContactList people={people} accent={accent} /></div>
+              <div className="mt-3">
+                {people.length
+                  ? <ContactList people={people} accent={accent} />
+                  : <p className="text-sm text-slate-400">Names and numbers will be announced soon.</p>}
+              </div>
             </HudBox>
           ))}
-          <HudBox label="Venue" inner="px-5 py-4" className={groups.length % 2 ? '' : 'xl:col-span-2'}>
+          <HudBox label="Venue" inner="px-5 py-4" className="xl:col-span-2">
             <p className="mt-3 text-sm font-bold text-slate-100">KPR Institute of Engineering and Technology</p>
             <p className="text-xs text-slate-400">Coimbatore · Feb 5 – 6, 2027</p>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs font-mono font-bold tracking-widest">
@@ -9254,7 +9258,7 @@ export default function App() {
       <footer className="border-t border-slate-800/80 bg-[#03050b] relative z-10 pt-14 pb-28 lg:pb-10 text-slate-400 overflow-hidden">
         <div className="max-w-7xl mx-auto px-5 sm:px-8">
           {/* Link columns */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-10">
             {([
               {
                 title: 'EXPLORE',
@@ -9270,13 +9274,6 @@ export default function App() {
                   { label: 'REGISTER', on: () => openRegister() },
                   { label: 'MY PASS', on: goMyPass },
                   { label: 'CERTIFICATE', on: goCertificate }
-                ]
-              },
-              {
-                title: 'VENUE',
-                links: [
-                  { label: 'GET DIRECTIONS', href: VENUE_MAP },
-                  { label: 'ADD TO CALENDAR', href: FEST_ICS, download: 'optimus27.ics' }
                 ]
               }
             ] as { title: string; links: { label: string; on?: () => void; href?: string; download?: string }[] }[]).map((col) => (

@@ -386,7 +386,7 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
 }
 
 // The fest's overall coordinators: 3 students and 2 faculty, shown on the main page.
-function OverallCoordinatorsEditor({ override, onSaved }: { override?: Record<string, unknown>; onSaved: () => void }) {
+function OverallCoordinatorsEditor({ override, onSaved, canEdit }: { override?: Record<string, unknown>; onSaved: () => void; canEdit: boolean }) {
   const [students, setStudents] = useState(() => contactRows(override?.students, OVERALL_STUDENTS));
   const [faculty, setFaculty] = useState(() => contactRows(override?.faculty, OVERALL_FACULTY));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -414,9 +414,10 @@ function OverallCoordinatorsEditor({ override, onSaved }: { override?: Record<st
       <div>
         <div className="text-[10px] font-mono tracking-widest text-slate-400">MAIN PAGE</div>
         <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Overall coordinators</h2>
-        <p className="text-xs text-slate-400 mt-1">The fest's overall student and faculty coordinators, shown on the main page. Leave a row empty to hide it.</p>
+        <p className="text-xs text-slate-400 mt-1">The fest's overall student and faculty coordinators, shown in the main page's Contact section. Leave a row empty to hide it.</p>
+        {!canEdit && <p className="text-xs font-mono text-amber-300 mt-2">Only the super admin can change these.</p>}
       </div>
-      <div className="grid lg:grid-cols-2 gap-4">
+      <fieldset disabled={!canEdit} className="grid lg:grid-cols-2 gap-4 disabled:opacity-70">
         <fieldset className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
           <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">STUDENT COORDINATORS (3)</legend>
           <ContactRows rows={students} onChange={setStudents} prefix="STUDENT" idBase="overall-student" />
@@ -425,13 +426,15 @@ function OverallCoordinatorsEditor({ override, onSaved }: { override?: Record<st
           <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-cyan-300">FACULTY COORDINATORS (2)</legend>
           <ContactRows rows={faculty} onChange={setFaculty} prefix="FACULTY" idBase="overall-faculty" />
         </fieldset>
-      </div>
-      <div className="flex items-center gap-3">
-        <button onClick={save} disabled={busy} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50">
-          <Save className="w-3.5 h-3.5" /> {busy ? 'SAVING…' : 'SAVE COORDINATORS'}
-        </button>
-        {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
-      </div>
+      </fieldset>
+      {canEdit && (
+        <div className="flex items-center gap-3">
+          <button onClick={save} disabled={busy} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50">
+            <Save className="w-3.5 h-3.5" /> {busy ? 'SAVING…' : 'SAVE COORDINATORS'}
+          </button>
+          {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
+        </div>
+      )}
     </section>
   );
 }
@@ -528,7 +531,7 @@ function SocialLinksEditor({ override, onSaved }: { override?: Record<string, un
   );
 }
 
-function EventsTab() {
+function EventsTab({ superAdmin }: { superAdmin: boolean }) {
   const [overrides, setOverrides] = useState<Overrides | null>(null);
   const [failed, setFailed] = useState(false);
   const reload = () => remoteOverrides().then((o) => { setOverrides(o); setFailed(false); }, () => setFailed(true));
@@ -557,7 +560,7 @@ function EventsTab() {
         );
       })}
       <SocialLinksEditor override={overrides[SOCIAL_KEY]} onSaved={reload} />
-      <OverallCoordinatorsEditor override={overrides[COORDINATORS_KEY]} onSaved={reload} />
+      <OverallCoordinatorsEditor override={overrides[COORDINATORS_KEY]} onSaved={reload} canEdit={superAdmin} />
     </div>
   );
 }
@@ -1527,6 +1530,7 @@ export default function AdminPage() {
   useEffect(() => watchUser((u) => { setUser(u); setReady(true); }), []);
   // The server's answer: attendance-portal accounts are never admins, whatever their e-mail.
   const [access, setAccess] = useState<'checking' | 'admin' | 'scanner' | 'no' | 'error'>('checking');
+  const [superAdmin, setSuperAdmin] = useState(false);
   // Keyed on the account, not the user object: sign-in sends a fresh object on every token refresh (about
   // hourly, and when the tab is reopened), and re-checking then would blank the panel and lose unsaved input.
   const uid = user?.uid;
@@ -1535,7 +1539,7 @@ export default function AdminPage() {
     if (!uid) return;
     let stale = false;
     fetchMyAccess().then(
-      (a) => { if (!stale) setAccess(a.scanner ? 'scanner' : a.admin ? 'admin' : 'no'); },
+      (a) => { if (!stale) { setAccess(a.scanner ? 'scanner' : a.admin ? 'admin' : 'no'); setSuperAdmin(a.superAdmin); } },
       () => { if (!stale) setAccess('error'); }
     );
     return () => { stale = true; };
@@ -1599,7 +1603,7 @@ export default function AdminPage() {
       {tab === 'registrations' && <RegistrationsTab />}
       {tab === 'attendance' && <AttendanceTab />}
       {tab === 'permissions' && <PermissionsTab />}
-      {tab === 'events' && <EventsTab />}
+      {tab === 'events' && <EventsTab superAdmin={superAdmin} />}
       {tab === 'certificates' && <CertificatesTab />}
       {tab === 'feedback' && <FeedbackTab />}
       {tab === 'guests' && <GuestsSponsorsTab />}
