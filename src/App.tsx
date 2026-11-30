@@ -1548,7 +1548,10 @@ const installSmoothWheel = () => {
 };
 // The second page (techno fest → footer) while the hero page is up: kept laid out but hidden (content-visibility),
 // so EXPLORE only reveals it. Nothing may measure it while hidden, or the browser lays it all out again.
-const page2 = { hidden: true };
+// restHidden: everything below the techno-fest headline, which also stays hidden while EXPLORE or the way back
+// glides (only the headline is on screen then). Scroll handlers that measure sections down there check it: a
+// measurement inside the hidden part makes the browser lay all of it out again, on every frame of the glide.
+const page2 = { hidden: true, restHidden: true };
 // The hero fade (--hero-out) and the arena dimmer (--scene-dim) are set on the one element that uses each,
 // not on the page root: a custom property on the root makes the browser restyle the entire page on every
 // frame of the EXPLORE / back transitions, which is what made them stutter.
@@ -5109,8 +5112,9 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 
 /* Hero → techno-fest hand-off (vars set by TechnoFestSection on scroll): the hero HUD lifts and fades,
    the fixed 3D arena dims into dark steel. */
-.hero-band { opacity: calc(1 - var(--hero-out, 0) * 0.95); transform: translateY(calc(var(--hero-out, 0) * -7vh)); }
-.scene-dim { background: #03050b; opacity: calc(var(--scene-dim, 0) * 0.82); }
+.hero-band { opacity: calc(1 - var(--hero-out, 0) * 0.95); transform: translateY(calc(var(--hero-out, 0) * -7vh));
+  will-change: opacity, transform; }   /* own layer: the fades in the switches cost no repaint */
+.scene-dim { background: #03050b; opacity: calc(var(--scene-dim, 0) * 0.82); will-change: opacity; }
 .tf-horizon { --d: clamp(0, calc(var(--p) * 1.6 - 0.1), 1); }
 .tf-hz-line { fill: none; stroke: url(#tfHz); stroke-width: 2.2; vector-effect: non-scaling-stroke;
   stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--d)); filter: drop-shadow(0 0 6px rgba(34,211,238,.9)); }
@@ -6744,6 +6748,7 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
     let raf = 0;
     const update = () => {
       raf = 0;
+      if (page2.restHidden) return;   // hidden (hero page, or a switch gliding): measuring it would lay it all out
       const line = window.innerHeight * 0.62;   // a node lights once it passes this line
       const r = rail.getBoundingClientRect();
       const nodes = rail.querySelectorAll<HTMLElement>('.tl-node');
@@ -6958,7 +6963,7 @@ function PrizePoolSection() {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0, started = false;
     const inView = () => {
-      if (page2.hidden) return false;
+      if (page2.hidden || page2.restHidden) return false;
       const r = node.getBoundingClientRect();
       return r.top < window.innerHeight * 0.8 && r.bottom > 0;
     };
@@ -7214,6 +7219,7 @@ export default function App() {
   // site starting at the techno-fest headline. 'opening' is the first-time timed transition between them.
   const [homePhase, setHomePhase] = useState<'hero' | 'opening' | 'explored' | 'closing'>('hero');
   page2.hidden = homePhase === 'hero';
+  page2.restHidden = homePhase !== 'explored';
   // Lay the hidden second page out once while the loading / entry screen covers everything, then hide it
   // with its layout kept: the first EXPLORE then has nothing to build.
   const [page2Primed, setPage2Primed] = useState(false);
@@ -7445,7 +7451,7 @@ export default function App() {
     // Two rect reads and a no-op setState when nothing changed, so it is cheap to run on every scroll event.
     const update = () => {
       if (performance.now() < navLockUntil.current) return;
-      if (page2.hidden) { setNavSection('home'); return; }
+      if (page2.hidden || page2.restHidden) { setNavSection('home'); return; }
       const mid = window.innerHeight * 0.5;
       const top = (id: string) => document.getElementById(id)?.getBoundingClientRect().top ?? Infinity;
       setNavSection(top('passes') <= mid ? 'passes' : top('roster') <= mid ? 'leaders' : 'home');
@@ -7731,9 +7737,10 @@ export default function App() {
       const k = Math.min(1, (now - t0) / D);
       const e = ease(k);
       window.scrollTo({ top: start * (1 - e), behavior: 'instant' as ScrollBehavior });
-      // the 3D holds its frame while the hero is still mostly faded, then resumes so the robots are moving
-      // as the main page settles in (all the frame time goes to the scroll first)
-      sceneGate.glide = k < 0.6;
+      // The 3D holds its frame for the whole glide, like EXPLORE, and resumes the moment it lands (the hero page's
+      // layout effect). Resuming it part-way meant a full 3D frame with bloom on top of the moving page every frame,
+      // which is what made this direction judder on high-resolution screens.
+      sceneGate.glide = true;
       tf.style.setProperty('--p', Math.max(0, 1 - k / 0.55).toFixed(3));
       pageVar('--hero-out', (1 - e).toFixed(3));
       pageVar('--scene-dim', (1 - e).toFixed(3));
