@@ -20,6 +20,13 @@ const load = (): State => {
   try { return { user: null, profile: null, passes: [], events: [], entry: [], ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
   catch { return { user: null, profile: null, passes: [], events: [], entry: [] }; }
 };
+// A fixed test participant for the certificate page, the same in every browser: OPT27-1001, JOSEPH VIJAY,
+// one-day pass (Feb 5) with Paper Presentation, Technical Workshop and IPL Auction.
+const TESTER = {
+  profile: { optimus_id: 'OPT27-1001', name: 'JOSEPH VIJAY', email: 'joseph.vijay@preview.test', college: 'KPR INSTITUTE' },
+  passes: [{ pass: 'oneday', day: 0, team_name: null }],
+  events: ['paper', 'workshop-core', 'quiz-fun'].map((event_id) => ({ event_id, day: 0, attended: false }))
+};
 const TPL_KEY = 'optimus27.mock.certTemplates';
 const FB_KEY = 'optimus27.mock.feedback';
 const readJson = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
@@ -106,16 +113,19 @@ export const createMock = () => {
       case 'submit_feedback': {
         const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
         const nm = String(a.p_name ?? '').trim().replace(/\s+/g, ' ');
-        if (!s.profile || id !== 'OPT27-1001' || nm !== s.profile.name) {
+        // Either the fixed test participant (works in any browser) or the profile made in this browser.
+        const who = id === TESTER.profile.optimus_id && nm === TESTER.profile.name ? TESTER
+          : s.profile && id === 'OPT27-1001' && nm === s.profile.name ? { profile: s.profile, passes: s.passes, events: s.events } : null;
+        if (!who) {
           return fail('This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
         }
-        const passes = [...new Set(s.passes.map((p) => p.pass))].sort();
+        const passes = [...new Set(who.passes.map((p) => p.pass))].sort();
         const ids = new Set<string>();
         for (const p of passes) {
           if (p === 'hackathon') ids.add('hackathon');
           else if (p === 'exclusive') Object.keys(EVENT_SCHEDULE).filter((e) => e !== 'hackathon').forEach((e) => ids.add(e));
         }
-        if (passes.some((p) => p === 'oneday' || p === 'twoday')) s.events.forEach((e) => { if (e.event_id !== 'hackathon' || passes.includes('hackathon')) ids.add(e.event_id); });
+        if (passes.some((p) => p === 'oneday' || p === 'twoday')) who.events.forEach((e) => { if (e.event_id !== 'hackathon' || passes.includes('hackathon')) ids.add(e.event_id); });
         const events = [...ids].map((e) => ({ event_id: e, title: titleOf(e), day: EVENT_SCHEDULE[e]?.day ?? 0 })).sort((x, y) => x.day - y.day);
         const feedback = readJson<Record<string, unknown>[]>(FB_KEY, []);
         if (fn === 'submit_feedback') {
@@ -123,17 +133,17 @@ export const createMock = () => {
           const rating = Number(a.p_rating);
           if (!(rating >= 1 && rating <= 5)) return fail('Rate the fest from 1 to 5 stars.');
           if (!['yes', 'maybe', 'no'].includes(String(a.p_recommend))) return fail('Say whether you would recommend OPTIMUS to a friend.');
-          if (!feedback.some((f) => f.optimus_id === id)) {
+          if (!feedback.some((f) => f.optimus_id === id && f.name === nm)) {
             feedback.unshift({
-              optimus_id: id, name: s.profile.name, email: s.profile.email, college: s.profile.college, passes, events: events.map((e) => e.event_id),
+              optimus_id: id, name: nm, email: who.profile.email, college: who.profile.college, passes, events: events.map((e) => e.event_id),
               rating, best_event: a.p_best_event || null, liked: String(a.p_liked ?? '').trim(), improve: String(a.p_improve ?? '').trim(),
               recommend: a.p_recommend, created_at: new Date().toISOString()
             });
             localStorage.setItem(FB_KEY, JSON.stringify(feedback));
           }
         }
-        const done = readJson<Record<string, unknown>[]>(FB_KEY, []).some((f) => f.optimus_id === id);
-        return ok({ optimus_id: id, name: s.profile.name, passes, feedback_done: done, events: done ? events : [] });
+        const done = readJson<Record<string, unknown>[]>(FB_KEY, []).some((f) => f.optimus_id === id && f.name === nm);
+        return ok({ optimus_id: id, name: nm, passes, feedback_done: done, events: done ? events : [] });
       }
       case 'admin_list_feedback':
         return ok(readJson(FB_KEY, []));
