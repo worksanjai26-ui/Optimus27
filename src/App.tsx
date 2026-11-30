@@ -25,7 +25,6 @@ import {
   QrCode,
   Radio,
   Ticket,
-  Megaphone,
   Home,
   MapPin,
   CalendarPlus,
@@ -7023,19 +7022,14 @@ function PrizePoolSection() {
     const node = ref.current;
     if (!node) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let raf = 0, started = false;
-    const inView = () => {
-      if (page2.hidden || page2.restHidden) return false;
-      const r = node.getBoundingClientRect();
-      return r.top < window.innerHeight * 0.8 && r.bottom > 0;
-    };
-    // Idempotent: whichever trigger (observer / scroll / initial check) fires first wins.
-    const start = () => {
-      if (started) return;
-      started = true;
-      io.disconnect();
-      window.removeEventListener('scroll', onScroll);
+    // The count runs every time the section comes into view (from ₹0 up to ₹1,00,000) and resets once it has
+    // left the screen, so scrolling back to it plays it again.
+    let raf = 0, safety = 0, running = false;
+    const run = () => {
+      if (running || page2.hidden || page2.restHidden) return;
+      running = true;
       setShown(true);
+      cancelAnimationFrame(raf);
       if (reduce) { setCount(TARGET); return; }
       const DUR = 1800, t0 = performance.now();
       const tick = (now: number) => {
@@ -7045,14 +7039,24 @@ function PrizePoolSection() {
       };
       raf = requestAnimationFrame(tick);
       // Safety net: if rAF is throttled (e.g. backgrounded), land on the final value.
-      setTimeout(() => { if (count < TARGET) setCount(TARGET); }, DUR + 400);
+      clearTimeout(safety);
+      safety = window.setTimeout(() => setCount(TARGET), DUR + 400);
     };
-    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) start(); }, { threshold: 0.3 });
+    const reset = () => {
+      if (!running) return;
+      running = false;
+      cancelAnimationFrame(raf);
+      clearTimeout(safety);
+      setCount(0);   // off screen: ready to count up again next time
+    };
+    // in view: 30% of the section showing; out of view: none of it showing
+    const io = new IntersectionObserver((entries) => {
+      const e = entries[entries.length - 1];
+      if (e.intersectionRatio >= 0.3) run();
+      else if (!e.isIntersecting) reset();
+    }, { threshold: [0, 0.3] });
     io.observe(node);
-    const onScroll = () => { if (inView()) start(); };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    if (inView()) start();             // already visible on mount
-    return () => { io.disconnect(); window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); };
+    return () => { io.disconnect(); cancelAnimationFrame(raf); clearTimeout(safety); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -8442,9 +8446,7 @@ export default function App() {
                     {announcements.map((a, i) => (
                       <li key={a.id}>
                         <HudBox inner="ann-in flex items-start gap-4 px-5 py-4 sm:px-6">
-                          <span className="hud-num ann-icon mt-0.5 shrink-0 w-9 h-9 flex items-center justify-center">
-                            <Megaphone className="w-4 h-4" />
-                          </span>
+                          <span className="hud-num mt-0.5 shrink-0" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
                           <div className="min-w-0 flex-1 space-y-2">
                             <div className="hud-lbl">
                               <span className="hud-dia" aria-hidden="true" />

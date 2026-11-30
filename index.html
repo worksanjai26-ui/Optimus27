@@ -119,8 +119,12 @@
         font-size: clamp(26px, 6.2vmin, 42px); letter-spacing: .16em; line-height: 1; color: #e2e8f0; opacity: 0; animation: spRise .6s ease .6s forwards; }
       #splash .sp-word b { color: #facc15; font-weight: 900; margin-right: -.16em; }
       #splash .sp-word i { width: 1.1em; height: .42em; background: repeating-linear-gradient(-55deg, #facc15 0 3px, transparent 3px 7px); opacity: .8; }
-      #splash .sp-status { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: .3em; margin-right: -.3em;
-        color: #94a3b8; min-height: 1.2em; text-align: center; padding: 5px 12px; background: rgba(2,4,9,.85); border: 1px solid rgba(250,204,21,.2); }
+      /* plain status line under the gauge: quiet text, no box */
+      #splash .sp-status { font-family: Inter, system-ui, sans-serif; font-size: 12px; font-weight: 500; letter-spacing: .04em;
+        color: #8391a7; min-height: 1.3em; text-align: center; }
+      #splash .sp-status::after { content: ''; display: inline-block; width: 1.2em; text-align: left; animation: spDots 1.2s steps(4, end) infinite; }
+      @keyframes spDots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75%, 100% { content: '...'; } }
+      #splash.sp-out .sp-status::after { content: ''; animation: none; }
       /* exit: needle pinned, ROBOT MODE, everything lunges forward and fades */
       #splash.sp-out { opacity: 0; visibility: hidden; pointer-events: none; }
       #splash.sp-out .sp-mode { color: #67e8f9; text-shadow: 0 0 10px rgba(103,232,249,.8); }
@@ -237,7 +241,7 @@
           <div class="sp-read"><b id="sp-pct">000</b><span id="sp-energon">KM/H · ENERGON 0%</span></div>
         </div>
         <div class="sp-word"><i aria-hidden="true"></i>OPTIMUS <b>'27</b><i aria-hidden="true"></i></div>
-        <div class="sp-status" id="sp-status">IGNITION</div>
+        <div class="sp-status" id="sp-status">Loading</div>
       </div>
     </div>
     <script>
@@ -245,7 +249,7 @@
       // The status line rotates and the speedometer climbs while the site loads (energon to 99%); when the screen
       // starts to clear (App.tsx adds .sp-out) it pins at 240, energon hits 100% and the mode flips to ROBOT MODE.
       (function () {
-        var lines = ['IGNITION', 'CHARGING ENERGON CORE', 'ENGINES WARMING UP', 'SUMMONING THE AUTOBOTS', 'ROLL OUT IN 3 · 2 · 1'];
+        var lines = ['Loading', 'Building the arena', 'Getting the leaders ready', 'Almost there'];
         var i = 0, el = document.getElementById('sp-status');
         var id = setInterval(function () {
           if (!document.getElementById('splash')) { clearInterval(id); return; }
@@ -262,7 +266,7 @@
         var tick = setInterval(function () {
           if (!document.getElementById('splash')) { clearInterval(tick); return; }
           if (sp.classList.contains('sp-out')) {
-            show(100); el.textContent = 'ROLL OUT'; document.getElementById('sp-mode').textContent = 'ROBOT MODE';
+            show(100); el.textContent = 'Ready'; document.getElementById('sp-mode').textContent = 'ROBOT MODE';
             clearInterval(tick); clearInterval(id); return;
           }
           // read the needle's current angle (it climbs on its own CSS timeline), so number and needle always agree
