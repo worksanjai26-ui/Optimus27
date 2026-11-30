@@ -552,7 +552,7 @@ function GuestsEditor({ initial, onSaved }: { initial: Guest[]; onSaved: () => v
         <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Chief guests</h2>
         <p className="text-xs text-slate-400 mt-1">
           The first guest is the headline. Untick "Show on site" to keep a guest as an encrypted "to be announced" card.
-          With no guests saved, the site shows three "to be announced" cards.
+          With no guests saved, the site shows five "to be announced" cards: the chief guest and four more.
         </p>
       </div>
       <datalist id="guest-tags">{GUEST_TAGS.map((t) => <option key={t} value={t} />)}</datalist>

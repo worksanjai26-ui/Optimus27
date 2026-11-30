@@ -534,8 +534,26 @@ const jumpTo = (el: HTMLElement | null, offset?: number) => {
   if (!el) return;
   sceneGate.glide = false;
   sceneGate.gliding = false;
-  const y = el.getBoundingClientRect().top + window.scrollY - (offset ?? (parseFloat(getComputedStyle(el).scrollMarginTop) || 0));
-  window.scrollTo({ top: Math.max(0, y), behavior: 'instant' as ScrollBehavior });
+  const margin = offset ?? (parseFloat(getComputedStyle(el).scrollMarginTop) || 0);
+  const go = () => window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - margin), behavior: 'instant' as ScrollBehavior });
+  go();
+  // Hold the landing for a moment: a scroll still running from an earlier tap, or a section above settling its
+  // height, would otherwise leave the page short of (or past) the section. The visitor's own scrolling wins.
+  let mine = true;
+  const yours = () => { mine = false; };
+  const opts = { passive: true, once: true } as AddEventListenerOptions;
+  window.addEventListener('wheel', yours, opts);
+  window.addEventListener('touchstart', yours, opts);
+  window.addEventListener('keydown', yours, opts);
+  const check = () => { if (mine && el.isConnected && Math.abs(el.getBoundingClientRect().top - margin) > 2) go(); };
+  requestAnimationFrame(() => requestAnimationFrame(check));
+  window.setTimeout(check, 180);
+  window.setTimeout(() => {
+    check();
+    window.removeEventListener('wheel', yours);
+    window.removeEventListener('touchstart', yours);
+    window.removeEventListener('keydown', yours);
+  }, 450);
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const box = el.querySelector<HTMLElement>('[data-jump-in]') ?? el;
   box.classList.remove('jump-in');
@@ -680,10 +698,11 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
         <p className="text-sm sm:text-base font-semibold text-amber-300">{ev.tag}</p>
       </div>
 
-      {/* Key facts as a row of readouts */}
-      <div className="mt-6 grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3">
+      {/* Key facts as a row of readouts. They wrap like words, and every box grows, so a row that is not full
+          (one box left over on a phone, three of five on a laptop) still runs from edge to edge. */}
+      <div className="mt-6 flex flex-wrap gap-3">
         {facts.map((f, k) => (
-          <HudBox key={f.label} label={f.label} inner="px-4 py-3.5 flex flex-col" className={f.value.length > 12 ? 'col-span-2 sm:col-span-1' : ''}>
+          <HudBox key={f.label} label={f.label} inner="px-4 py-3.5 flex flex-col" className={`brief-fact ${f.value.length > 12 ? 'brief-fact-wide' : ''}`}>
             <div className="mt-2 flex items-baseline gap-2 flex-wrap">
               <span className={`hud-val ${f.value.length > 12 ? 'text-lg sm:text-xl' : 'text-2xl sm:text-[1.7rem]'}`}>{f.value}</span>
               {f.sub && <span className="hud-sub">{f.sub}</span>}
@@ -862,11 +881,13 @@ export type Sponsor = { id: string; name: string; tier: string; logo: string; ur
 export const SPONSOR_TIERS = ['Title Sponsor', 'Presented By', 'Co-Sponsor', 'Associate Sponsor', 'Prize Sponsor', 'Technical Partner',
   'Knowledge Partner', 'Hospitality Partner', 'Media Partner', 'Merchandise Partner', 'Partner'];
 export const GUEST_TAGS = ['Chief Guest', 'Guest of Honour', 'Special Guest', 'Keynote Speaker'];
-// Until the organisers announce them: three encrypted slots.
+// Until the organisers announce them: five encrypted slots, the chief guest and four more.
 const GUESTS_DEFAULT: Guest[] = [
   { id: 'g1', name: '', role: '', tag: 'Chief Guest', photo: '', revealed: false },
   { id: 'g2', name: '', role: '', tag: 'Guest of Honour', photo: '', revealed: false },
-  { id: 'g3', name: '', role: '', tag: 'Special Guest', photo: '', revealed: false }
+  { id: 'g3', name: '', role: '', tag: 'Guest of Honour', photo: '', revealed: false },
+  { id: 'g4', name: '', role: '', tag: 'Special Guest', photo: '', revealed: false },
+  { id: 'g5', name: '', role: '', tag: 'Special Guest', photo: '', revealed: false }
 ];
 let GUESTS: Guest[] = GUESTS_DEFAULT;
 let SPONSORS: Sponsor[] = [];
@@ -1404,6 +1425,53 @@ export const boardFeed: { items: { message: string; date: string }[]; redraw: ((
 // While the first-time EXPLORE transition runs it drives the techno-fest vars itself (time-based),
 // so the section's own scroll handler stands aside.
 const tfDrive = { on: false };
+
+/* Smooth wheel scrolling (mouse and touchpad on desktop; phones already glide natively). Each wheel step moves
+   a target; the page eases towards it every frame. It steps aside whenever something else scrolls the page (a
+   header jump, the keyboard, a page switch), inside popups and other inner scroll areas, while a scroll lock or a
+   page transition is on, and for visitors who prefer less motion. */
+const installSmoothWheel = () => {
+  if (!window.matchMedia('(pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
+  const root = document.documentElement;
+  let target = 0, current = 0, raf = 0, lastT = 0, lastSet = -1;
+  const stop = () => { cancelAnimationFrame(raf); raf = 0; lastSet = -1; };
+  const step = (t: number) => {
+    // someone else moved the page since our last frame: let them have it
+    if (lastSet >= 0 && Math.abs(window.scrollY - lastSet) > 3) { stop(); return; }
+    const dt = Math.min(0.05, (t - lastT) / 1000);
+    lastT = t;
+    current += (target - current) * (1 - Math.exp(-dt * 13));
+    if (Math.abs(target - current) < 0.6) current = target;
+    window.scrollTo({ top: current, behavior: 'instant' as ScrollBehavior });
+    lastSet = window.scrollY;
+    if (current !== target) raf = requestAnimationFrame(step); else { raf = 0; lastSet = -1; }
+  };
+  const innerScroller = (el: Element | null, dy: number) => {
+    for (let n = el instanceof Element ? el : null; n && n !== document.body && n !== root; n = n.parentElement) {
+      const oy = getComputedStyle(n).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1) {
+        if ((dy < 0 && n.scrollTop > 0) || (dy > 0 && n.scrollTop + n.clientHeight < n.scrollHeight - 1)) return true;
+      }
+    }
+    return false;
+  };
+  const onWheel = (e: WheelEvent) => {
+    if (e.defaultPrevented || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || tfDrive.on) return;
+    if (document.body.style.overflow === 'hidden' || root.style.overflow === 'hidden') return;
+    const max = root.scrollHeight - window.innerHeight;
+    if (max <= 2) return;   // nothing to scroll (the home screen: its own wheel handling opens the site)
+    if (innerScroller(e.target as Element, e.deltaY)) return;
+    const d = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY;
+    if (!raf) { target = current = window.scrollY; }
+    const next = Math.min(max, Math.max(0, target + d));
+    if (next === target && (target === 0 || target === max)) return;   // at an end: let the page react (e.g. back to home)
+    target = next;
+    e.preventDefault();
+    if (!raf) { lastT = performance.now(); lastSet = -1; raf = requestAnimationFrame(step); }
+  };
+  window.addEventListener('wheel', onWheel, { passive: false });
+  return () => { stop(); window.removeEventListener('wheel', onWheel); };
+};
 // The second page (techno fest → footer) while the hero page is up: kept laid out but hidden (content-visibility),
 // so EXPLORE only reveals it. Nothing may measure it while hidden, or the browser lays it all out again.
 const page2 = { hidden: true };
@@ -3505,8 +3573,9 @@ const ThreeHeroBackground = ({
       cl.add('tier-low');
     };
     // On portrait screens the roster is squeezed toward the middle so all four leaders stay in frame
-    // (1 on landscape / desktop, down to 0.45 on a tall phone).
-    const homeSpread = () => THREE.MathUtils.clamp(camera.aspect * 1.0, 0.45, 1);
+    // (1 on landscape / desktop, down to about 0.37 on a tall phone, where the outer two would otherwise stand
+    // cut in half at the screen edges).
+    const homeSpread = () => THREE.MathUtils.clamp(camera.aspect < 0.62 ? camera.aspect * 0.7 : camera.aspect, 0.3, 1);
     const applyDpr = () => {
       renderer.setPixelRatio(dpr);
       composer?.setPixelRatio(dpr);
@@ -3902,24 +3971,29 @@ const ThreeHeroBackground = ({
         // Intro camera: tracks the vehicle in low, then rises and pushes in as the robot stands.
         const it = clock.elapsedTime - introRec.introStart;
         const gp = introRec.group.position;
+        // portrait phones: further back and aimed lower, so the robot (and the vehicle before it) stands above
+        // the phone's bottom bar instead of behind it
+        const pl = camera.aspect < 0.8 ? 1 : 0;
         if (it < TF_START) {
-          camTarget.set(gp.x * 0.3 + 3.5, 0.3, 12.5);
-          lookTarget.set(gp.x * 0.85, -1.2, 0);
+          camTarget.set(gp.x * 0.3 + 3.5, 0.3, 12.5 + 4 * pl);
+          lookTarget.set(gp.x * 0.85, -1.2 - 0.8 * pl, 0);
         } else {
           const k = easeIO(it, TF_START, INTRO_LOCK);
-          camTarget.set(3.5 - 3.5 * k + mouse.x * 0.3, 0.3 + 2.1 * k, 12.5 + 1.5 * k);
-          lookTarget.set(0, -1.2 + 3.1 * k, 0);
+          camTarget.set(3.5 - 3.5 * k + mouse.x * 0.3, 0.3 + (2.1 - 0.6 * pl) * k, 12.5 + 4 * pl + (1.5 + 3 * pl) * k);
+          lookTarget.set(0, -1.2 - 0.8 * pl + (3.1 - 1.1 * pl) * k, 0);
         }
       } else if (!focus) {
         // Sideways drift is kept small so the gate ring stays centred behind the hero wordmark;
         // tall phone screens only see a narrow slice of the stage, so pull the camera back (see homeSpread).
-        camTarget.set(mouse.x * 0.25 + Math.sin(time * 0.08) * 0.1, 2.6 + mouse.y * 0.5, 18 + (1 - homeSpread()) * 20);
+        camTarget.set(mouse.x * 0.25 + Math.sin(time * 0.08) * 0.1, 2.6 + mouse.y * 0.5, 18 + (1 - homeSpread()) * 23);
         // ...and aim higher so the roster sits lower, clear of the title and countdown card.
-        lookTarget.set(0, 1.7 + (1 - homeSpread()) * 5, -1);
+        lookTarget.set(0, 1.7 + (1 - homeSpread()) * 3.6, -1);
       } else {
-        // Fixed centre-stage framing for whichever hero is inspected.
-        camTarget.set(mouse.x * 0.8, 2.4 + mouse.y * 0.4, 14);
-        lookTarget.set(0, 1.9, 0);
+        // Fixed centre-stage framing for whichever hero is inspected (portrait phones: further back and aimed
+        // lower, so the whole robot stands clear of the bottom bar).
+        const pl = camera.aspect < 0.8 ? 1 : 0;
+        camTarget.set(mouse.x * 0.8, 2.4 - 0.6 * pl + mouse.y * 0.4, 14 + 7 * pl);
+        lookTarget.set(0, 1.9 - 1.9 * pl, 0);
       }
       // Frame-rate independent easing, so the camera keeps up on slow devices too.
       const camK = 1 - Math.exp(-(introRec && introRec.introCam ? 5.7 : 3.1) * Math.min(rawDt, 0.5));
@@ -4146,41 +4220,19 @@ const MOTION_CSS = `
 .ft-mark-b { background: linear-gradient(180deg, #fde68a 0%, #f59e0b 45%, rgba(180,83,9,.35) 78%, rgba(15,23,42,0) 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 
-/* The footer's T: a plain T most of the time; every 5 s its plates transform and glitch, then lock back */
+/* The footer's T: plain most of the time; every 6 s energon rises through it from the foot, the crossbar tips
+   spark and the outline flares as it fills, then the charge drains away. */
 .ft-t { display: inline-block; width: .475em; height: .69em; vertical-align: baseline; overflow: visible; }
-.ft-t polygon, .ft-t-body, .ft-t-ghost { transform-box: fill-box; animation-duration: 5s; animation-iteration-count: infinite;
-  animation-timing-function: cubic-bezier(.2,.8,.2,1); }
-.ft-t-wl { transform-origin: 100% 100%; animation-name: ftTWl; }
-.ft-t-wr { transform-origin: 0% 100%; animation-name: ftTWr; }
-.ft-t-up { transform-origin: 50% 0%; animation-name: ftTUp; }
-.ft-t-lo { transform-origin: 50% 0%; animation-name: ftTLo; }
-.ft-t-slit { transform-origin: 50% 50%; animation-name: ftTSlit; opacity: 0; }
-.ft-t-core { transform-origin: 50% 0%; animation-name: ftTCore; opacity: 0; }
-.ft-t-body { animation-name: ftTJit; animation-timing-function: steps(1, end); }
-.ft-t-ghost { opacity: 0; animation-timing-function: steps(1, end); }
-.ft-t-solid, .ft-t-plates { animation-duration: 5s; animation-iteration-count: infinite; animation-timing-function: steps(1, end); }
-.ft-t-solid { animation-name: ftTSolid; }
-.ft-t-plates { opacity: 0; animation-name: ftTPlates; }
-@keyframes ftTSolid { 0% { opacity: 1; } 71.5% { opacity: 0; } 89.5% { opacity: 1; } 100% { opacity: 1; } }
-@keyframes ftTPlates { 0% { opacity: 0; } 71.5% { opacity: 1; } 89.5% { opacity: 0; } 100% { opacity: 0; } }
-.ft-t-ghost-c { animation-name: ftTGc; }
-.ft-t-ghost-r { animation-name: ftTGr; }
-/* 0–70 %: a plain T. 72 %: glitch hit. 75–86 %: transformed. 89 %: slams back. 92 %: last flicker. */
-@keyframes ftTWl { 0%, 70% { transform: none; } 75%, 86% { transform: translate(-5px, -7px) rotate(-16deg); } 89%, 100% { transform: none; } }
-@keyframes ftTWr { 0%, 70% { transform: none; } 75%, 86% { transform: translate(5px, -7px) rotate(16deg); } 89%, 100% { transform: none; } }
-@keyframes ftTUp { 0%, 70% { transform: none; } 75%, 86% { transform: translateY(4px) scaleX(.84); } 89%, 100% { transform: none; } }
-@keyframes ftTLo { 0%, 70% { transform: none; } 75%, 86% { transform: translateY(12px) scaleX(.74); } 89%, 100% { transform: none; } }
-@keyframes ftTSlit { 0%, 72% { opacity: 0; } 76%, 85% { opacity: 1; } 88%, 100% { opacity: 0; } }
-@keyframes ftTCore { 0%, 71% { opacity: 0; transform: scale(.2); } 76% { opacity: 1; transform: scale(1.25); filter: drop-shadow(0 0 8px #facc15); }
-  80%, 85% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 5px #facc15); } 89%, 100% { opacity: 0; transform: scale(.2); } }
-@keyframes ftTJit { 0%, 71% { transform: none; } 72% { transform: translateX(3px) skewX(-6deg); } 73% { transform: translateX(-2px); }
-  74% { transform: none; } 80% { transform: translateX(1px); } 81% { transform: none; } 89% { transform: translateX(-3px) skewX(5deg); }
-  90% { transform: translateX(2px); } 91%, 100% { transform: none; } }
-@keyframes ftTGc { 0%, 71% { opacity: 0; transform: none; } 72% { opacity: .7; transform: translate(-6px, 1px); } 74% { opacity: .35; transform: translate(-3px, 0); }
-  78% { opacity: 0; } 89% { opacity: .6; transform: translate(-5px, -1px); } 91%, 100% { opacity: 0; transform: none; } }
-@keyframes ftTGr { 0%, 71% { opacity: 0; transform: none; } 72% { opacity: .6; transform: translate(6px, -1px); } 74% { opacity: .3; transform: translate(3px, 0); }
-  78% { opacity: 0; } 89% { opacity: .5; transform: translate(5px, 1px); } 91%, 100% { opacity: 0; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .ft-t polygon, .ft-t-body, .ft-t-ghost, .ft-t-solid, .ft-t-plates { animation: none; } }
+.ft-t-fill { transform-box: fill-box; transform: translateY(100%); opacity: 0; animation: ftTFill 6s cubic-bezier(.45,0,.2,1) infinite; }
+.ft-t-edge { opacity: 0; animation: ftTEdge 6s ease-out infinite; filter: drop-shadow(0 0 4px rgba(250,204,21,.9)); }
+.ft-t-spark { transform-box: fill-box; transform-origin: center; opacity: 0; animation: ftTSpark 6s ease-out infinite;
+  filter: drop-shadow(0 0 6px #facc15); }
+.ft-t-spark-r { animation-delay: .08s; }
+@keyframes ftTFill { 0%, 52% { transform: translateY(100%); opacity: 0; } 54% { opacity: .95; } 74% { transform: translateY(0); opacity: .95; }
+  80% { transform: translateY(0); opacity: .95; } 92% { transform: translateY(0); opacity: 0; } 100% { transform: translateY(100%); opacity: 0; } }
+@keyframes ftTEdge { 0%, 72% { opacity: 0; } 76% { opacity: 1; } 90%, 100% { opacity: 0; } }
+@keyframes ftTSpark { 0%, 73% { opacity: 0; transform: scale(.2); } 76% { opacity: 1; transform: scale(1.4); } 82% { opacity: .7; transform: scale(.8); } 88%, 100% { opacity: 0; transform: scale(.2); } }
+@media (prefers-reduced-motion: reduce) { .ft-t-fill, .ft-t-edge, .ft-t-spark { animation: none; } }
 
 /* Chief guests: dark steel with a warm spotlight; portraits greyscale until pointed at, a scan line passing */
 .guests-sec { background: #03050b; }
@@ -4256,6 +4308,23 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @media (prefers-reduced-motion: reduce) { .sp-convoy-track { animation: none; } .sp-item, .sp-plate { transition: none; } }
 
 /* ---------------------------- Phones ---------------------------- */
+/* Phone home screen: a full-height column (header 5rem and the bottom bar above and below it): the name at
+   the top, an open window in the middle where the 3D bots stand, the buttons and countdown at the bottom */
+@media (max-width: 639px) {
+  .hero-col { display: flex; flex-direction: column; min-height: calc(100svh - 5rem - 4.75rem - 1.5rem - env(safe-area-inset-bottom, 0px)); }
+  .hero-window { flex: 1 1 auto; min-height: 9rem; margin: 0 !important; }
+  .hero-col .kpr-bold { height: clamp(2.3rem, 6.5vh, 3.2rem) !important; }
+}
+/* Short phones (iPhone SE, small Androids): tighter gaps, a smaller window and countdown, so the swipe cue
+   stays above the bottom bar */
+@media (max-width: 639px) and (max-height: 700px) {
+  .hero-col { padding-bottom: .25rem; }
+  .hero-col > * + * { margin-top: .5rem !important; }
+  .hero-window { min-height: 6.5rem; }
+  .hero-col .pt-4 { padding-top: .5rem; }
+  .hero-col .mt-3 { margin-top: .35rem; }
+  .swipe-cue .hud-lbl { font-size: 9px; }
+}
 /* Swipe-up cue on the phone home screen */
 .swipe-cue { opacity: .9; }
 .swipe-cue svg { animation: swipeCue 1.6s ease-in-out infinite; }
@@ -4265,7 +4334,10 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   /* Leader pages: the 3D robot stays behind the page, so the story, buttons and arena intel get a dark backdrop */
   .leader-mob-panel { margin: 0 -1rem; padding: 2.5rem 1rem 1rem;
     background: linear-gradient(180deg, rgba(3,5,11,0) 0, rgba(3,5,11,.86) 2.5rem, rgba(3,5,11,.92) 100%); }
-  .leader-mob-cont { margin-top: -2rem; padding-top: 1rem; background: rgba(3,5,11,.92); }
+  .leader-mob-cont { margin-top: -2rem; padding-top: 1rem; background: rgba(3,5,11,.92);
+    /* runs on through the stage's bottom padding, so no strip of the 3D robot shows between this and the briefing */
+    padding-bottom: 1rem; margin-bottom: -1rem; }
+  .brief-sec.brief-sec { background: linear-gradient(180deg, rgba(3,5,11,.92), #03050b 12rem); }
 }
 @media (max-width: 767px) {
   /* Passes: a side-swipe carousel instead of four tall cards stacked */
@@ -4283,6 +4355,9 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   .guest-card .guest-lock-k { font-size: .5rem; letter-spacing: .16em; padding: .25rem .45rem; }
   .guest-card .guest-lock-b { font-size: .65rem; }
 }
+
+.brief-fact { flex: 1 1 8.5rem; min-width: 0; }
+.brief-fact-wide { flex-basis: 13rem; }
 
 /* Leader page: arena intel (right of the robot): reactor dial + event plates, no box around it */
 .intel { position: relative; padding: 1rem 0; }
@@ -4696,6 +4771,9 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 /* Site scrollbar: the native page scrollbar is hidden (it took width on some pages and not others, which shifted
    the whole layout at every switch); SiteScrollbar shows a gold progress line along the top instead. */
 html.custom-scroll { scrollbar-width: none; }
+/* No pull-to-refresh / rubber-band at the page ends: on phones a swipe down at the top of the techno-fest page is
+   the way back to the home page (see the 'explored' effect), and the browser used to reload the site instead. */
+html, body { overscroll-behavior-y: none; }
 html.custom-scroll::-webkit-scrollbar { display: none; }
 .site-sb { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 70; opacity: 0; pointer-events: none;
   background: rgba(15,23,42,.55); transition: opacity .3s ease; }
@@ -6212,11 +6290,11 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
         {rest.length > 0 && (
           <div className="mt-14 sm:mt-16 flex flex-wrap justify-center gap-5 sm:gap-6">
             {rest.map((g) => (
-              <article key={g.id} className="guest-card w-[calc(50%-0.625rem)] sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] max-w-sm">
+              <article key={g.id} className={`guest-card w-[calc(50%-0.625rem)] sm:w-[calc(50%-0.75rem)] ${rest.length === 4 ? 'lg:w-[calc(25%-1.125rem)]' : 'lg:w-[calc(33.333%-1rem)]'} max-w-sm`}>
                 <GuestPortrait g={g} />
                 <div className="guest-card-text">
                   <HudLabel>{g.tag}</HudLabel>
-                  <h3 className={`hud-title text-xl sm:text-3xl mt-2 ${g.revealed && g.name ? '' : 'text-slate-400'}`}>{name(g)}</h3>
+                  <h3 className={`hud-title text-xl sm:text-3xl ${rest.length === 4 ? 'lg:text-2xl xl:text-[1.7rem]' : ''} mt-2 ${g.revealed && g.name ? '' : 'text-slate-400'}`}>{name(g)}</h3>
                   <p className="mt-1.5 text-xs sm:text-sm text-slate-300 leading-snug">{g.revealed && g.role ? g.role : 'Revealed soon'}</p>
                 </div>
               </article>
@@ -6390,7 +6468,7 @@ const KEY_DATES: TlItem[] = [
     when: '05 Feb', title: 'Day 1',
     times: [['09:30 AM', 'Inauguration'], ['10:30 AM', 'Hackathon']],
     groups: [
-      { label: 'Workshop 1', items: ['AugmentX'], note: 'Hands-on Augmented Reality (AR / VR) · Mr. MUNIRATHINAM T, Assistant Professor' },
+      { label: 'Workshop 1', items: ['AugmentX'], note: 'Hands-on Augmented Reality (AR / VR) · Mr. MUNIRATHINAM T, Assistant Professor' },
       { label: 'Technical events', items: ['Pitch Presentation', 'Poster Presentation'] },
       { label: 'Non-technical events', items: ['Photography', 'IPL Auction'] }
     ]
@@ -6398,7 +6476,7 @@ const KEY_DATES: TlItem[] = [
   {
     when: '06 Feb', title: 'Day 2',
     groups: [
-      { label: 'Workshop 2', items: ['CyberMotion'], note: 'Cyber Security in Autonomous Vehicles · Dr. VISHNU KUMAR K, Professor' },
+      { label: 'Workshop 2', items: ['CyberMotion'], note: 'Cyber Security in Autonomous Vehicles · Dr. VISHNU KUMAR K, Professor' },
       { label: 'Technical events', items: ['Paper Presentation', 'Project Presentation'] },
       { label: 'Non-technical events', items: ['Gaming Arena'] }
     ]
@@ -6477,7 +6555,7 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
                       <div className="tl-names">
                         {g.items.map((x) => <span key={x} className="tl-name">{x}</span>)}
                       </div>
-                      {g.note && <p className="tl-note">{g.note}</p>}
+                      {g.note && <p className="tl-note">{g.note.split(' · ').map((part, k) => <span key={k} className="block">{part}</span>)}</p>}
                     </div>
                   </div>
                 ))}
@@ -6532,45 +6610,62 @@ function TimelineSection() {
 function FaqSection() {
   const [open, setOpen] = useState(0);
   const priced = (['hackathon', 'exclusive', 'twoday', 'oneday'] as PassId[]).map(passById);
+  // Real doubts people have before and during the fest: how to sign up, pay, choose and change, get in, and
+  // what happens when something on the site does not work. Answers only use what the site and its rules do.
   const faqs: { q: string; a: React.ReactNode }[] = [
     {
-      q: "What is OPTIMUS '27?",
-      a: <>The national level techno fest of KPR Institute of Engineering and Technology, Coimbatore, organised by the Department of Computer Science and Engineering. Four arenas, each led by a Transformer: a 24-hour hackathon, a presentation arena, hands-on workshops and a non-technical zone.</>
+      q: 'How do I register, step by step?',
+      a: <>1) Open <span className="text-slate-100 font-semibold">My Pass</span> and sign in with Google. 2) Fill in your name (in capital letters), college and 10-digit mobile number to get your Optimus ID. 3) Press <span className="text-slate-100 font-semibold">Register</span>, pick a pass and the events you want, and submit. Your booking then appears on My Pass.</>
     },
     {
-      q: 'When and where is it?',
-      a: <>{FEST_DAYS.join(' and ')} 2027, at KPR Institute of Engineering and Technology, Coimbatore. The footer has directions and an "Add to calendar" link.</>
+      q: 'The site asks me for an Optimus ID before I can register. Why?',
+      a: <>Every registration, team entry, gate scan and certificate is tied to your Optimus ID (for example OPT27-4821), so it has to exist first. It takes a minute from My Pass, and you only ever need one.</>
     },
     {
-      q: 'Who can take part?',
-      a: <>It is a national level fest, so students from any college can take part. Sign in with Google to get your Optimus ID, then register for a pass.</>
+      q: 'How and when do I pay?',
+      a: <>Registering on the site books your place; payment is collected separately, not on this website. {priced.map((p, i) => (
+        <span key={p.id}>{i > 0 && ' · '}<span className="text-slate-100 font-semibold">{p.name}</span> {inr(p.price)}{p.team ? ' per member' : ''}</span>
+      ))}. Prices exclude GST.</>
     },
     {
-      q: 'What do the passes cost?',
-      a: (
-        <>
-          {priced.map((p, i) => (
-            <span key={p.id}>{i > 0 && ' · '}<span className="text-slate-100 font-semibold">{p.name}</span> {inr(p.price)}{p.team ? ' per member' : ''}</span>
-          ))}
-          . Prices exclude GST.
-        </>
-      )
+      q: 'Which pass should I pick?',
+      a: <><span className="text-slate-100 font-semibold">One-Day</span>: one presentation, one workshop and one non-technical event on the day you choose. <span className="text-slate-100 font-semibold">Two-Day</span>: two of each across Feb 5 and 6. <span className="text-slate-100 font-semibold">Exclusive</span>: every event except the hackathon. <span className="text-slate-100 font-semibold">Hackathon</span>: the 24-hour hackathon only, for your whole team.</>
     },
     {
-      q: 'Can I take part in more than one event?',
-      a: <>Yes, depending on your pass. The One-Day pass covers one presentation, one workshop and one non-technical event on one day; the Two-Day pass two of each across both days; the Exclusive pass every event except the hackathon; the Hackathon pass is the hackathon only. You can be in one team per event.</>
+      q: 'Can I join the hackathon and also attend other events?',
+      a: <>Yes. The Hackathon pass and one fest pass (One-Day, Two-Day or Exclusive) can be held together. You can hold only one fest pass, and be in only one hackathon team. Keep in mind the hackathon runs non-stop from Feb 5, 10:00 AM to Feb 6, 11:00 AM.</>
     },
     {
-      q: 'How do hackathon teams register?',
-      a: <>Teams have 3 or 4 members and a mentor, and every member needs an Optimus ID. The team leader registers the team and adds teammates by their Optimus IDs; the pass is priced per member.</>
+      q: 'Can I change my events or pass after registering?',
+      a: <>Not from the website: a submitted registration cannot be edited, so check your pass, day and events before you confirm. For a genuine change, speak to the organisers.</>
     },
     {
-      q: 'What is an Optimus ID and My Pass?',
-      a: <>Your personal fest ID (for example OPT27-4821), issued when you sign in. My Pass shows a QR code that renews every minute: it is scanned at the gate and at each event you attend.</>
+      q: 'How do we register a hackathon team?',
+      a: <>Teams have 3 or 4 members and a mentor. Every teammate first gets their own Optimus ID; then the team leader registers the team and adds each teammate by Optimus ID and name (they must match). The pass is priced per member.</>
     },
     {
-      q: 'Will I get a certificate?',
-      a: <>Yes: after the fest you can download a participation certificate for every event where your QR was scanned, from the Certificate page.</>
+      q: 'How do I get in on the day?',
+      a: <>Open <span className="text-slate-100 font-semibold">My Pass</span> on your phone and show the QR at the gate, then again at each event you booked. The QR refreshes every minute, so keep the page open: a screenshot will not work. Only scanned events count for certificates.</>
+    },
+    {
+      q: 'My Pass is not showing my QR or my booking. What do I do?',
+      a: <>Make sure you are signed in with the same Google account you registered with, and that you are online (the QR refreshes every minute). Reload the page. If your booking still does not show, you may not have submitted the registration: open Register again and check.</>
+    },
+    {
+      q: 'What should I bring?',
+      a: <>Your phone with My Pass, and a laptop for the hackathon and the workshops. Hackathon teams bring their own laptops and dev kits; poster presenters bring a printed copy of their poster.</>
+    },
+    {
+      q: 'Is food provided during the hackathon?',
+      a: <>Yes: lunch, dinner and breakfast are part of the 24-hour hackathon schedule. The full hour-by-hour plan is in the Timeline section.</>
+    },
+    {
+      q: 'When and where is it, and how do I get there?',
+      a: <>{FEST_DAYS.join(' and ')} 2027 at KPR Institute of Engineering and Technology, Coimbatore. The inauguration is at 9:30 AM each day. Use <span className="text-slate-100 font-semibold">Get directions</span> in the footer for the map, and <span className="text-slate-100 font-semibold">Add to calendar</span> to save the dates.</>
+    },
+    {
+      q: 'How do certificates work?',
+      a: <>After the fest, open the Certificate page with your Optimus ID and download a certificate for every event where your QR was scanned. Workshops give a certificate on full attendance.</>
     }
   ];
   return (
@@ -6584,7 +6679,7 @@ function FaqSection() {
             <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#22d3ee' }} aria-hidden="true" />
           </div>
           <h2 className="text-3xl sm:text-5xl font-black tracking-tight uppercase">QUESTIONS</h2>
-          <p className="text-slate-300 text-sm sm:text-base">Everything you might ask before the fest.</p>
+          <p className="text-slate-300 text-sm sm:text-base">Doubts about registering, the website or the fest, answered.</p>
         </div>
         <div className="space-y-3">
           {faqs.map((f, i) => {
@@ -6964,12 +7059,13 @@ export default function App() {
     const outId = window.setTimeout(() => {
       s.classList.add('sp-out');
       setIntroDone(true);
-      removeId = window.setTimeout(() => s.remove(), 550);
+      removeId = window.setTimeout(() => s.remove(), 900);
     }, wait);
     return () => { clearTimeout(outId); clearTimeout(removeId); };
   }, [gateReady]);
   // Becomes true as the entry screen starts to open: resumes the 3D scene and eases the site in.
   const [entered, setEntered] = useState(false);
+  useEffect(() => installSmoothWheel(), []);
   // Which event's briefing a leader page shows (its tabs); back to the first on every leader.
   const [evTab, setEvTab] = useState(0);
   useEffect(() => { setEvTab(0); }, [activeHero]);
@@ -7115,6 +7211,7 @@ export default function App() {
 
   /* ---- navigation ---- */
   const goHero = useCallback((key: string) => {
+    stopSwitch();
     if (!visitedRef.current.has(key)) {
       visitedRef.current.add(key);
       if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) audioFX.playTransform();
@@ -7125,7 +7222,9 @@ export default function App() {
     if (window.location.hash !== `#${key}`) history.pushState(null, '', `#${key}`);
     setSubPage(null);
     setMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // instantly: the page's content changes anyway, and a smooth scroll still running would drag a quick next
+    // jump (PASSES, LEADERS …) away from where it landed
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
   const goHome = useCallback(() => {
     markNav('home');
@@ -7150,8 +7249,15 @@ export default function App() {
     setHomePhase('opening');
   }, []);
   // Anything that needs a section past the hero switches to the explored page first (no animation).
+  // A tap during a running switch (EXPLORE or its reverse) ends that switch at once on the explored page, so the
+  // switch's own scrolling cannot carry on and pull the page away from where the tap is going.
   const toExplored = useCallback(() => {
-    setHomePhase((ph) => (ph === 'hero' ? 'explored' : ph));
+    snapTop.current = false;
+    setHomePhase((ph) => (ph === 'hero' || ph === 'opening' || ph === 'closing' ? 'explored' : ph));
+  }, []);
+  const stopSwitch = useCallback(() => {
+    const ph = homePhaseRef.current;
+    if (ph === 'opening' || ph === 'closing') { snapTop.current = false; setHomePhase('explored'); }
   }, []);
   // A header jump runs right after the render that brings its section on screen, before the browser paints,
   // so the page in between (the techno-fest page, a leader page) never flashes up first.
@@ -7168,6 +7274,7 @@ export default function App() {
     fn();
   });
   const goSubPage = useCallback((page: 'certificate' | 'mypass') => {
+    stopSwitch();
     setActiveHero(null);
     setMobileMenuOpen(false);
     setIsRegisterOpen(false);
@@ -7319,7 +7426,7 @@ export default function App() {
     const onTouchStart = (e: TouchEvent) => { startY = atTop() ? e.touches[0]?.clientY ?? null : null; };
     const onTouchMove = (e: TouchEvent) => {
       if (startY === null || !atTop()) return;
-      if ((e.touches[0]?.clientY ?? startY) - startY > 70) { startY = null; back(); }
+      if ((e.touches[0]?.clientY ?? startY) - startY > 45) { startY = null; back(); }
     };
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable]')) return;
@@ -7803,7 +7910,9 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            onClick={() => setMobileMenuOpen((o) => !o)}
+            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={mobileMenuOpen}
             className={`xl:hidden p-2 border ${t.ring} bg-slate-950/40 text-slate-200`}
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -7844,10 +7953,10 @@ export default function App() {
                 landscape projection is fixed by the camera (48° FOV): top edge ≈ 18.9vh, centre ≈ 46.2vh,
                 bottom ≈ 72.9vh. The section starts 5rem down (under the header), hence the "- 5rem". */}
             <section
-              className="hero-band relative px-4 pt-8 pb-6 sm:p-0 sm:h-[calc(100svh-5rem)] pointer-events-none"
+              className="hero-band relative px-4 pt-3 pb-3 sm:p-0 sm:h-[calc(100svh-5rem)] pointer-events-none"
               style={{ ['--tf' as string]: 'clamp(1.7rem, min(6.25vh, 7.3vw), 5.5rem)' }}
             >
-              <div className={`max-w-5xl mx-auto text-center space-y-4 sm:space-y-0 ${entered ? 'scene-in' : ''}`}>
+              <div className={`hero-col max-w-5xl mx-auto text-center space-y-3 sm:space-y-0 ${entered ? 'scene-in' : ''}`}>
                 {/* Positions follow the agreed layout, in gate-ring radii (R ≈ 27vh) from its centre (46.2vh):
                     KPR −0.61R, dateline −0.32R, title 0, tagline +0.30R; buttons start at 65vh, on the dark floor line where the ring meets the stage. */}
                 {/* KPR logo */}
@@ -7886,8 +7995,11 @@ export default function App() {
                   </p>
                 </div>
 
+                {/* phones: the open window where the bots stand */}
+                <div className="hero-window sm:hidden" aria-hidden="true" />
+
                 {/* Buttons + countdown, starting just inside the bottom of the ring */}
-                <div className="relative sm:static pt-10 sm:pt-0">
+                <div className="relative sm:static">
                   {/* Buttons on the dark floor line below the ring */}
                   <div className="flex flex-row items-stretch justify-center gap-2.5 sm:gap-5 pointer-events-auto sm:absolute sm:inset-x-0 sm:top-[calc(65vh-5rem)]">
                     <button
@@ -7920,29 +8032,9 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Phone-only quick info: the floating HUD panels are hidden on small screens, so the
-                    useful bits (venue, dates, sponsors) live here with one-tap actions. */}
-                <div className="sm:hidden pointer-events-auto space-y-4 pt-1">
-                  <div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <a
-                        href={VENUE_MAP}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center justify-center gap-1.5 tfb-c bg-slate-950/85 border border-slate-700 py-3 text-[11px] font-mono font-bold tracking-widest text-cyan-300 active:scale-95"
-                      >
-                        <MapPin className="w-4 h-4" /> DIRECTIONS
-                      </a>
-                      <a
-                        href={FEST_ICS}
-                        download="optimus27.ics"
-                        className="flex items-center justify-center gap-1.5 tfb-c bg-slate-950/85 border border-slate-700 py-3 text-[11px] font-mono font-bold tracking-widest text-amber-300 active:scale-95"
-                      >
-                        <CalendarPlus className="w-4 h-4" /> ADD DATES
-                      </a>
-                    </div>
-                  </div>
-                  {/* the rest of the fest is one swipe up (or a tap here) */}
+                {/* Phones: the rest of the fest is one swipe up (or a tap here). Directions and the calendar file are in
+                    the footer's Venue column. */}
+                <div className="sm:hidden pointer-events-auto">
                   <button type="button" onClick={explore} className="swipe-cue mx-auto flex flex-col items-center gap-0.5" aria-label="Explore the fest">
                     <ChevronRight className="w-5 h-5 -rotate-90 text-amber-300" aria-hidden="true" />
                     <span className="hud-lbl text-[10px]"><span className="hud-dia" aria-hidden="true" />Swipe up to explore</span>
@@ -8213,7 +8305,7 @@ export default function App() {
              left clear for the robot) and, scrolling down, the full briefing of its events (tabs when it has more
              than one). */
           <section key={active.key} className="leader-page">
-            <div className="relative min-h-[calc(100svh-5rem)] px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-8 pb-28 lg:pb-24 flex flex-col">
+            <div className="relative min-h-[calc(100svh-5rem)] px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-8 pb-4 lg:pb-24 flex flex-col">
               <div className="flex-1 grid lg:grid-cols-[minmax(0,26rem)_1fr_19rem] gap-8 items-center">
                 {/* Left: who this leader is */}
                 <div className="space-y-5 hero-in" style={{ animationDelay: introDelay(0) }}>
@@ -8271,7 +8363,7 @@ export default function App() {
             {/* The briefing: every detail of the event, right on the page. With several events, the choices run
                 down the left of the briefing (day order), so switching never needs a scroll back up. */}
             <div id="briefing" className="brief-sec relative scroll-mt-20">
-              <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-16 pb-6">
+              <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-10 lg:pt-16 pb-28 lg:pb-6">
                 <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-5" style={{ ['--c' as string]: CURSOR_HEX[active.theme] } as React.CSSProperties}>
                   <span className="pass-hatch shrink-0 hidden sm:block" style={{ ['--c' as string]: CURSOR_HEX[active.theme] }} aria-hidden="true" />
                   <h2 className="text-lg sm:text-xl font-black uppercase tracking-wide text-white sm:whitespace-nowrap" style={{ fontStretch: '110%' }}>
@@ -8669,12 +8761,10 @@ export default function App() {
           {/* The name, as big as the page is wide: brushed silver fading into the dark, '27 in gold */}
           <div className="ft-mark mt-14 sm:mt-16 select-none" aria-hidden="true">
             <span className="ft-mark-a">OP</span>
-            {/* The T: four armour plates that sit together as a plain T. Every few seconds they transform (split,
-                the crest wings swing out, an energon core flares, the outline glitches) and lock back into a T. */}
+            {/* The T: a plain T that charges with energon every few seconds: light rises through it from the
+                foot, sparks crack at the crossbar tips and the outline flares as it fills, then it drains away. */}
             <svg className="ft-t" viewBox="0 0 95 138" aria-hidden="true">
               <defs>
-                {/* plates are solid silver (so where they overlap there is no seam); the fade into the dark is
-                    one mask over the whole letter, matching the text's gradient */}
                 <linearGradient id="ftTSilver" gradientUnits="userSpaceOnUse" x1="0" y1="-38" x2="0" y2="180">
                   <stop offset="0" stopColor="#f8fafc" />
                   <stop offset=".40" stopColor="#cbd5e1" />
@@ -8690,31 +8780,25 @@ export default function App() {
                 <mask id="ftTFade" maskUnits="userSpaceOnUse" x="-30" y="-40" width="155" height="225">
                   <rect x="-30" y="-40" width="155" height="225" fill="url(#ftTFadeG)" />
                 </mask>
-                <linearGradient id="ftTCore" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id="ftTCharge" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0" stopColor="#fef3c7" />
-                  <stop offset="1" stopColor="#f59e0b" />
+                  <stop offset=".35" stopColor="#facc15" />
+                  <stop offset="1" stopColor="#22d3ee" />
                 </linearGradient>
-                <g id="ftTShape">
-                  <polygon points="2,0 93,0 93,32 65.5,32 65.5,138 29.5,138 29.5,32 2,32" />
-                </g>
+                <clipPath id="ftTClip"><polygon points="2,0 93,0 93,32 65.5,32 65.5,138 29.5,138 29.5,32 2,32" /></clipPath>
               </defs>
-              {/* glitch ghosts: energon cyan and Decepticon red, split sideways while it transforms */}
-              <use href="#ftTShape" className="ft-t-ghost ft-t-ghost-c" fill="#22d3ee" mask="url(#ftTFade)" />
-              <use href="#ftTShape" className="ft-t-ghost ft-t-ghost-r" fill="#ef4444" mask="url(#ftTFade)" />
               <g mask="url(#ftTFade)">
-              <g className="ft-t-body">
-                {/* at rest: one solid T (no seams); the plates take over only while it transforms */}
-                <use href="#ftTShape" className="ft-t-solid" fill="url(#ftTSilver)" />
-                <g className="ft-t-plates">
-                <polygon className="ft-t-wl" points="2,0 47.75,0 47.75,32 2,32" fill="url(#ftTSilver)" />
-                <polygon className="ft-t-wr" points="47.25,0 93,0 93,32 47.25,32" fill="url(#ftTSilver)" />
-                <polygon className="ft-t-up" points="29.5,31.5 65.5,31.5 65.5,85.5 29.5,85.5" fill="url(#ftTSilver)" />
-                <polygon className="ft-t-lo" points="29.5,85 65.5,85 65.5,138 29.5,138" fill="url(#ftTSilver)" />
-                <polygon className="ft-t-slit" points="45.5,44 49.5,44 49.5,72 47.5,76 45.5,72" fill="#03050b" />
-                <polygon className="ft-t-core" points="41,24 54,24 54,32 47.5,42 41,32" fill="url(#ftTCore)" />
+                <polygon points="2,0 93,0 93,32 65.5,32 65.5,138 29.5,138 29.5,32 2,32" fill="url(#ftTSilver)" />
+                <g clipPath="url(#ftTClip)">
+                  <g className="ft-t-fill">
+                    <rect x="0" y="0" width="95" height="138" fill="url(#ftTCharge)" />
+                    <rect x="0" y="0" width="95" height="3" fill="#ffffff" />
+                  </g>
                 </g>
               </g>
-              </g>
+              <polygon className="ft-t-edge" points="2,0 93,0 93,32 65.5,32 65.5,138 29.5,138 29.5,32 2,32" fill="none" stroke="#fde68a" strokeWidth="2" />
+              <circle className="ft-t-spark" cx="2" cy="16" r="5" fill="#fef3c7" />
+              <circle className="ft-t-spark ft-t-spark-r" cx="93" cy="16" r="5" fill="#fef3c7" />
             </svg>
             <span className="ft-mark-a">IMUS</span> <span className="ft-mark-b">'27</span>
           </div>
