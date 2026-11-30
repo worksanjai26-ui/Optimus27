@@ -4909,6 +4909,9 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background:
     linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px),
     linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b); }
+/* Google's G on a small white chamfered badge inside a gold key */
+.g-badge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; background: #fff;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); box-shadow: inset 0 -1px 0 rgba(0,0,0,.15); }
 /* steel plate: 1px cyan edge (outer layer) around a gunmetal face */
 .tfb-steel { padding: 1px; color: #e2e8f0; font-family: 'IBM Plex Mono', ui-monospace, monospace;
   background: linear-gradient(135deg, #22d3ee, rgba(34,211,238,.25) 45%, #67e8f9); }
@@ -6002,6 +6005,18 @@ const openStaffPage = (hash: '#scan' | '#admin') => {
   window.location.reload();
 };
 
+// The Google "G" in its own colours, on a small white chamfered badge, for the sign-in key.
+const GoogleMark = () => (
+  <span className="g-badge" aria-hidden="true">
+    <svg viewBox="0 0 48 48" className="w-[18px] h-[18px]">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  </span>
+);
+
 function MyPassPage({ profile, onProfile, authUser, authReady }: {
   profile: Profile | null; onProfile: (p: Profile | null) => void;
   authUser: AuthUser | null; authReady: boolean;
@@ -6165,7 +6180,7 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
           </div>
         </div>
       ) : BACKEND_ENABLED ? (
-        <div className="max-w-xl mx-auto rounded-3xl tf-plate bg-slate-900/90 border border-slate-800 p-6 sm:p-8 space-y-5">
+        <div className="max-w-xl mx-auto rounded-3xl tf-plate bg-slate-950/90 border border-amber-400/30 p-6 sm:p-8 space-y-5">
           {!authReady ? (
             <p className="text-center text-sm font-mono text-slate-400">Checking your sign-in…</p>
           ) : !authUser ? (
@@ -6174,9 +6189,9 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
                 type="button"
                 onClick={googleSignIn}
                 disabled={busy}
-                className="w-full py-3.5 rounded-xl bg-white text-slate-900 text-xs font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-60"
+                className="tfb tfb-gold w-full py-3.5 text-xs tracking-[0.18em] gap-3 disabled:opacity-60"
               >
-                <span className="text-base leading-none font-black">G</span> {busy ? 'OPENING GOOGLE…' : 'SIGN IN WITH GOOGLE'}
+                <GoogleMark /> {busy ? 'OPENING GOOGLE…' : 'SIGN IN WITH GOOGLE'}
               </button>
               <label className="flex items-center justify-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
                 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="w-4 h-4 accent-amber-400" />
@@ -6222,10 +6237,10 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
           <button
             type="button"
             disabled
-            className="w-full py-3.5 rounded-xl bg-white/90 text-slate-500 text-xs font-black tracking-widest flex items-center justify-center gap-2 cursor-not-allowed"
+            className="tfb tfb-gold w-full py-3.5 text-xs tracking-[0.18em] gap-3 opacity-60 cursor-not-allowed"
             title="Google sign-in arrives with the backend"
           >
-            <span className="text-base leading-none">G</span> SIGN IN WITH GOOGLE · COMING SOON
+            <GoogleMark /> SIGN IN WITH GOOGLE · COMING SOON
           </button>
           <div className="flex items-center gap-3 text-[10px] font-mono tracking-widest text-slate-500">
             <span className="h-px flex-1 bg-slate-800" /> FOR NOW, ENTER YOUR DETAILS <span className="h-px flex-1 bg-slate-800" />
