@@ -4560,14 +4560,20 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
     setBusy(false);
   };
 
+  const feedbackComplete = !!fb.rating && !!fb.bestEvent && !!fb.liked.trim() && !!fb.improve.trim() && !!fb.recommend;
+
   const sendFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pending) return;
+    // Every question must be answered before the certificates are made (the server checks the same).
     if (!fb.rating) { window.alert('Please rate OPTIMUS \'27 from 1 to 5 stars.'); return; }
+    if (!fb.bestEvent) { window.alert('Please pick your favourite event.'); return; }
+    if (!fb.liked.trim()) { window.alert('Please tell us what you liked most.'); return; }
+    if (!fb.improve.trim()) { window.alert('Please tell us what we can do better.'); return; }
     if (!fb.recommend) { window.alert('Please say whether you would recommend OPTIMUS to a friend.'); return; }
     setBusy(true);
     try {
-      const claim = await submitFeedback(pending.optimus_id, pending.name, { ...fb, recommend: fb.recommend });
+      const claim = await submitFeedback(pending.optimus_id, pending.name, { ...fb, liked: fb.liked.trim(), improve: fb.improve.trim(), recommend: fb.recommend });
       setPending(null);
       await issue(claim);
     } catch (err) {
@@ -4669,7 +4675,7 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
           <p className="text-xs font-mono text-amber-300">{pending.optimus_id} · {pending.passes.map((p) => PASSES.find((x) => x.id === p)?.name ?? p).join(' + ')}</p>
         </div>
         <fieldset>
-          <legend className="text-xs font-mono font-bold tracking-widest text-slate-400 mb-1.5">OVERALL, HOW WAS OPTIMUS '27?</legend>
+          <legend className="text-xs font-mono font-bold tracking-widest text-slate-400 mb-1.5">OVERALL, HOW WAS OPTIMUS '27? <span className="text-rose-400">*</span></legend>
           <div className="flex gap-2" role="radiogroup">
             {[1, 2, 3, 4, 5].map((n) => (
               <button
@@ -4687,29 +4693,29 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
           </div>
         </fieldset>
         <div>
-          <label htmlFor="fb-best" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">FAVOURITE EVENT (OPTIONAL)</label>
+          <label htmlFor="fb-best" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">FAVOURITE EVENT <span className="text-rose-400">*</span></label>
           <select
             id="fb-best"
             value={fb.bestEvent}
             onChange={(e) => setFb((f) => ({ ...f, bestEvent: e.target.value }))}
             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400"
           >
-            <option value="">—</option>
+            <option value="" disabled>Choose an event</option>
             {ALL_EVENTS.map((ev) => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
           </select>
         </div>
         <div>
-          <label htmlFor="fb-liked" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">WHAT DID YOU LIKE MOST?</label>
-          <textarea id="fb-liked" rows={3} maxLength={1000} value={fb.liked} onChange={(e) => setFb((f) => ({ ...f, liked: e.target.value }))}
+          <label htmlFor="fb-liked" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">WHAT DID YOU LIKE MOST? <span className="text-rose-400">*</span></label>
+          <textarea id="fb-liked" rows={3} maxLength={1000} required value={fb.liked} onChange={(e) => setFb((f) => ({ ...f, liked: e.target.value }))}
             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400" />
         </div>
         <div>
-          <label htmlFor="fb-improve" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">WHAT CAN WE DO BETTER?</label>
-          <textarea id="fb-improve" rows={3} maxLength={1000} value={fb.improve} onChange={(e) => setFb((f) => ({ ...f, improve: e.target.value }))}
+          <label htmlFor="fb-improve" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">WHAT CAN WE DO BETTER? <span className="text-rose-400">*</span></label>
+          <textarea id="fb-improve" rows={3} maxLength={1000} required value={fb.improve} onChange={(e) => setFb((f) => ({ ...f, improve: e.target.value }))}
             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400" />
         </div>
         <fieldset>
-          <legend className="text-xs font-mono font-bold tracking-widest text-slate-400 mb-1.5">WOULD YOU RECOMMEND OPTIMUS TO A FRIEND?</legend>
+          <legend className="text-xs font-mono font-bold tracking-widest text-slate-400 mb-1.5">WOULD YOU RECOMMEND OPTIMUS TO A FRIEND? <span className="text-rose-400">*</span></legend>
           <div className="grid grid-cols-3 gap-2">
             {(['yes', 'maybe', 'no'] as const).map((v) => (
               <label key={v} className={`text-center py-2.5 rounded-xl border text-xs font-mono font-bold tracking-widest cursor-pointer ${fb.recommend === v ? 'border-cyan-400 bg-cyan-400/15 text-cyan-200' : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'}`}>
@@ -4721,10 +4727,10 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
         </fieldset>
         <button
           type="submit"
-          disabled={busy}
+          disabled={busy || !feedbackComplete}
           className="w-full py-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 hover:from-amber-300 hover:to-yellow-400 text-black text-xs font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-60"
         >
-          <Award className="w-4 h-4" /> {busy ? 'CREATING CERTIFICATES…' : 'SUBMIT & GET CERTIFICATES'}
+          <Award className="w-4 h-4" /> {busy ? 'CREATING CERTIFICATES…' : feedbackComplete ? 'SUBMIT & GET CERTIFICATES' : 'ANSWER ALL QUESTIONS TO CONTINUE'}
         </button>
         <button type="button" onClick={() => setPending(null)} disabled={busy} className="w-full text-xs font-mono text-slate-400 hover:text-white">
           Not you? Change the details

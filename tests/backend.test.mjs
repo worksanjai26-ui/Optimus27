@@ -401,7 +401,7 @@ test('coordinator flow: look up the QR, then YES or NO', async () => {
 
 test('certificates: ID and name must match, feedback comes first, and the events follow the passes held', async () => {
   const claim = (id, name, who = null) => rpc(who, 'claim_certificates', id, name);
-  const feedback = (id, name, who = null, best = '') => rpc(who, 'submit_feedback', id, name, 5, best, 'The workshops', 'More food stalls', 'yes');
+  const feedback = (id, name, who = null, best = 'paper') => rpc(who, 'submit_feedback', id, name, 5, best, 'The workshops', 'More food stalls', 'yes');
   const ids = (r) => r.events.map((e) => e.event_id).sort();
 
   // closed until Feb 7, 2027 (India time) for participants; admins can try it early
@@ -463,13 +463,19 @@ test('certificates: ID and name must match, feedback comes first, and the events
 
 test('feedback: answers are checked, kept once, and only admins can read them', async () => {
   const id = await idOf('eli');
-  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 0, '', '', '', 'yes'), /1 to 5 stars/);
-  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, '', '', '', 'perhaps'), /recommend/);
-  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, '', 'x'.repeat(1001), '', 'yes'), /under 1000/);
+  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 0, 'paper', 'a', 'b', 'yes'), /1 to 5 stars/);
+  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, 'paper', 'a', 'b', 'perhaps'), /recommend/);
+  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, 'paper', 'a', 'b', null), /recommend/);
+  // every question is required (blank or only spaces does not count)
+  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, '', 'a', 'b', 'yes'), /favourite event/);
+  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, null, 'a', 'b', 'yes'), /favourite event/);
+  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, 'paper', '   ', 'b', 'yes'), /liked most/);
+  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, 'paper', 'a', '', 'yes'), /do better/);
+  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, 'paper', 'x'.repeat(1001), 'b', 'yes'), /under 1000/);
   // the favourite event must be a real event
-  await fails(rpc(null, 'submit_feedback', await idOf('dev'), 'DEV P', 4, 'nope', '', '', 'yes'), /favourite event/);
+  await fails(rpc(null, 'submit_feedback', await idOf('dev'), 'DEV P', 4, 'nope', 'a', 'b', 'yes'), /favourite event/);
   // a second answer does not replace the first
-  await rpc(null, 'submit_feedback', id, 'ELI M', 1, '', 'changed', 'changed', 'no');
+  await rpc(null, 'submit_feedback', id, 'ELI M', 1, 'gaming', 'changed', 'changed', 'no');
 
   await fails(rpc('asha', 'admin_list_feedback'), /Not allowed/);
   await fails(rpc(null, 'admin_list_feedback'), /permission denied/);

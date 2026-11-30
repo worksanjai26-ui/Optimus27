@@ -687,7 +687,7 @@ begin
 end $$;
 
 -- The feedback form. Checks the same details as claim_certificates and that the participant holds a pass,
--- saves the answers (the first answer stands) and returns the certificate claim.
+-- requires every answer, saves the answers (the first answer stands) and returns the certificate claim.
 create or replace function public.submit_feedback(
   p_optimus_id text, p_name text, p_rating int, p_best_event text, p_liked text, p_improve text, p_recommend text
 ) returns jsonb
@@ -700,9 +700,13 @@ begin
   if cardinality(v_passes) = 0 then raise exception 'This Optimus ID has no registered pass, so there is no certificate.'; end if;
   if p_rating is null or p_rating not between 1 and 5 then raise exception 'Rate the fest from 1 to 5 stars.'; end if;
   if coalesce(p_recommend, '') not in ('yes', 'maybe', 'no') then raise exception 'Say whether you would recommend OPTIMUS to a friend.'; end if;
+  -- Every question is required.
+  if btrim(coalesce(p_best_event, '')) = '' then raise exception 'Pick your favourite event.'; end if;
+  if btrim(coalesce(p_liked, '')) = '' then raise exception 'Tell us what you liked most.'; end if;
+  if btrim(coalesce(p_improve, '')) = '' then raise exception 'Tell us what we can do better.'; end if;
   if length(coalesce(p_liked, '')) > 1000 or length(coalesce(p_improve, '')) > 1000 then raise exception 'Keep each answer under 1000 characters.'; end if;
   select coalesce(array_agg(e.id order by e.day, e.id), '{}') into v_events from public.cert_events(v_p.user_id) e;
-  if nullif(p_best_event, '') is not null and not exists (select 1 from public.events where id = p_best_event) then
+  if not exists (select 1 from public.events where id = p_best_event) then
     raise exception 'Pick your favourite event from the list.';
   end if;
   insert into public.feedback (user_id, optimus_id, name, passes, events, rating, best_event, liked, improve, recommend)

@@ -133,6 +133,9 @@ export const createMock = () => {
           const rating = Number(a.p_rating);
           if (!(rating >= 1 && rating <= 5)) return fail('Rate the fest from 1 to 5 stars.');
           if (!['yes', 'maybe', 'no'].includes(String(a.p_recommend))) return fail('Say whether you would recommend OPTIMUS to a friend.');
+          if (!EVENT_SCHEDULE[String(a.p_best_event ?? '')]) return fail('Pick your favourite event.');
+          if (!String(a.p_liked ?? '').trim()) return fail('Tell us what you liked most.');
+          if (!String(a.p_improve ?? '').trim()) return fail('Tell us what we can do better.');
           if (!feedback.some((f) => f.optimus_id === id && f.name === nm)) {
             feedback.unshift({
               optimus_id: id, name: nm, email: who.profile.email, college: who.profile.college, passes, events: events.map((e) => e.event_id),
