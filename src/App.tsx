@@ -4228,8 +4228,9 @@ const loadImage = (src: string) => new Promise<HTMLImageElement | null>((res) =>
   im.src = src;
 });
 
-// Draws one event's certificate onto a 2000×1414 canvas (A4 landscape ratio).
-async function drawCertificate(name: string, id: string, eventTitle: string) {
+// The built-in certificate (used for an event with no uploaded design), on a 2000×1414 canvas (A4 landscape
+// ratio). Like the uploaded designs, it prints only the participant's name.
+async function drawCertificate(name: string) {
   const W = 2000, H = 1414;
   const cv = document.createElement('canvas');
   cv.width = W;
@@ -4333,25 +4334,11 @@ async function drawCertificate(name: string, id: string, eventTitle: string) {
   g.strokeStyle = 'rgba(148,163,184,0.5)';
   g.beginPath(); g.moveTo(W / 2 - 520, 740); g.lineTo(W / 2 + 520, 740); g.stroke();
 
-  spaced(8);
-  g.font = "600 28px 'IBM Plex Mono', monospace";
-  g.fillStyle = '#facc15';
-  g.fillText(`OPTIMUS ID · ${id}`, W / 2, 792);
-
   spaced(1);
   g.font = "400 34px 'Inter', sans-serif";
   g.fillStyle = '#cbd5e1';
-  g.fillText('has participated in', W / 2, 880);
-  // The event this certificate is for.
-  spaced(6);
-  fit(eventTitle, 700, "'Inter', sans-serif", 50, 30, W - 500);
-  g.fillStyle = '#facc15';
-  g.fillText(eventTitle, W / 2, 950);
-  spaced(1);
-  g.font = "400 34px 'Inter', sans-serif";
-  g.fillStyle = '#cbd5e1';
-  g.fillText("at OPTIMUS '27, the National Level Techno Fest held at KPR Institute of", W / 2, 1020);
-  g.fillText('Engineering and Technology, Coimbatore, on 5 – 6 February 2027.', W / 2, 1068);
+  g.fillText("has participated in OPTIMUS '27, the National Level Techno Fest held at KPR Institute of", W / 2, 860);
+  g.fillText('Engineering and Technology, Coimbatore, on 5 – 6 February 2027.', W / 2, 912);
 
   // Signature lines
   spaced(6);
@@ -4484,7 +4471,7 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
       const pages: CertPage[] = [];
       for (let i = 0; i < events.length; i++) {
         const ev = events[i], t = tpls[i];
-        const cv = t ? await drawOnTemplate(t.img, t.layout, { name: nm }) : await drawCertificate(nm, id, ev.title);
+        const cv = t ? await drawOnTemplate(t.img, t.layout, { name: nm }) : await drawCertificate(nm);
         // Encoded once: the preview image, this event's PDF and the all-in-one PDF share the bytes.
         const page = await certificatePage(cv);
         pages.push(page);
