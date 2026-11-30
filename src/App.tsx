@@ -5075,10 +5075,12 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 /* Big condensed gold-to-ember numbers, the same gradient as the section headlines (KEY DATES etc.) */
 .faq-num { flex-shrink: 0; width: 2.5rem; font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; font-size: 2.4rem;
   line-height: .9; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
-  background: linear-gradient(180deg, #fde047 0%, #fbbf24 45%, #f97316 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-  opacity: .85; transition: opacity .3s ease, filter .3s ease; }
-.faq-item:hover .faq-num { opacity: 1; }
-.faq-item.is-open .faq-num { opacity: 1; filter: drop-shadow(0 0 10px rgba(251,191,36,.45)); }
+  /* closed: dim steel; only the open question's number lights up in gold */
+  background: linear-gradient(180deg, #64748b 0%, #475569 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  transition: filter .3s ease; }
+.faq-item:hover .faq-num { background-image: linear-gradient(180deg, #94a3b8 0%, #64748b 100%); }
+.faq-item.is-open .faq-num { background-image: linear-gradient(180deg, #fde047 0%, #fbbf24 45%, #f97316 100%);
+  filter: drop-shadow(0 0 10px rgba(251,191,36,.45)); }
 @media (min-width: 640px) { .faq-num { width: 3.1rem; font-size: 3rem; } }
 .faq-key { --c: 8px; position: relative; flex: none; width: 36px; height: 36px; color: #cbd5e1;
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
