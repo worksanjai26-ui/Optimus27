@@ -135,7 +135,7 @@ export const fetchMyPass = async (): Promise<MyPassData> => {
   };
 };
 
-/** A freshly signed QR payload (valid for two minutes). */
+/** The person's signed QR payload: one permanent code for the gate and every booked event. */
 export const fetchQrToken = () => rpc<string>('qr_token');
 
 /* -------------------------------- scanning ----------------------------- */

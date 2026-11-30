@@ -84,6 +84,7 @@ test('Optimus IDs are random 1001-9999, issued once, never shared, and names mus
   assert.equal((await rpc('asha', 'issue_optimus_id', 'SOMEONE ELSE', '1234567', 'X')).optimus_id, ids[0]);
   await addUser('zed', 'zed@x.test');
   await fails(rpc('zed', 'issue_optimus_id', 'lower case', '9876543210', 'KPR'), /CAPITAL/);
+  await fails(rpc('zed', 'issue_optimus_id', 'ZED Z', '12', 'KPR'), /mobile number/);   // phone: 10 digits (or +91 and 10)
   await fails(as(null, `select public.issue_optimus_id('A','1','K')`), /permission denied/);   // signed-out callers cannot call it
 });
 
@@ -126,21 +127,22 @@ test('strangers see nothing; people see only their own rows; admins see all', as
   await fails(as('asha', 'select * from public.staff where email = $1', ['x']).then(() => as('asha', `insert into public.staff values ('asha@x.test','admin','{}')`)), /row-level security/);
 });
 
-test('hackathon: team of 2-4, names must match, one team per person', async () => {
+test('hackathon: team of 3-4, names must match, one team per person', async () => {
   const [b, c] = [await idOf('ben'), await idOf('cara')];
   assert.deepEqual(await rpc('asha', 'check_members', 'hackathon', JSON.stringify([{ id: b, name: 'BEN K' }, { id: c, name: 'WRONG' }, { id: 'nope', name: '' }])),
     ['ok', 'name-mismatch', 'bad-format']);
-  await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Solo', '[]', null), /2 to 4/);
-  await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Bad', JSON.stringify([{ id: b, name: 'NOT BEN' }]), null), /do not match/);
+  await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Solo', '[]', null), /3 or 4/);
+  await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Duo', JSON.stringify([{ id: b, name: 'BEN K' }]), null), /3 or 4/);
+  await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'Bad', JSON.stringify([{ id: b, name: 'NOT BEN' }, { id: c, name: 'CARA S' }]), null), /do not match/);
   await fails(rpc('asha', 'submit_registration', 'hackathon', null, 'X', JSON.stringify([{ id: b, name: 'BEN K' }]), null), /team name/);
   const reg = await rpc('asha', 'submit_registration', 'hackathon', null, 'Cyber Knights', JSON.stringify([{ id: b, name: 'BEN K' }, { id: c, name: 'CARA S' }]), null);
-  assert.equal(reg.amount, 1500);   // price is worked out on the server: 3 x 500
+  assert.equal(reg.amount, 1497);   // price is worked out on the server: 3 x 499
   assert.equal((await as('ben', 'select * from public.registrations')).length, 1);   // a member can see the team
   assert.equal((await as('dev', 'select * from public.registrations')).length, 0);
   // ben is already in a team: neither he nor anyone adding him can double-book
   assert.deepEqual(await rpc('dev', 'check_members', 'hackathon', JSON.stringify([{ id: b, name: 'BEN K' }])), ['busy']);
-  await fails(rpc('dev', 'submit_registration', 'hackathon', null, 'Other', JSON.stringify([{ id: b, name: 'BEN K' }]), null), /already in a team/);
-  await fails(rpc('ben', 'submit_registration', 'hackathon', null, 'Again', JSON.stringify([{ id: await idOf('dev'), name: 'DEV P' }]), null), /already in a team/);
+  await fails(rpc('dev', 'submit_registration', 'hackathon', null, 'Other', JSON.stringify([{ id: b, name: 'BEN K' }, { id: await idOf('eli'), name: 'ELI M' }]), null), /already in a team/);
+  await fails(rpc('ben', 'submit_registration', 'hackathon', null, 'Again', JSON.stringify([{ id: await idOf('dev'), name: 'DEV P' }, { id: await idOf('eli'), name: 'ELI M' }]), null), /already in a team/);
   // every member is booked into the hackathon
   const mine = await rpc('cara', 'my_pass');
   assert.deepEqual(mine.events.map((e) => e.event_id), ['hackathon']);
@@ -148,27 +150,27 @@ test('hackathon: team of 2-4, names must match, one team per person', async () =
 
 test('one-day pass: pick events on your day, one of each kind', async () => {
   await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, []), /Pick the events/);
-  await fails(rpc('dev', 'submit_registration', 'oneday', null, null, null, ['paper']), /Choose your day/);
-  await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['poster']), /chosen day/);
-  await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['paper', 'project']), /at most 1 presentation/);
+  await fails(rpc('dev', 'submit_registration', 'oneday', null, null, null, ['poster']), /Choose your day/);
+  await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['paper']), /chosen day/);
+  await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['poster', 'presentation-4']), /at most 1 presentation/);
   await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['hackathon']), /not available/);
-  await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, JSON.stringify([{ id: 'x', name: 'y' }]), ['paper']), /Only the hackathon/);
-  const reg = await rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['paper', 'workshop-core', 'quiz-fun']);
-  assert.equal(reg.amount, 300);
+  await fails(rpc('dev', 'submit_registration', 'oneday', 0, null, JSON.stringify([{ id: 'x', name: 'y' }]), ['poster']), /Only the hackathon/);
+  const reg = await rpc('dev', 'submit_registration', 'oneday', 0, null, null, ['poster', 'workshop-core', 'quiz-fun']);
+  assert.equal(reg.amount, 299);
   const mine = await rpc('dev', 'my_pass');
-  assert.deepEqual(mine.events.map((e) => e.event_id).sort(), ['paper', 'quiz-fun', 'workshop-core']);
-  await fails(rpc('dev', 'submit_registration', 'twoday', null, null, null, ['paper']), /already hold a fest pass/);
+  assert.deepEqual(mine.events.map((e) => e.event_id).sort(), ['poster', 'quiz-fun', 'workshop-core']);
+  await fails(rpc('dev', 'submit_registration', 'twoday', null, null, null, ['poster']), /already hold a fest pass/);
 });
 
 test('two-day pass: two of each kind; exclusive: everything but the hackathon', async () => {
-  await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['paper', 'project', 'poster']), /at most 2 presentation/);
-  const two = await rpc('eli', 'submit_registration', 'twoday', null, null, null, ['paper', 'poster', 'gaming', 'quiz-fun', 'workshop-core', 'workshop-track-2']);
-  assert.equal(two.amount, 400);
+  await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'presentation-4', 'paper']), /at most 2 presentation/);
+  const two = await rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'paper', 'gaming', 'quiz-fun', 'workshop-core', 'workshop-track-2']);
+  assert.equal(two.amount, 399);
   await addUser('fay', 'fay@x.test');
   await rpc('fay', 'issue_optimus_id', 'FAY T', '9876543210', 'KPR');
   const ex = await rpc('fay', 'submit_registration', 'exclusive', null, null, null, null);
-  assert.equal(ex.amount, 500);
-  assert.equal((await rpc('fay', 'my_pass')).events.length, 9);
+  assert.equal(ex.amount, 499);
+  assert.equal((await rpc('fay', 'my_pass')).events.length, 9);   // every event but the hackathon (2 workshops)
 });
 
 test('admin delete frees the places again', async () => {
@@ -177,20 +179,22 @@ test('admin delete frees the places again', async () => {
   await rpc('admin', 'admin_delete_registration', reg);
   assert.deepEqual(await rpc('dev', 'check_members', 'hackathon', JSON.stringify([{ id: await idOf('ben'), name: 'BEN K' }])), ['ok']);
   // put the team back for the scanning tests below
-  await rpc('asha', 'submit_registration', 'hackathon', null, 'Cyber Knights', JSON.stringify([{ id: await idOf('ben'), name: 'BEN K' }]), null);
+  await rpc('asha', 'submit_registration', 'hackathon', null, 'Cyber Knights', JSON.stringify([{ id: await idOf('ben'), name: 'BEN K' }, { id: await idOf('cara'), name: 'CARA S' }]), null);
 });
 
-test('QR tokens: signed, short-lived, and the scan rules hold', async () => {
+test('QR tokens: one permanent signed code, and the scan rules hold', async () => {
   const token = await rpc('dev', 'qr_token');
-  assert.match(token, /^OPTIMUS27\|OPT27-\d{4}\|\d+\|[A-Z0-9,]*\|[0-9a-f]{20}$/);
-  // the QR itself carries the booked events (dev booked Paper, Technical Workshop, IPL Auction), in day order
-  assert.deepEqual(token.split('|')[3].split(',').sort(), ['IP', 'PA', 'W1']);
+  assert.match(token, /^OPTIMUS27\|OPT27-\d{4}\|0\|[A-Z0-9,]*\|[0-9a-f]{20}$/);
+  // the same QR every time: it never changes
+  assert.equal(await rpc('dev', 'qr_token'), token);
+  // the QR itself carries the booked events (dev booked Poster, AugmentX Workshop, IPL Auction), in day order
+  assert.deepEqual(token.split('|')[3].split(',').sort(), ['IP', 'PO', 'W1']);
   assert.equal((await rpc('ben', 'qr_token')).split('|')[3], 'HK');
 
   // only staff can scan; coordinators only their own events
   await fails(rpc('rando', 'scan', token, 'entry', null, 0), /not on the staff list/);
   await fails(rpc('dev', 'scan', token, 'entry', null, 0), /not on the staff list/);
-  await fails(rpc('quiz', 'scan', token, 'event', 'paper', 0), /not assigned/);
+  await fails(rpc('quiz', 'scan', token, 'event', 'poster', 0), /not assigned/);
 
   // forged and expired codes are refused
   const parts = token.split('|');
@@ -201,7 +205,9 @@ test('QR tokens: signed, short-lived, and the scan rules hold', async () => {
   const old = (await db.query(`select 'OPTIMUS27|' || $1 || '|' || (extract(epoch from now())::bigint - 5) || '||' ||
       substr(encode(extensions.hmac($1 || '|' || (extract(epoch from now())::bigint - 5) || '|', (select value from public.app_secrets where name = 'qr_key'), 'sha256'), 'hex'), 1, 20) as t`,
     [await idOf('dev')])).rows[0].t;
-  await fails(rpc('gate', 'scan', old, 'entry', null, 0), /expired/);
+  await fails(rpc('gate', 'scan', old, 'entry', null, 0), /expired/);   // older QRs with a real expiry still expire
+  // turning a permanent QR into some other expiry breaks the signature
+  await fails(rpc('gate', 'scan', `${parts[0]}|${parts[1]}|9999999999|${parts[3]}|${parts[4]}`, 'entry', null, 0), /not valid/);
 
   // event scan before the gate: allowed, with a warning (require_gate is off)
   const first = await rpc('quiz', 'scan', token, 'event', 'quiz-fun', 0);
@@ -216,9 +222,9 @@ test('QR tokens: signed, short-lived, and the scan rules hold', async () => {
   // an event the person never booked, and the wrong day
   assert.equal((await rpc('admin', 'scan', token, 'event', 'gaming', 0)).status, 'not-registered');
   const nr = await rpc('admin', 'scan', token, 'event', 'gaming', 0);
-  assert.deepEqual(nr.registered.sort(), ['IPL Auction', 'Paper Presentation', 'Technical Workshop']);
-  assert.equal((await rpc('admin', 'scan', token, 'event', 'paper', 1)).status, 'wrong-day');
-  assert.equal((await rpc('admin', 'scan', token, 'event', 'paper', 0)).status, 'marked');
+  assert.deepEqual(nr.registered.sort(), ['AugmentX Workshop', 'IPL Auction', 'Poster Presentation']);
+  assert.equal((await rpc('admin', 'scan', token, 'event', 'poster', 1)).status, 'wrong-day');
+  assert.equal((await rpc('admin', 'scan', token, 'event', 'poster', 0)).status, 'marked');
 
   // manual fallback by Optimus ID, flagged as manual
   const manual = await rpc('gate', 'scan', await idOf('asha'), 'entry', null, 0);
@@ -237,25 +243,25 @@ test('require_gate setting blocks event scans without gate entry', async () => {
   // asha has gate entry (manual above) but is booked only into the hackathon (day 0)
   assert.equal((await rpc('hack', 'scan', t, 'event', 'hackathon', 0)).status, 'marked');
   const e = await rpc('eli', 'qr_token');
-  assert.equal((await rpc('admin', 'scan', e, 'event', 'paper', 0)).status, 'no-gate-entry');
+  assert.equal((await rpc('admin', 'scan', e, 'event', 'poster', 0)).status, 'no-gate-entry');
   await db.exec(`update public.settings set value = 'false' where key = 'require_gate'`);
 });
 
 test('attendance shows on My Pass, undo works, and certificates follow attendance', async () => {
   const mine = await rpc('dev', 'my_pass');
   const att = Object.fromEntries(mine.events.map((e) => [e.event_id, e.attended]));
-  assert.deepEqual(att, { paper: true, 'quiz-fun': true, 'workshop-core': false });
+  assert.deepEqual(att, { poster: true, 'quiz-fun': true, 'workshop-core': false });
   assert.deepEqual(mine.entry_days, [0]);
 
-  const scanId = (await as('admin', `select id from public.attendance where kind = 'event' and event_id = 'paper'`))[0].id;
+  const scanId = (await as('admin', `select id from public.attendance where kind = 'event' and event_id = 'poster'`))[0].id;
   await fails(rpc('dev', 'undo_scan', scanId), /not on the staff list/);
   await fails(rpc('quiz', 'undo_scan', scanId), /cannot undo/);
   await rpc('admin', 'undo_scan', scanId);
-  assert.equal((await rpc('dev', 'my_pass')).events.find((e) => e.event_id === 'paper').attended, false);
+  assert.equal((await rpc('dev', 'my_pass')).events.find((e) => e.event_id === 'poster').attended, false);
   // ...and can be scanned again afterwards, leaving the voided row as a record
   const t = await rpc('dev', 'qr_token');
-  assert.equal((await rpc('admin', 'scan', t, 'event', 'paper', 0)).status, 'marked');
-  assert.equal((await as('admin', `select count(*)::int as c from public.attendance where event_id = 'paper'`))[0].c, 2);
+  assert.equal((await rpc('admin', 'scan', t, 'event', 'poster', 0)).status, 'marked');
+  assert.equal((await as('admin', `select count(*)::int as c from public.attendance where event_id = 'poster'`))[0].c, 2);
 });
 
 test('attendance-portal access by Optimus ID: admin adds and removes it, and it never opens the admin panel', async () => {
@@ -378,7 +384,7 @@ test('coordinator flow: look up the QR, then YES or NO', async () => {
   assert.equal((await as('admin', `select count(*)::int as c from public.attendance`))[0].c, before);
   assert.equal(found.name, 'DEV P');
   assert.equal(found.manual, false);
-  assert.deepEqual(found.events.map((e) => [e.event_id, e.attended]).sort(), [['paper', true], ['quiz-fun', true], ['workshop-core', false]]);
+  assert.deepEqual(found.events.map((e) => [e.event_id, e.attended]).sort(), [['poster', true], ['quiz-fun', true], ['workshop-core', false]]);
   await fails(rpc('dev', 'lookup_participant', token), /not on the staff list/);
   await fails(rpc('gate', 'lookup_participant', 'garbage'), /Unreadable/);
   assert.equal((await rpc('gate', 'lookup_participant', await idOf('dev'))).manual, true);   // typed ID
@@ -430,8 +436,8 @@ test('certificates: ID and name must match, feedback comes first, and the events
   // one-day pass: exactly the events chosen (attendance does not matter)
   const dev = await feedback(await idOf('dev'), 'DEV P', null, 'quiz-fun');
   assert.equal(dev.feedback_done, true);
-  assert.deepEqual(ids(dev), ['paper', 'quiz-fun', 'workshop-core']);
-  assert.deepEqual(ids(await claim(await idOf('dev'), 'DEV P')), ['paper', 'quiz-fun', 'workshop-core']);
+  assert.deepEqual(ids(dev), ['poster', 'quiz-fun', 'workshop-core']);
+  assert.deepEqual(ids(await claim(await idOf('dev'), 'DEV P')), ['poster', 'quiz-fun', 'workshop-core']);
 
   // two-day pass: exactly the events chosen
   const eli = await feedback(await idOf('eli'), 'ELI M', 'eli');
@@ -449,16 +455,17 @@ test('certificates: ID and name must match, feedback comes first, and the events
   assert.deepEqual(ids(await feedback(await idOf('ben'), 'BEN K')), ['hackathon']);
 
   // hackathon pass and a fest pass together: both sets
-  await rpc('ben', 'submit_registration', 'oneday', 1, null, null, ['poster', 'gaming']);
+  await rpc('ben', 'submit_registration', 'oneday', 1, null, null, ['paper', 'gaming']);
   const ben = await claim(await idOf('ben'), 'BEN K');
   assert.deepEqual(ben.passes, ['hackathon', 'oneday']);
-  assert.deepEqual(ids(ben), ['gaming', 'hackathon', 'poster']);
+  assert.deepEqual(ids(ben), ['gaming', 'hackathon', 'paper']);
 
   // no pass yet: no events, and no feedback form
-  const cara = await claim(await idOf('cara'), 'CARA S');
-  assert.deepEqual(cara.passes, []);
-  assert.deepEqual(cara.events, []);
-  await fails(feedback(await idOf('cara'), 'CARA S'), /no registered pass/);
+  await rpc('rando', 'issue_optimus_id', 'RANDO Q', '9876543210', 'KPR');
+  const rando = await claim(await idOf('rando'), 'RANDO Q');
+  assert.deepEqual(rando.passes, []);
+  assert.deepEqual(rando.events, []);
+  await fails(feedback(await idOf('rando'), 'RANDO Q'), /no registered pass/);
 });
 
 test('feedback: answers are checked, kept once, and only admins can read them', async () => {

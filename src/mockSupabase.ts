@@ -70,14 +70,14 @@ export const createMock = () => {
         s.passes.push({ pass, day: (a.p_day as number | null) ?? null, team_name: (a.p_team_name as string | null) ?? null });
         ids.forEach((id) => { if (!s.events.some((e) => e.event_id === id)) s.events.push({ event_id: id, day: EVENT_SCHEDULE[id].day, attended: false }); });
         save();
-        return ok({ id: 'mock-registration', amount: 300 });
+        return ok({ id: 'mock-registration', amount: 299 });
       }
       case 'my_pass':
         return ok({ events: [...s.events].sort((x, y) => x.day - y.day), entry_days: s.entry, passes: s.passes });
       case 'qr_token': {
         // Same shape as the real one: the booked events travel inside the QR (two-letter codes).
         const codes = s.events.map((e) => e.event_id.slice(0, 2).toUpperCase()).join(',');
-        return ok(`OPTIMUS27|OPT27-1001|${Math.floor(Date.now() / 1000) + 120}|${codes}|mockmockmockmockmock`);
+        return ok(`OPTIMUS27|OPT27-1001|0|${codes}|mockmockmockmockmock`);   // 0: never expires
       }
       case 'lookup_participant':
         return ok({
@@ -228,7 +228,7 @@ export const createMock = () => {
         return [...s.entry.map((d) => row('entry', null, d)), ...s.events.filter((e) => e.attended).map((e) => row('event', e.event_id, e.day))];
       }
       if (table === 'registrations' && s.profile) {
-        return s.passes.map((p, i) => ({ id: 'mock-' + i, created_at: new Date().toISOString(), pass: p.pass, day: p.day, team_name: p.team_name, amount: 300, leader: me, registration_members: [{ profiles: me }] }));
+        return s.passes.map((p, i) => ({ id: 'mock-' + i, created_at: new Date().toISOString(), pass: p.pass, day: p.day, team_name: p.team_name, amount: 299, leader: me, registration_members: [{ profiles: me }] }));
       }
       return single ? null : [];
     };

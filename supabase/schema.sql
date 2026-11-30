@@ -36,12 +36,12 @@ create table if not exists public.events (
 alter table public.events add column if not exists code text unique;
 insert into public.events (id, title, kind, day, code) values
   ('hackathon',        'Bumblebee Hackathon',   'hackathon',    0, 'HK'),
-  ('paper',            'Paper Presentation',    'presentation', 0, 'PA'),
-  ('project',          'Project Presentation',  'presentation', 0, 'PJ'),
-  ('poster',           'Poster Presentation',   'presentation', 1, 'PO'),
-  ('presentation-4',   'Pitch Presentation',    'presentation', 1, 'PI'),
-  ('workshop-core',    'Technical Workshop',    'workshop',     0, 'W1'),
-  ('workshop-track-2', 'Workshop - Track 2',    'workshop',     1, 'W2'),
+  ('paper',            'Paper Presentation',    'presentation', 1, 'PA'),
+  ('project',          'Project Presentation',  'presentation', 1, 'PJ'),
+  ('poster',           'Poster Presentation',   'presentation', 0, 'PO'),
+  ('presentation-4',   'Pitch Presentation',    'presentation', 0, 'PI'),
+  ('workshop-core',    'AugmentX Workshop',     'workshop',     0, 'W1'),
+  ('workshop-track-2', 'CyberMotion Workshop',  'workshop',     1, 'W2'),
   ('photography',      'Photography',           'nontech',      0, 'PH'),
   ('quiz-fun',         'IPL Auction',           'nontech',      0, 'IP'),
   ('gaming',           'Gaming Arena',          'nontech',      1, 'GM')
@@ -113,6 +113,10 @@ create table if not exists public.attendance (
   voided_by  text,
   check ((kind = 'entry' and event_id is null) or (kind = 'event' and event_id is not null))
 );
+-- Two workshops only: drop the old third track, unless someone already booked or attended it.
+delete from public.events e where e.id = 'workshop-track-3'
+  and not exists (select 1 from public.bookings b where b.event_id = e.id)
+  and not exists (select 1 from public.attendance a where a.event_id = e.id);
 -- A scan counts once; an undone (voided) scan no longer blocks a new one.
 create unique index if not exists attendance_once
   on public.attendance (user_id, kind, coalesce(event_id, ''), day) where voided_at is null;
@@ -271,7 +275,10 @@ begin
     if v_name !~ '^[A-Z][A-Z .''-]*$' or length(v_name) > 80 then
       raise exception 'Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).';
     end if;
-    if length(v_phone) < 7 or length(v_phone) > 20 then raise exception 'Please enter a valid phone number.'; end if;
+    -- a mobile number: 10 digits, or 12 with the 91 country code (spaces, dashes and + are ignored)
+    if length(v_phone) > 20 or regexp_replace(v_phone, '[^0-9]', '', 'g') !~ '^(91)?[0-9]{10}$' then
+      raise exception 'Please enter a valid 10-digit mobile number.';
+    end if;
     if length(v_college) < 2 or length(v_college) > 120 then raise exception 'Please enter your college name.'; end if;
     -- A random number from 1001 to 9999 that no current participant holds. A number is free again only
     -- once its participant is deleted. One ID is issued at a time (the lock), so two people signing up
@@ -305,7 +312,7 @@ begin
   select optimus_id into v_me from public.profiles where user_id = v_uid;
   if v_me is null then raise exception 'Get your Optimus ID first.'; end if;
   if p_pass <> 'hackathon' then return '[]'::jsonb; end if;
-  if jsonb_typeof(p_members) <> 'array' or jsonb_array_length(p_members) > 3 then raise exception 'A hackathon team has 2 to 4 members.'; end if;
+  if jsonb_typeof(p_members) <> 'array' or jsonb_array_length(p_members) > 3 then raise exception 'A hackathon team has 3 or 4 members.'; end if;
   v_seen := array[v_me];
   for m in select * from jsonb_array_elements(p_members) loop
     v_id := upper(btrim(coalesce(m ->> 'id', '')));
@@ -342,7 +349,7 @@ begin
   select * into v_me from public.profiles where user_id = v_uid;
   if not found then raise exception 'Get your Optimus ID first.'; end if;
 
-  v_price := case p_pass when 'hackathon' then 500 when 'oneday' then 300 when 'twoday' then 400 when 'exclusive' then 500 end;
+  v_price := case p_pass when 'hackathon' then 499 when 'oneday' then 299 when 'twoday' then 399 when 'exclusive' then 499 end;
   if v_price is null then raise exception 'Unknown pass.'; end if;
   v_grp := case when p_pass = 'hackathon' then 'hackathon' else 'fest' end;
   if exists (select 1 from public.registration_members where user_id = v_uid and grp = v_grp) then
@@ -355,8 +362,8 @@ begin
   if p_pass = 'hackathon' then
     v_team := btrim(coalesce(p_team_name, ''));
     if length(v_team) < 2 or length(v_team) > 40 then raise exception 'Enter a team name (2 to 40 characters).'; end if;
-    if p_members is null or jsonb_typeof(p_members) <> 'array' or jsonb_array_length(p_members) not between 1 and 3 then
-      raise exception 'A hackathon team has 2 to 4 members.';
+    if p_members is null or jsonb_typeof(p_members) <> 'array' or jsonb_array_length(p_members) not between 2 and 3 then
+      raise exception 'A hackathon team has 3 or 4 members.';
     end if;
     v_n := 1;
     for m in select * from jsonb_array_elements(p_members) loop
@@ -730,12 +737,15 @@ begin
 end $$;
 
 /* --------------------------------- QR ------------------------------- */
--- The QR holds the Optimus ID, the codes of the events the person booked, an expiry and a signature.
--- The signature covers all of it, so the events cannot be edited. It changes every minute and expires
--- after two minutes, so a screenshot is useless a few minutes later. No phone number or e-mail is inside.
+-- One QR per person for the whole fest: gate entry on both days and every event they booked. It holds the
+-- Optimus ID, the codes of the booked events, an expiry field and a signature. The signature covers all of
+-- it, so nothing in it can be edited or forged. The expiry is 0, meaning it never expires: the QR does not
+-- change, works offline and from a screenshot. (Older QRs with a real expiry time are still checked against
+-- it.) The scanner always reads the person's current bookings from the database, so an older copy of the QR
+-- still works after a booking changes. No phone number or e-mail is inside.
 create or replace function public.qr_token() returns text
 language plpgsql security definer set search_path = public, extensions as $$
-declare v_id text; v_key text; v_codes text; v_exp bigint := extract(epoch from now())::bigint + 120;
+declare v_id text; v_key text; v_codes text; v_exp bigint := 0;
 begin
   select optimus_id into v_id from public.profiles where user_id = auth.uid();
   if v_id is null then raise exception 'Get your Optimus ID first.'; end if;
@@ -760,7 +770,7 @@ begin
       raise exception 'This QR code is not valid.';
     end if;
     begin v_exp := v_parts[3]::bigint; exception when others then raise exception 'Unreadable QR code.'; end;
-    if v_exp < extract(epoch from now())::bigint then
+    if v_exp <> 0 and v_exp < extract(epoch from now())::bigint then
       raise exception 'This QR has expired. Ask the participant to reopen My Pass.';
     end if;
     v_id := v_parts[2];

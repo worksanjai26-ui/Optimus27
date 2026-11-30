@@ -21,7 +21,7 @@ public identifiers, not passwords.
 ## How attendance works
 
 1. **Register.** A participant signs in with Google, gets an Optimus ID, and registers for a pass.
-   Hackathon: team of 2-4. One-Day pass: pick one presentation, one workshop and one non-technical event on your
+   Hackathon: team of 3-4. One-Day pass: pick one presentation, one workshop and one non-technical event on your
    day. Two-Day pass: pick two of each. Exclusive: everything except the hackathon, booked automatically.
 2. **Gate.** On arrival the gate desk scans the QR on **My Pass**. That records "at the fest" for that day.
 3. **Events.** Each event's coordinator scans the QR. It only counts if the person booked that event and the
@@ -31,9 +31,10 @@ public identifiers, not passwords.
 5. **Certificates** are issued only for events with a recorded scan. Booked events without one say
    "You didn't attend this event". Winners' certificates are handed out as hard copies by the organisers.
 
-The QR holds only the Optimus ID, an expiry and a signature. It renews every minute and expires after two
-minutes, so a screenshot sent to a friend stops working almost at once. If a phone has no signal or a QR will
-not scan, the coordinator types the Optimus ID into the manual box (those scans are flagged MANUAL).
+Each person has one QR for the whole fest (gate entry and every booked event). It holds the Optimus ID, the
+booked event codes and a signature, so it cannot be forged or edited. It never expires or changes, so it works
+offline and from a screenshot; each scan shows the person's name and college for the coordinator to check, and a
+second gate scan the same day shows "already". If a QR will not scan, the coordinator types the Optimus ID into the manual box (those scans are flagged MANUAL).
 A mistaken scan can be undone; the row is kept as a record.
 
 ## One-time setup
@@ -67,15 +68,15 @@ Access is by verified Google e-mail, kept in the `staff` table. The two admins
 insert into public.staff (email, role) values ('gate.volunteer@gmail.com', 'gate');
 
 -- an event coordinator: may scan only the listed events (and mark entry)
-insert into public.staff (email, role, event_ids) values ('quiz.lead@gmail.com', 'coordinator', '{quiz-fun}');
+insert into public.staff (email, role, event_ids) values ('auction.lead@gmail.com', 'coordinator', '{quiz-fun}');
 insert into public.staff (email, role, event_ids) values ('workshops@gmail.com', 'coordinator', '{workshop-core,workshop-track-2}');
 
 -- remove someone
-delete from public.staff where email = 'quiz.lead@gmail.com';
+delete from public.staff where email = 'auction.lead@gmail.com';
 ```
 
 Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `workshop-core`, `workshop-track-2`,
-`photography`, `gaming`, `quiz-fun` (the IPL Auction; the id stayed the same when it was renamed).
+`photography`, `gaming`, `quiz-fun` (the IPL Auction; the id is kept from the earlier quiz event).
 
 ## The scanner and the admin panel
 
@@ -83,6 +84,11 @@ Event ids: `hackathon`, `paper`, `project`, `poster`, `presentation-4`, `worksho
   account, choose *Gate entry* or *Event* (and the event), pick the day, and press *Start scanning*.
 - **Admin panel:** `https://worksanjai26-ui.github.io/Optimus27/#admin`. The **EXCEL** button downloads one workbook:
   Participants, a sheet per pass, **Gate Entry** and **Event Attendance**.
+- **Chief guests and sponsors:** the **GUESTS & SPONSORS** tab of the admin panel. Add each guest (photo, name,
+  designation, label such as Chief Guest) and each sponsor (logo, name, tier, optional website), reorder them and
+  save. The first guest is the headline on the site; untick "Show on site" to keep a guest as "to be announced".
+  Pictures are shrunk in the browser before saving. They are stored in the `event_overrides` table
+  (`site:guests`, `site:sponsors`), so no extra setup is needed.
 
 ## Settings you may want to change
 

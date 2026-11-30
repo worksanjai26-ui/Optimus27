@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound, Upload, Award, MessageSquare
+  Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound, Upload, Award, MessageSquare,
+  Star, Plus, ArrowUp, ArrowDown, ImagePlus
 } from 'lucide-react';
 import { Registration, Announcement, Overrides, VisitStats, getVisitStats } from './adminData';
 import {
@@ -20,7 +21,8 @@ import { downloadWorkbook } from './exportExcel';
 import {
   HEROES, PASSES, THEME, FEST_DAYS, EDITABLE_EVENT_FIELDS, inr, EventItem, PassId,
   SOCIAL_KEY, SOCIAL_NETWORKS, SocialId, cleanSocialUrl,
-  Contact, COORDINATORS_KEY, eventCoordinatorLimit, OVERALL_STUDENTS, OVERALL_FACULTY, cleanContacts, isPhone
+  Contact, COORDINATORS_KEY, eventCoordinatorLimit, OVERALL_STUDENTS, OVERALL_FACULTY, cleanContacts, isPhone,
+  GUESTS_KEY, SPONSORS_KEY, Guest, Sponsor, GUEST_TAGS, SPONSOR_TIERS, readGuests, readSponsors, safeLink
 } from './App';
 
 /* ------------------------------------------------------------------ *
@@ -555,6 +557,204 @@ function EventsTab() {
       })}
       <SocialLinksEditor override={overrides[SOCIAL_KEY]} onSaved={reload} />
       <OverallCoordinatorsEditor override={overrides[COORDINATORS_KEY]} onSaved={reload} />
+    </div>
+  );
+}
+
+/* ======================== GUESTS & SPONSORS ======================= */
+// Pictures are shrunk in the browser before saving (they are stored with the list and every visitor loads them),
+// so a phone photo of several MB becomes a small WebP of a few tens of KB.
+const shrinkImage = async (file: File, maxW: number, maxH: number): Promise<string> => {
+  if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
+  if (file.size > 12 * 1024 * 1024) throw new Error('That image is over 12 MB.');
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, maxW / bmp.width, maxH / bmp.height);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k));
+  c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  const webp = c.toDataURL('image/webp', 0.82);
+  return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png');
+};
+const newKey = () => Math.random().toString(36).slice(2, 10);
+
+function ImagePick({ src, onPick, wide = false, label: text }: { src: string; onPick: (d: string) => void; wide?: boolean; label: string }) {
+  const [err, setErr] = useState('');
+  return (
+    <div className="space-y-1">
+      <label className={`relative flex items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-700 hover:border-amber-400/60 cursor-pointer ${wide ? 'w-36 h-20 bg-white' : 'w-24 h-32 bg-slate-950'}`}>
+        {src ? <img src={src} alt="" className={wide ? 'max-w-full max-h-full object-contain p-2' : 'w-full h-full object-cover'} />
+             : <span className="flex flex-col items-center gap-1 text-[10px] font-mono text-slate-500"><ImagePlus className="w-5 h-5" />{text}</span>}
+        <input
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            setErr('');
+            try { onPick(await shrinkImage(f, wide ? 520 : 640, wide ? 300 : 860)); } catch (x) { setErr((x as Error).message || 'Could not read that image.'); }
+          }}
+        />
+      </label>
+      {src && <button type="button" onClick={() => onPick('')} className="text-[10px] font-mono text-slate-500 hover:text-rose-400">REMOVE PICTURE</button>}
+      {err && <p className="text-[10px] font-mono text-rose-400 max-w-[9rem]">{err}</p>}
+    </div>
+  );
+}
+
+// Up / down / remove for one row of a list.
+function RowTools({ i, n, onMove, onRemove }: { i: number; n: number; onMove: (d: -1 | 1) => void; onRemove: () => void }) {
+  const b = 'p-1.5 rounded-md border border-slate-800 text-slate-400 hover:text-white disabled:opacity-30';
+  return (
+    <div className="flex sm:flex-col gap-1.5">
+      <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => onMove(-1)} className={b}><ArrowUp className="w-3.5 h-3.5" /></button>
+      <button type="button" aria-label="Move down" disabled={i === n - 1} onClick={() => onMove(1)} className={b}><ArrowDown className="w-3.5 h-3.5" /></button>
+      <button type="button" aria-label="Remove" onClick={onRemove} className={`${b} hover:text-rose-400`}><Trash2 className="w-3.5 h-3.5" /></button>
+    </div>
+  );
+}
+const move = <T,>(list: T[], i: number, d: -1 | 1) => {
+  const j = i + d;
+  if (j < 0 || j >= list.length) return list;
+  const out = [...list];
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
+};
+
+function SaveBar({ busy, msg, onSave, what }: { busy: boolean; msg: { ok: boolean; text: string } | null; onSave: () => void; what: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button onClick={onSave} disabled={busy} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50">
+        <Save className="w-3.5 h-3.5" /> {busy ? 'SAVING…' : `SAVE ${what}`}
+      </button>
+      {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
+    </div>
+  );
+}
+
+function GuestsEditor({ initial, onSaved }: { initial: Guest[]; onSaved: () => void }) {
+  const [rows, setRows] = useState<Guest[]>(initial);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const set = (i: number, patch: Partial<Guest>) => setRows((r) => r.map((g, k) => (k === i ? { ...g, ...patch } : g)));
+  const save = async () => {
+    const bad = rows.find((g) => g.revealed && !g.name.trim());
+    if (bad) { setMsg({ ok: false, text: 'A revealed guest needs a name (or untick "Show on site").' }); return; }
+    setBusy(true);
+    try {
+      if (rows.length) await remoteSaveOverride(GUESTS_KEY, { items: rows.map((g) => ({ ...g, name: g.name.trim(), role: g.role.trim(), tag: g.tag.trim() || 'Guest' })) });
+      else await remoteDeleteOverride(GUESTS_KEY);
+      setMsg({ ok: true, text: 'Saved. The site shows this the next time it is loaded.' });
+      onSaved();
+    } catch {
+      setMsg({ ok: false, text: 'Could not save. The pictures may be too large: try smaller ones.' });
+    } finally { setBusy(false); }
+  };
+  return (
+    <section className="p-5 rounded-2xl bg-slate-900 border border-amber-500/30 space-y-4">
+      <div>
+        <div className="text-[10px] font-mono tracking-widest text-slate-400">HOME PAGE · AFTER THE TIMELINE</div>
+        <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Chief guests</h2>
+        <p className="text-xs text-slate-400 mt-1">
+          The first guest is the headline. Untick "Show on site" to keep a guest as an encrypted "to be announced" card.
+          With no guests saved, the site shows five "to be announced" cards: the chief guest and four more.
+        </p>
+      </div>
+      <datalist id="guest-tags">{GUEST_TAGS.map((t) => <option key={t} value={t} />)}</datalist>
+      <div className="space-y-3">
+        {rows.map((g, i) => (
+          <div key={g.id} className="flex flex-col sm:flex-row gap-4 p-4 rounded-xl bg-slate-950 border border-slate-800">
+            <ImagePick src={g.photo} onPick={(photo) => set(i, { photo })} label="PHOTO" />
+            <div className="flex-1 grid sm:grid-cols-2 gap-3 content-start">
+              <div><label className={label}>NAME</label><input className={input} value={g.name} onChange={(e) => set(i, { name: e.target.value })} placeholder="e.g. Thiru …" /></div>
+              <div><label className={label}>LABEL</label><input className={input} list="guest-tags" value={g.tag} onChange={(e) => set(i, { tag: e.target.value })} placeholder="Chief Guest" /></div>
+              <div className="sm:col-span-2"><label className={label}>DESIGNATION</label><input className={input} value={g.role} onChange={(e) => set(i, { role: e.target.value })} placeholder="e.g. Honourable Minister for Higher Education" /></div>
+              <label className="sm:col-span-2 inline-flex items-center gap-2 text-xs font-mono text-slate-300">
+                <input type="checkbox" checked={g.revealed} onChange={(e) => set(i, { revealed: e.target.checked })} /> SHOW ON SITE (untick: "to be announced")
+              </label>
+            </div>
+            <RowTools i={i} n={rows.length} onMove={(d) => setRows((r) => move(r, i, d))} onRemove={() => setRows((r) => r.filter((_, k) => k !== i))} />
+          </div>
+        ))}
+        {!rows.length && <p className="text-xs font-mono text-slate-500">No guests saved yet.</p>}
+      </div>
+      <button type="button" onClick={() => setRows((r) => [...r, { id: newKey(), name: '', role: '', tag: r.length ? 'Guest of Honour' : 'Chief Guest', photo: '', revealed: true }])}
+        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 text-slate-300 hover:text-white text-xs font-mono">
+        <Plus className="w-3.5 h-3.5" /> ADD GUEST
+      </button>
+      <SaveBar busy={busy} msg={msg} onSave={save} what="GUESTS" />
+    </section>
+  );
+}
+
+function SponsorsEditor({ initial, onSaved }: { initial: Sponsor[]; onSaved: () => void }) {
+  const [rows, setRows] = useState<Sponsor[]>(initial);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const set = (i: number, patch: Partial<Sponsor>) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  const save = async () => {
+    const bad = rows.find((x) => !x.name.trim());
+    if (bad) { setMsg({ ok: false, text: 'Every sponsor needs a name.' }); return; }
+    const badUrl = rows.find((x) => x.url.trim() && !safeLink(x.url));
+    if (badUrl) { setMsg({ ok: false, text: `The website for ${badUrl.name} is not a valid link.` }); return; }
+    setBusy(true);
+    try {
+      if (rows.length) await remoteSaveOverride(SPONSORS_KEY, { items: rows.map((x) => ({ ...x, name: x.name.trim(), tier: x.tier.trim() || 'Partner', url: x.url.trim() ? safeLink(x.url) : '' })) });
+      else await remoteDeleteOverride(SPONSORS_KEY);
+      setMsg({ ok: true, text: 'Saved. The site shows this the next time it is loaded.' });
+      onSaved();
+    } catch {
+      setMsg({ ok: false, text: 'Could not save. The logos may be too large: try smaller ones.' });
+    } finally { setBusy(false); }
+  };
+  return (
+    <section className="p-5 rounded-2xl bg-slate-900 border border-cyan-500/30 space-y-4">
+      <div>
+        <div className="text-[10px] font-mono tracking-widest text-slate-400">HOME PAGE · AFTER THE CHIEF GUESTS</div>
+        <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Sponsors &amp; partners</h2>
+        <p className="text-xs text-slate-400 mt-1">
+          Sponsors are grouped by tier on the site, in this order: {SPONSOR_TIERS.join(', ')}; any other tier comes after.
+          Logos look best on a transparent or white background. With no sponsors saved, the site shows "slot open" cards.
+        </p>
+      </div>
+      <datalist id="sponsor-tiers">{SPONSOR_TIERS.map((t) => <option key={t} value={t} />)}</datalist>
+      <div className="space-y-3">
+        {rows.map((x, i) => (
+          <div key={x.id} className="flex flex-col sm:flex-row gap-4 p-4 rounded-xl bg-slate-950 border border-slate-800">
+            <ImagePick src={x.logo} onPick={(logo) => set(i, { logo })} wide label="LOGO" />
+            <div className="flex-1 grid sm:grid-cols-3 gap-3 content-start">
+              <div><label className={label}>NAME</label><input className={input} value={x.name} onChange={(e) => set(i, { name: e.target.value })} placeholder="Company name" /></div>
+              <div><label className={label}>TIER</label><input className={input} list="sponsor-tiers" value={x.tier} onChange={(e) => set(i, { tier: e.target.value })} placeholder="Title Sponsor" /></div>
+              <div><label className={label}>WEBSITE (OPTIONAL)</label><input className={input} type="url" inputMode="url" value={x.url} onChange={(e) => set(i, { url: e.target.value })} placeholder="https://…" spellCheck={false} autoCapitalize="none" /></div>
+            </div>
+            <RowTools i={i} n={rows.length} onMove={(d) => setRows((r) => move(r, i, d))} onRemove={() => setRows((r) => r.filter((_, k) => k !== i))} />
+          </div>
+        ))}
+        {!rows.length && <p className="text-xs font-mono text-slate-500">No sponsors saved yet.</p>}
+      </div>
+      <button type="button" onClick={() => setRows((r) => [...r, { id: newKey(), name: '', tier: 'Partner', logo: '', url: '' }])}
+        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 text-slate-300 hover:text-white text-xs font-mono">
+        <Plus className="w-3.5 h-3.5" /> ADD SPONSOR
+      </button>
+      <SaveBar busy={busy} msg={msg} onSave={save} what="SPONSORS" />
+    </section>
+  );
+}
+
+function GuestsSponsorsTab() {
+  const [overrides, setOverrides] = useState<Overrides | null>(null);
+  const [failed, setFailed] = useState(false);
+  const reload = () => remoteOverrides().then((o) => { setOverrides(o); setFailed(false); }, () => setFailed(true));
+  useEffect(() => { reload(); }, []);
+  if (failed) return <p role="alert" className="text-xs font-mono text-rose-400">Could not load the guests and sponsors. Check your connection and that this Google account is an admin.</p>;
+  if (!overrides) return <p className="text-xs font-mono text-slate-500">Loading…</p>;
+  return (
+    <div className="space-y-8">
+      <GuestsEditor initial={readGuests(overrides[GUESTS_KEY])} onSaved={reload} />
+      <SponsorsEditor initial={readSponsors(overrides[SPONSORS_KEY])} onSaved={reload} />
     </div>
   );
 }
@@ -1310,6 +1510,7 @@ const TABS = [
   { id: 'events', label: 'EVENTS', icon: Calendar },
   { id: 'certificates', label: 'CERTIFICATES', icon: Award },
   { id: 'feedback', label: 'FEEDBACK', icon: MessageSquare },
+  { id: 'guests', label: 'GUESTS & SPONSORS', icon: Star },
   { id: 'announcements', label: 'ANNOUNCEMENTS', icon: Megaphone }
 ] as const;
 
@@ -1400,6 +1601,7 @@ export default function AdminPage() {
       {tab === 'events' && <EventsTab />}
       {tab === 'certificates' && <CertificatesTab />}
       {tab === 'feedback' && <FeedbackTab />}
+      {tab === 'guests' && <GuestsSponsorsTab />}
       {tab === 'announcements' && <AnnouncementsTab />}
     </Shell>
   );
