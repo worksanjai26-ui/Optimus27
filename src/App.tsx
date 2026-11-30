@@ -4247,19 +4247,27 @@ const MOTION_CSS = `
 .ft-mark-b { background: linear-gradient(180deg, #fde68a 0%, #f59e0b 45%, rgba(180,83,9,.35) 78%, rgba(15,23,42,0) 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 
-/* The footer's T: plain most of the time; every 6 s energon rises through it from the foot, the crossbar tips
-   spark and the outline flares as it fills, then the charge drains away. */
+/* The footer's T: three armour pieces. Every 5 s the wings tilt up and out and the stem drops, energon shows
+   through the seams, then everything slams back together (small overshoot) with an outline flash and a spark. */
 .ft-t { display: inline-block; width: .475em; height: .69em; vertical-align: baseline; overflow: visible; }
-.ft-t-fill { transform-box: fill-box; transform: translateY(100%); opacity: 0; animation: ftTFill 6s cubic-bezier(.45,0,.2,1) infinite; }
-.ft-t-edge { opacity: 0; animation: ftTEdge 6s ease-out infinite; filter: drop-shadow(0 0 4px rgba(250,204,21,.9)); }
-.ft-t-spark { transform-box: fill-box; transform-origin: center; opacity: 0; animation: ftTSpark 6s ease-out infinite;
+.ft-t-wl, .ft-t-wr, .ft-t-st { transform-box: fill-box; animation: 5s cubic-bezier(.5,0,.2,1) infinite; }
+.ft-t-wl { transform-origin: 100% 100%; animation-name: ftTWl; }
+.ft-t-wr { transform-origin: 0 100%; animation-name: ftTWr; }
+.ft-t-st { transform-origin: 50% 0; animation-name: ftTSt; }
+.ft-t-core { opacity: 0; animation: ftTCore 5s ease infinite; }
+.ft-t-edge { opacity: 0; animation: ftTEdge 5s ease-out infinite; filter: drop-shadow(0 0 4px rgba(250,204,21,.9)); }
+.ft-t-spark { transform-box: fill-box; transform-origin: center; opacity: 0; animation: ftTSpark 5s ease-out infinite;
   filter: drop-shadow(0 0 6px #facc15); }
-.ft-t-spark-r { animation-delay: .08s; }
-@keyframes ftTFill { 0%, 52% { transform: translateY(100%); opacity: 0; } 54% { opacity: .95; } 74% { transform: translateY(0); opacity: .95; }
-  80% { transform: translateY(0); opacity: .95; } 92% { transform: translateY(0); opacity: 0; } 100% { transform: translateY(100%); opacity: 0; } }
-@keyframes ftTEdge { 0%, 72% { opacity: 0; } 76% { opacity: 1; } 90%, 100% { opacity: 0; } }
-@keyframes ftTSpark { 0%, 73% { opacity: 0; transform: scale(.2); } 76% { opacity: 1; transform: scale(1.4); } 82% { opacity: .7; transform: scale(.8); } 88%, 100% { opacity: 0; transform: scale(.2); } }
-@media (prefers-reduced-motion: reduce) { .ft-t-fill, .ft-t-edge, .ft-t-spark { animation: none; } }
+@keyframes ftTWl { 0%, 50% { transform: none; } 62%, 74% { transform: translate(-7px, -9px) rotate(-11deg); }
+  80% { transform: translate(1px, 1px) rotate(1deg); } 84%, 100% { transform: none; } }
+@keyframes ftTWr { 0%, 50% { transform: none; } 62%, 74% { transform: translate(7px, -9px) rotate(11deg); }
+  80% { transform: translate(-1px, 1px) rotate(-1deg); } 84%, 100% { transform: none; } }
+@keyframes ftTSt { 0%, 52% { transform: none; } 64%, 74% { transform: translateY(10px) scaleY(.94); }
+  80% { transform: translateY(-1px); } 84%, 100% { transform: none; } }
+@keyframes ftTCore { 0%, 52% { opacity: 0; } 62%, 74% { opacity: 1; } 80%, 100% { opacity: 0; } }
+@keyframes ftTEdge { 0%, 78% { opacity: 0; } 81% { opacity: 1; } 93%, 100% { opacity: 0; } }
+@keyframes ftTSpark { 0%, 78% { opacity: 0; transform: scale(.2); } 81% { opacity: 1; transform: scale(1.6); } 87% { opacity: .6; transform: scale(.8); } 93%, 100% { opacity: 0; transform: scale(.2); } }
+@media (prefers-reduced-motion: reduce) { .ft-t-wl, .ft-t-wr, .ft-t-st, .ft-t-core, .ft-t-edge, .ft-t-spark { animation: none; } }
 
 /* Chief guests: dark steel with a warm spotlight; portraits greyscale until pointed at, a scan line passing */
 .guests-sec { background: #03050b; }
@@ -4799,6 +4807,9 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .tfb-in { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; overflow: hidden;
   clip-path: polygon(calc(var(--cut) - 1px) 0, 100% 0, 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, 0 100%, 0 calc(var(--cut) - 1px));
   background: linear-gradient(180deg, rgba(103,232,249,.12) 0 1px, transparent 1px), linear-gradient(180deg, #1e293b, #0b1220); }
+/* GET OPTIMUS ID (signed out): the same gold plate as REGISTER NOW */
+.tfb-id-get { --cut: 9px; }
+.tfb-id-get .tfb-in { background: none; clip-path: none; }
 .tfb-steel:hover .tfb-in { background: linear-gradient(180deg, rgba(103,232,249,.25) 0 1px, transparent 1px), linear-gradient(180deg, #24344d, #0e1a2e); }
 /* Transformation console (first visit to a leader) */
 .hud-plate { --cut: 16px; position: relative;
@@ -4897,8 +4908,8 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   box-shadow: 0 0 0 4px rgba(251,191,36,.15), 0 0 14px rgba(251,191,36,.7); }
 .tl-when { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-size: 1.5rem; font-weight: 900; letter-spacing: .04em;
   text-transform: uppercase; color: #64748b; line-height: 1; margin-top: -2px; transition: color .3s ease; }
-.tl-compact .tl-when { font-family: ui-monospace, monospace; font-stretch: normal; font-size: .95rem; font-weight: 700; letter-spacing: .06em;
-  text-transform: none; line-height: 16px; margin-top: 0; }
+.tl-compact .tl-when { font-size: 1.25rem; letter-spacing: .03em; margin-top: -1px; }
+@media (min-width: 640px) { .tl-compact .tl-item { grid-template-columns: 12.5rem minmax(0, 1fr); } }
 .tl-item.is-on .tl-when { color: #fbbf24; }
 .tl-title { margin-top: .35rem; font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 85%; font-size: 1.35rem; line-height: 1.2;
   color: #cbd5e1; letter-spacing: .01em; transition: color .3s ease; }
@@ -4948,8 +4959,14 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .faq-item:hover { box-shadow: inset 0 0 0 1px rgba(100,116,139,.7); }
 .faq-item.is-open { background: linear-gradient(180deg, rgba(103,232,249,.22) 0 1px, transparent 1px), linear-gradient(180deg, #0f1a2b, #0a111e);
   box-shadow: inset 0 0 0 1px rgba(34,211,238,.55), inset 3px 0 0 0 #facc15, inset 0 0 40px -12px rgba(34,211,238,.35); }
-.faq-num { color: #64748b; transition: color .3s ease; }
-.faq-item.is-open .faq-num { color: #facc15; }
+/* Big condensed gold-to-ember numbers, the same gradient as the section headlines (KEY DATES etc.) */
+.faq-num { flex-shrink: 0; width: 2.5rem; font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; font-size: 2.4rem;
+  line-height: .9; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #fde047 0%, #fbbf24 45%, #f97316 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  opacity: .85; transition: opacity .3s ease, filter .3s ease; }
+.faq-item:hover .faq-num { opacity: 1; }
+.faq-item.is-open .faq-num { opacity: 1; filter: drop-shadow(0 0 10px rgba(251,191,36,.45)); }
+@media (min-width: 640px) { .faq-num { width: 3.1rem; font-size: 3rem; } }
 .faq-key { --c: 8px; position: relative; flex: none; width: 36px; height: 36px; color: #cbd5e1;
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
   background: #121b2c; box-shadow: inset 0 0 0 1px rgba(100,116,139,.6); transition: transform .35s cubic-bezier(.2,.8,.2,1), color .3s ease, box-shadow .3s ease; }
@@ -6624,9 +6641,11 @@ function TimelineSection() {
   const [tab, setTab] = useState<'events' | 'hackathon'>('events');
   const head = (n: string, label: string, title: React.ReactNode, sub: React.ReactNode) => (
     <div className="tl-head">
-      <div className="inline-flex items-center gap-3">
-        <span className="tl-num">{n}</span>
+      {/* same label as FEST PASSES / CHOOSE YOUR LEADER: gold hazard hatches either side */}
+      <div className="inline-flex items-center gap-3 sm:gap-4" data-step={n}>
+        <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
         <span className="lead-label text-xs sm:text-sm">{label}</span>
+        <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
       </div>
       <h2 className="tl-big">{title}</h2>
       <div className="tl-sub">{sub}</div>
@@ -6743,13 +6762,13 @@ function FaqSection() {
                   aria-controls={`faq-a-${i}`}
                   onClick={() => setOpen(on ? -1 : i)}
                 >
-                  <span className="faq-num font-mono text-xs sm:text-sm font-bold tracking-wider">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="faq-num">{String(i + 1).padStart(2, '0')}</span>
                   <span className="flex-1 font-semibold text-[15px] sm:text-lg text-slate-100">{f.q}</span>
                   <span className="faq-key" aria-hidden="true"><i /><i /></span>
                 </button>
                 <div id={`faq-a-${i}`} role="region" className="faq-a">
                   <div className="overflow-hidden">
-                    <p className="pl-[3.6rem] sm:pl-[4.6rem] pr-5 sm:pr-16 pb-6 text-sm sm:text-[15px] leading-relaxed text-slate-300">{f.a}</p>
+                    <p className="pl-[4.75rem] sm:pl-[6.35rem] pr-5 sm:pr-16 pb-6 text-sm sm:text-[15px] leading-relaxed text-slate-300">{f.a}</p>
                   </div>
                 </div>
               </div>
@@ -7956,7 +7975,7 @@ export default function App() {
             <button
               onClick={goMyPass}
               title={profile ? `My pass · ${profile.id}` : 'Get your Optimus ID'}
-              className={`tfb tfb-steel tfb-id group hidden md:inline-flex text-xs tracking-widest ${subPage === 'mypass' ? 'is-on' : ''}`}
+              className={`tfb ${profile ? 'tfb-steel tfb-id' : 'tfb-gold tfb-id-get'} group hidden md:inline-flex text-xs tracking-widest ${subPage === 'mypass' ? 'is-on' : ''}`}
               style={{ ['--c' as string]: CURSOR_HEX[active ? active.theme : 'amber'] }}
             >
               <span className="tfb-in gap-2 px-3 2xl:px-4 py-2.5">
@@ -8835,8 +8854,9 @@ export default function App() {
           {/* The name, as big as the page is wide: brushed silver fading into the dark, '27 in gold */}
           <div className="ft-mark mt-14 sm:mt-16 select-none" aria-hidden="true">
             <span className="ft-mark-a">OP</span>
-            {/* The T: a plain T that charges with energon every few seconds: light rises through it from the
-                foot, sparks crack at the crossbar tips and the outline flares as it fills, then it drains away. */}
+            {/* The T: three armour pieces (two crossbar wings and the stem). Every few seconds they unlock and
+                shift apart like a Transformer mid-change, energon glows through the seams, then they slam back
+                together with a flash along the outline and a spark at the joint. */}
             <svg className="ft-t" viewBox="0 0 95 138" aria-hidden="true">
               <defs>
                 <linearGradient id="ftTSilver" gradientUnits="userSpaceOnUse" x1="0" y1="-38" x2="0" y2="180">
@@ -8854,25 +8874,28 @@ export default function App() {
                 <mask id="ftTFade" maskUnits="userSpaceOnUse" x="-30" y="-40" width="155" height="225">
                   <rect x="-30" y="-40" width="155" height="225" fill="url(#ftTFadeG)" />
                 </mask>
-                <linearGradient id="ftTCharge" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor="#fef3c7" />
-                  <stop offset=".35" stopColor="#facc15" />
-                  <stop offset="1" stopColor="#22d3ee" />
-                </linearGradient>
-                <clipPath id="ftTClip"><polygon points="2,0 93,0 93,32 65.5,32 65.5,138 29.5,138 29.5,32 2,32" /></clipPath>
               </defs>
               <g mask="url(#ftTFade)">
-                <polygon points="2,0 93,0 93,32 65.5,32 65.5,138 29.5,138 29.5,32 2,32" fill="url(#ftTSilver)" />
-                <g clipPath="url(#ftTClip)">
-                  <g className="ft-t-fill">
-                    <rect x="0" y="0" width="95" height="138" fill="url(#ftTCharge)" />
-                    <rect x="0" y="0" width="95" height="3" fill="#ffffff" />
-                  </g>
+                {/* energon core: only seen through the seams while the pieces are apart */}
+                <g className="ft-t-core">
+                  <rect x="42" y="2" width="11" height="130" fill="#22d3ee" />
+                  <rect x="24" y="26" width="47" height="12" fill="#facc15" />
+                </g>
+                <g className="ft-t-wl">
+                  <polygon points="2,0 47.5,0 47.5,32 2,32" fill="url(#ftTSilver)" />
+                  <rect x="8" y="12" width="30" height="3" fill="#0f172a" opacity=".35" />
+                </g>
+                <g className="ft-t-wr">
+                  <polygon points="47.5,0 93,0 93,32 47.5,32" fill="url(#ftTSilver)" />
+                  <rect x="57" y="12" width="30" height="3" fill="#0f172a" opacity=".35" />
+                </g>
+                <g className="ft-t-st">
+                  <polygon points="29.5,32 65.5,32 65.5,138 29.5,138" fill="url(#ftTSilver)" />
+                  <rect x="44.5" y="44" width="6" height="70" fill="#0f172a" opacity=".3" />
                 </g>
               </g>
               <polygon className="ft-t-edge" points="2,0 93,0 93,32 65.5,32 65.5,138 29.5,138 29.5,32 2,32" fill="none" stroke="#fde68a" strokeWidth="2" />
-              <circle className="ft-t-spark" cx="2" cy="16" r="5" fill="#fef3c7" />
-              <circle className="ft-t-spark ft-t-spark-r" cx="93" cy="16" r="5" fill="#fef3c7" />
+              <circle className="ft-t-spark" cx="47.5" cy="32" r="7" fill="#fef3c7" />
             </svg>
             <span className="ft-mark-a">IMUS</span> <span className="ft-mark-b">'27</span>
           </div>
