@@ -1500,6 +1500,33 @@ export const boardFeed: { items: { message: string; date: string }[]; redraw: ((
 // so the section's own scroll handler stands aside.
 const tfDrive = { on: false };
 
+/* A hard flick of the wheel or touchpad keeps sending scroll events for a moment after it ends (momentum). When a
+   switch lands mid-flick, those leftovers would scroll the new page on past where it should stop. This swallows
+   them until the input has been quiet for a short moment (at most 1.5 s), then normal scrolling resumes.
+   lastInput: when the last wheel / touch event of the flick arrived. */
+const holdScrollMomentum = (lastInput: number) => {
+  const QUIET = 220, MAX = 1500;
+  const t0 = performance.now();
+  let last = lastInput;
+  if (t0 - last > QUIET) return;   // no flick going on (e.g. the switch came from a click)
+  const swallow = (e: Event) => {
+    last = performance.now();
+    if (e.cancelable) e.preventDefault();
+    e.stopImmediatePropagation();   // the site's own smooth-wheel and page handlers must not see it either
+  };
+  const opts = { capture: true, passive: false } as const;
+  window.addEventListener('wheel', swallow, opts);
+  window.addEventListener('touchmove', swallow, opts);
+  const timer = window.setInterval(() => {
+    const now = performance.now();
+    if (now - last > QUIET || now - t0 > MAX) {
+      clearInterval(timer);
+      window.removeEventListener('wheel', swallow, opts);
+      window.removeEventListener('touchmove', swallow, opts);
+    }
+  }, 50);
+};
+
 /* Smooth wheel scrolling (mouse and touchpad on desktop; phones already glide natively). Each wheel step moves
    a target; the page eases towards it every frame. It steps aside whenever something else scrolls the page (a
    header jump, the keyboard, a page switch), inside popups and other inner scroll areas, while a scroll lock or a
@@ -7613,7 +7640,9 @@ export default function App() {
     // and right once the section is mostly in view (about 0.2 s – 0.7 s), then the fact boxes follow.
     const D = 1000;
     const ease = (x: number) => 1 - Math.pow(1 - x, 3);
-    const block = (e: Event) => { if (e.cancelable) e.preventDefault(); };
+    // the scroll that started EXPLORE counts as input too: its momentum may still be coming
+    let lastInput = performance.now();
+    const block = (e: Event) => { lastInput = performance.now(); if (e.cancelable) e.preventDefault(); };
     window.addEventListener('wheel', block, { passive: false });
     window.addEventListener('touchmove', block, { passive: false });
     let raf = 0;
@@ -7631,6 +7660,8 @@ export default function App() {
       tfDrive.on = false;
       sceneGate.glide = false;
       snapTop.current = true;
+      // A hard scroll is still sending momentum: keep the techno-fest page at its top until it dies down.
+      holdScrollMomentum(lastInput);
       setHomePhase('explored');
     };
     // The arena is covered by the rising section anyway, so the 3D holds its frame for this second and all
