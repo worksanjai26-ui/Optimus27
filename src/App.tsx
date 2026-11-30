@@ -1500,34 +1500,61 @@ export const boardFeed: { items: { message: string; date: string }[]; redraw: ((
 // so the section's own scroll handler stands aside.
 const tfDrive = { on: false };
 
+/* User-scroll lock for the scripted switches (EXPLORE, the way back). A touchpad swipe is one gesture to the
+   browser: when its first event is not cancelled (the home page has nothing to scroll, so nothing cancels it), the
+   rest of the swipe, momentum included, can no longer be cancelled at all and keeps scrolling the page natively,
+   fighting the switch's own glide on every frame. That was the touchpad-only lag. overflow: hidden on the root stops
+   every kind of user scrolling (touchpad, wheel, touch, keys) while still letting the glide move the page with
+   scrollTo. Set inline on <html> only: cheap, and separate from the popups' lock on <body>. */
+const scrollLock = new Set<string>();
+const lockUserScroll = (why: string, on: boolean) => {
+  if (on) scrollLock.add(why); else scrollLock.delete(why);
+  document.documentElement.style.overflow = scrollLock.size ? 'hidden' : '';
+};
+
 /* A hard flick of the wheel or touchpad keeps sending scroll events for a moment after it ends (momentum). When a
-   switch lands mid-flick, those leftovers would scroll the new page on past where it should stop. This swallows
-   them until the input has been quiet for a short moment (at most 1.5 s), then normal scrolling resumes.
+   switch lands mid-flick, those leftovers would scroll the new page on past where it should stop. This keeps the
+   page locked until the input has been quiet for a short moment (at most 1.5 s), then normal scrolling resumes.
    lastInput: when the last wheel / touch event of the flick arrived. */
 const holdScrollMomentum = (lastInput: number) => {
   const QUIET = 220, MAX = 1500;
   const t0 = performance.now();
   let last = lastInput;
   if (t0 - last > QUIET) return;   // no flick going on (e.g. the switch came from a click)
-  const swallow = (e: Event) => {
+  const note = (e: Event) => {
     last = performance.now();
     if (e.cancelable) e.preventDefault();
     e.stopImmediatePropagation();   // the site's own smooth-wheel and page handlers must not see it either
   };
   const opts = { capture: true, passive: false } as const;
-  window.addEventListener('wheel', swallow, opts);
-  window.addEventListener('touchmove', swallow, opts);
+  window.addEventListener('wheel', note, opts);
+  window.addEventListener('touchmove', note, opts);
+  lockUserScroll('momentum', true);
   const timer = window.setInterval(() => {
     const now = performance.now();
     if (now - last > QUIET || now - t0 > MAX) {
       clearInterval(timer);
-      window.removeEventListener('wheel', swallow, opts);
-      window.removeEventListener('touchmove', swallow, opts);
+      window.removeEventListener('wheel', note, opts);
+      window.removeEventListener('touchmove', note, opts);
+      lockUserScroll('momentum', false);
     }
   }, 50);
 };
 
-/* Smooth wheel scrolling (mouse and touchpad on desktop; phones already glide natively). Each wheel step moves
+/* Touchpad or mouse wheel? Touchpads send a stream of small, often fractional steps (and their momentum keeps the
+   stream going); a mouse wheel sends whole notches (multiples of 120 in wheelDelta, about 100 px or more each).
+   Touchpad scrolling is already smooth, so the site leaves it to the browser's own fast scrolling. */
+let touchpadUntil = 0;
+const isTouchpad = (e: WheelEvent) => {
+  const now = performance.now();
+  if (e.deltaMode !== 0) return false;   // lines / pages: a classic mouse wheel
+  const wd = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY;
+  const notch = wd ? Math.abs(wd) >= 120 && wd % 120 === 0 : Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY);
+  if (!notch || e.deltaX !== 0) touchpadUntil = now + 350;   // the rest of this swipe (and its momentum) is the touchpad too
+  return now < touchpadUntil;
+};
+
+/* Smooth wheel scrolling (mouse wheels on desktop; touchpads and phones already glide natively). Each wheel step moves
    a target; the page eases towards it every frame. It steps aside whenever something else scrolls the page (a
    header jump, the keyboard, a page switch), inside popups and other inner scroll areas, while a scroll lock or a
    page transition is on, and for visitors who prefer less motion. */
@@ -1558,6 +1585,7 @@ const installSmoothWheel = () => {
   };
   const onWheel = (e: WheelEvent) => {
     if (e.defaultPrevented || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || tfDrive.on) return;
+    if (isTouchpad(e)) { if (raf) stop(); return; }   // touchpad: the browser's own (threaded) scrolling, untouched
     if (document.body.style.overflow === 'hidden' || root.style.overflow === 'hidden') return;
     const max = root.scrollHeight - window.innerHeight;
     if (max <= 2) return;   // nothing to scroll (the home screen: its own wheel handling opens the site)
@@ -7645,6 +7673,7 @@ export default function App() {
     const block = (e: Event) => { lastInput = performance.now(); if (e.cancelable) e.preventDefault(); };
     window.addEventListener('wheel', block, { passive: false });
     window.addEventListener('touchmove', block, { passive: false });
+    lockUserScroll('switch', true);   // a touchpad swipe can't be cancelled event by event: lock scrolling itself
     let raf = 0;
     const t0 = performance.now();
     const step = (now: number) => {
@@ -7662,6 +7691,7 @@ export default function App() {
       snapTop.current = true;
       // A hard scroll is still sending momentum: keep the techno-fest page at its top until it dies down.
       holdScrollMomentum(lastInput);
+      lockUserScroll('switch', false);
       setHomePhase('explored');
     };
     // The arena is covered by the rising section anyway, so the 3D holds its frame for this second and all
@@ -7672,6 +7702,7 @@ export default function App() {
       cancelAnimationFrame(raf);
       tfDrive.on = false;
       sceneGate.glide = false;
+      lockUserScroll('switch', false);
       window.removeEventListener('wheel', block);
       window.removeEventListener('touchmove', block);
     };
@@ -7792,9 +7823,11 @@ export default function App() {
     const start = window.scrollY;
     const D = 900;
     const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-    const block = (e: Event) => { if (e.cancelable) e.preventDefault(); };
+    let lastInput = performance.now();
+    const block = (e: Event) => { lastInput = performance.now(); if (e.cancelable) e.preventDefault(); };
     window.addEventListener('wheel', block, { passive: false });
     window.addEventListener('touchmove', block, { passive: false });
+    lockUserScroll('switch', true);
     let raf = 0;
     const t0 = performance.now();
     const step = (now: number) => {
@@ -7812,6 +7845,8 @@ export default function App() {
       // (tfDrive stays on until the hero page is in: otherwise the section's own scroll handler could
       // re-apply its explored-page fade for a frame — the hero page's layout effect switches it off)
       heroSince.current = performance.now();
+      holdScrollMomentum(lastInput);
+      lockUserScroll('switch', false);
       setHomePhase('hero');
     };
     raf = requestAnimationFrame(step);
@@ -7819,6 +7854,7 @@ export default function App() {
       cancelAnimationFrame(raf);
       tfDrive.on = false;
       sceneGate.glide = false;
+      lockUserScroll('switch', false);
       window.removeEventListener('wheel', block);
       window.removeEventListener('touchmove', block);
     };
