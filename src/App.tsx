@@ -4725,7 +4725,10 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background: linear-gradient(180deg, #fde68a 0%, #f59e0b 55%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 /* Hazard-tape ticker under the techno-fest headline: the key facts scroll by on a slanted gold-and-black tape */
-.tape { position: relative; z-index: 2; margin: -1.25rem -2% 0; transform: rotate(-1.6deg); overflow: hidden;
+/* The strip the tape lies in: tall enough for the slant at any screen width (no part of the tape is ever covered or
+   cut), clipped only at the screen's left and right edges, above the sections around it. */
+.tape-wrap { position: relative; z-index: 20; overflow: hidden; padding: 2.25rem 0; margin: -.5rem 0; }
+.tape { position: relative; width: 104%; margin-left: -2%; transform: rotate(-1.1deg); overflow: hidden;
   background: linear-gradient(180deg, #fde047, #facc15 55%, #f59e0b); box-shadow: 0 10px 30px -10px rgba(250,204,21,.45);
   border-top: 5px solid transparent; border-bottom: 5px solid transparent;
   border-image: repeating-linear-gradient(-45deg, #0b0f17 0 10px, #facc15 10px 20px) 5; }
@@ -6988,9 +6991,11 @@ function FactTape({ latest }: { latest?: string }) {
   // two copies side by side: the run slides by exactly one copy and loops without a seam
   const run = [...facts, ...facts];
   return (
-    <div className="tape" role="marquee" aria-label={facts.join('. ')}>
-      <div className="tape-run" aria-hidden="true">
-        {run.map((f, i) => <span key={i}>{f}</span>)}
+    <div className="tape-wrap">
+      <div className="tape" role="marquee" aria-label={facts.join('. ')}>
+        <div className="tape-run" aria-hidden="true">
+          {run.map((f, i) => <span key={i}>{f}</span>)}
+        </div>
       </div>
     </div>
   );
