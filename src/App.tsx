@@ -4976,6 +4976,13 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 
 /* Announcements: plain dark steel between the techno-fest page and the prizes (both meet it on #03050b) */
 .ann-sec { background: #03050b; }
+/* announcement date tile: dark steel, gold top edge, chamfered like the rest of the site */
+.ann-date { flex: none; display: flex; flex-direction: column; align-items: center; width: 3.6rem; padding: .5rem 0 .45rem;
+  background: linear-gradient(180deg, #141d30, #0a111e); box-shadow: inset 0 2px 0 #facc15, inset 0 0 0 1px rgba(148,163,184,.22);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
+.ann-day { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; font-size: 1.85rem; line-height: 1; color: #f8fafc; }
+.ann-mon { margin-top: .25rem; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .62rem; font-weight: 700; letter-spacing: .2em; margin-right: -.2em; color: #fbbf24; }
+.ann-yr { margin-top: .05rem; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .55rem; letter-spacing: .14em; margin-right: -.14em; color: #64748b; }
 
 /* Timeline: sticky title on the left, a rail on the right that fills as it scrolls past */
 .tl-sec { background: #03050b; }
@@ -8462,17 +8469,24 @@ export default function App() {
                   <ul className="space-y-3">
                     {announcements.map((a, i) => (
                       <li key={a.id}>
-                        <HudBox inner="ann-in flex items-start gap-4 px-5 py-4 sm:px-6">
-                          <span className="hud-num mt-0.5 shrink-0" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-                          <div className="min-w-0 flex-1 space-y-2">
+                        <HudBox inner="ann-in flex items-start gap-4 sm:gap-5 px-5 py-4 sm:px-6">
+                          {(() => {
+                            // the date as a small calendar tile: day, month, year
+                            const d = new Date(a.created_at);
+                            return (
+                              <time dateTime={a.created_at} className="ann-date">
+                                <span className="ann-day">{String(d.getDate()).padStart(2, '0')}</span>
+                                <span className="ann-mon">{d.toLocaleDateString('en-IN', { month: 'short' }).toUpperCase()}</span>
+                                <span className="ann-yr">{d.getFullYear()}</span>
+                              </time>
+                            );
+                          })()}
+                          <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
                             <div className="hud-lbl">
                               <span className="hud-dia" aria-hidden="true" />
-                              {i === 0 ? 'New transmission' : 'Transmission'}
+                              {i === 0 ? 'Latest update' : 'Update'}
                             </div>
                             <p className="text-sm sm:text-base font-semibold text-white leading-relaxed break-words">{a.message}</p>
-                            <p className="hud-sub">
-                              {new Date(a.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()}
-                            </p>
                           </div>
                         </HudBox>
                       </li>
