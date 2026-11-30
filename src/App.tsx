@@ -4375,6 +4375,22 @@ const MOTION_CSS = `
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 .ft-mark-b { background: linear-gradient(180deg, #fde68a 0%, #f59e0b 45%, rgba(180,83,9,.35) 78%, rgba(15,23,42,0) 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* The footer's T: the same silver as the word, but every 6 s it spins once on its stem like a Transformer turning
+   while a gold light sweeps across it, then settles. Transform and one letter's background only, so it stays cheap. */
+.ft-t { display: inline-block; transform-origin: 50% 55%;
+  background-image:
+    linear-gradient(105deg, transparent 38%, rgba(253,230,138,.95) 47%, #facc15 50%, rgba(253,230,138,.95) 53%, transparent 62%),
+    linear-gradient(180deg, #f8fafc 0%, #cbd5e1 40%, rgba(100,116,139,.35) 78%, rgba(15,23,42,0) 100%);
+  background-size: 320% 100%, 100% 100%; background-repeat: no-repeat; background-position: 160% 0, 0 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: ftTurn 6s cubic-bezier(.6,0,.25,1) infinite; }
+@keyframes ftTurn {
+  0%, 68% { transform: perspective(700px) rotateY(0deg) scale(1); background-position: 160% 0, 0 0; filter: none; }
+  80% { transform: perspective(700px) rotateY(200deg) scale(1.06); filter: drop-shadow(0 0 18px rgba(250,204,21,.45)); }
+  88% { transform: perspective(700px) rotateY(360deg) scale(1); background-position: -60% 0, 0 0; filter: drop-shadow(0 0 8px rgba(250,204,21,.25)); }
+  100% { transform: perspective(700px) rotateY(360deg) scale(1); background-position: -60% 0, 0 0; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ft-t { animation: none; } }
 
 
 /* Chief guests: dark steel with a warm spotlight; portraits greyscale until pointed at, a scan line passing */
@@ -7045,9 +7061,9 @@ function ContactSection() {
     .filter(([, people]) => people.length);
   return (
     <section id="contact" aria-labelledby="contact-title" className="tl-sec relative scroll-mt-24">
-      <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pt-4 pb-16 sm:pb-24 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-14 items-start">
+      <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-14 items-start">
         <div>
-          <SectionLabel n="09">Contact</SectionLabel>
+          <SectionLabel n="08">Contact</SectionLabel>
           <h2 id="contact-title" className="sec-title">Contact the<br />organisers</h2>
           <p className="mt-4 text-slate-300 text-sm sm:text-base max-w-md">Questions about registering, your pass or the events? Call the coordinators.</p>
         </div>
@@ -7135,7 +7151,7 @@ function FaqSection() {
       <div className="faq-bg absolute inset-0 pointer-events-none" aria-hidden="true" />
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto pt-16 pb-24 sm:pt-20 sm:pb-28">
         <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12 space-y-3">
-          <SectionLabel n="08">FAQ</SectionLabel>
+          <SectionLabel n="09">FAQ</SectionLabel>
           <h2 className="sec-title">Questions</h2>
           <p className="text-slate-300 text-sm sm:text-base">Doubts about registering, the website or the fest, answered.</p>
         </div>
@@ -8841,9 +8857,9 @@ export default function App() {
 
             <SponsorsSection sponsors={SPONSORS} />
 
-            <FaqSection />
-
             <ContactSection />
+
+            <FaqSection />
             </div>
             </div>
 
@@ -9311,7 +9327,7 @@ export default function App() {
 
           {/* The name, as big as the page is wide: brushed silver fading into the dark, '27 in gold */}
           <div className="ft-mark mt-14 sm:mt-16 select-none" aria-hidden="true">
-            <span className="ft-mark-a">OPTIMUS</span> <span className="ft-mark-b">'27</span>
+            <span className="ft-mark-a">OP</span><span className="ft-t">T</span><span className="ft-mark-a">IMUS</span> <span className="ft-mark-b">'27</span>
           </div>
 
           <div className="h-px bg-slate-800/80" />
