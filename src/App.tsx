@@ -4255,6 +4255,35 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .sp-convoy-item img { max-width: 100%; max-height: 100%; object-fit: contain; }
 @media (prefers-reduced-motion: reduce) { .sp-convoy-track { animation: none; } .sp-item, .sp-plate { transition: none; } }
 
+/* ---------------------------- Phones ---------------------------- */
+/* Swipe-up cue on the phone home screen */
+.swipe-cue { opacity: .9; }
+.swipe-cue svg { animation: swipeCue 1.6s ease-in-out infinite; }
+@keyframes swipeCue { 0%, 100% { transform: rotate(-90deg) translateX(0); } 50% { transform: rotate(-90deg) translateX(5px); } }
+@media (prefers-reduced-motion: reduce) { .swipe-cue svg { animation: none; } }
+@media (max-width: 1023px) {
+  /* Leader pages: the 3D robot stays behind the page, so the story, buttons and arena intel get a dark backdrop */
+  .leader-mob-panel { margin: 0 -1rem; padding: 2.5rem 1rem 1rem;
+    background: linear-gradient(180deg, rgba(3,5,11,0) 0, rgba(3,5,11,.86) 2.5rem, rgba(3,5,11,.92) 100%); }
+  .leader-mob-cont { margin-top: -2rem; padding-top: 1rem; background: rgba(3,5,11,.92); }
+}
+@media (max-width: 767px) {
+  /* Passes: a side-swipe carousel instead of four tall cards stacked */
+  .pass-deck.pass-deck { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: .9rem; margin: 0 -1rem; padding: .25rem 1rem 1rem;
+    scrollbar-width: none; overscroll-behavior-x: contain; }
+  .pass-deck.pass-deck::-webkit-scrollbar { display: none; }
+  .pass-deck.pass-deck > * { flex: 0 0 86%; scroll-snap-align: center; }
+}
+@media (max-width: 639px) {
+  /* 16px text in form fields: iPhones zoom the page in on anything smaller */
+  input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea { font-size: 16px !important; }
+  /* Chief guests: two cards a row */
+  .guest-card-text { margin-top: -4rem; padding: 0 .7rem .75rem; }
+  .guest-card .hud-lbl { font-size: .58rem; letter-spacing: .1em; }
+  .guest-card .guest-lock-k { font-size: .5rem; letter-spacing: .16em; padding: .25rem .45rem; }
+  .guest-card .guest-lock-b { font-size: .65rem; }
+}
+
 /* Leader page: arena intel (right of the robot): reactor dial + event plates, no box around it */
 .intel { position: relative; padding: 1rem 0; }
 .intel-dial { position: relative; width: min(15rem, 70vw); aspect-ratio: 1; margin: .9rem auto 0; }
@@ -6028,7 +6057,7 @@ function TechnoFestSection({ full = false }: { full?: boolean }) {
       <div className="pv-conduit absolute left-1/2 bottom-0 h-20 sm:h-24" aria-hidden="true"><i /><i /></div>
 
       {/* Fills the screen under the header: this is the page EXPLORE lands on */}
-      <div className="relative min-h-[calc(100svh-5rem)] flex flex-col items-center justify-start px-4 pb-20 pt-3 sm:pt-4 text-center">
+      <div className="relative min-h-[calc(100svh-5rem)] flex flex-col items-center justify-center sm:justify-start px-4 pb-20 pt-3 sm:pt-4 text-center">
         {/* Energon horizon: an Autobot-visor chevron drawn outward from a bright core as the section
             assembles; it stays as a divider above the KPR line, no wider than the hero's ring */}
         <div className="tf-horizon relative w-[min(54vh,86vw)] h-8 sm:h-10 mb-5 sm:mb-6 pointer-events-none" aria-hidden="true">
@@ -6176,19 +6205,19 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
             <p className="text-base sm:text-lg text-slate-300 max-w-xl">{lead.revealed && lead.role ? lead.role : 'Revealed soon. Watch this space.'}</p>
             <HudBar on={lead.revealed ? 5 : 1} className="max-w-[16rem]" />
           </div>
-          <div className="order-1 lg:order-2"><GuestPortrait g={lead} big /></div>
+          <div className="order-1 lg:order-2 w-full max-w-[17rem] sm:max-w-[20rem] mx-auto lg:max-w-none"><GuestPortrait g={lead} big /></div>
         </div>
 
         {/* Everyone else */}
         {rest.length > 0 && (
           <div className="mt-14 sm:mt-16 flex flex-wrap justify-center gap-5 sm:gap-6">
             {rest.map((g) => (
-              <article key={g.id} className="guest-card w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] max-w-sm">
+              <article key={g.id} className="guest-card w-[calc(50%-0.625rem)] sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] max-w-sm">
                 <GuestPortrait g={g} />
                 <div className="guest-card-text">
                   <HudLabel>{g.tag}</HudLabel>
-                  <h3 className={`hud-title text-3xl mt-2 ${g.revealed && g.name ? '' : 'text-slate-400'}`}>{name(g)}</h3>
-                  <p className="mt-1.5 text-sm text-slate-300 leading-snug">{g.revealed && g.role ? g.role : 'Revealed soon'}</p>
+                  <h3 className={`hud-title text-xl sm:text-3xl mt-2 ${g.revealed && g.name ? '' : 'text-slate-400'}`}>{name(g)}</h3>
+                  <p className="mt-1.5 text-xs sm:text-sm text-slate-300 leading-snug">{g.revealed && g.role ? g.role : 'Revealed soon'}</p>
                 </div>
               </article>
             ))}
@@ -7893,33 +7922,31 @@ export default function App() {
 
                 {/* Phone-only quick info: the floating HUD panels are hidden on small screens, so the
                     useful bits (venue, dates, sponsors) live here with one-tap actions. */}
-                <div className="sm:hidden pointer-events-auto space-y-3 pt-1">
-                  <div className="rounded-xl border border-slate-700/70 bg-slate-950/85 px-4 py-3 text-left">
-                    <div className="text-[10px] font-mono tracking-[0.25em] text-slate-400 uppercase">Feb 5–6, 2027 · Coimbatore</div>
-                    <div className="mt-0.5 text-sm font-bold text-slate-100">KPR Institute of Engineering and Technology</div>
-                    <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="sm:hidden pointer-events-auto space-y-4 pt-1">
+                  <div>
+                    <div className="grid grid-cols-2 gap-2">
                       <a
                         href={VENUE_MAP}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 border border-slate-700 py-3 text-[11px] font-mono font-bold tracking-widest text-cyan-300 active:scale-95"
+                        className="flex items-center justify-center gap-1.5 tfb-c bg-slate-950/85 border border-slate-700 py-3 text-[11px] font-mono font-bold tracking-widest text-cyan-300 active:scale-95"
                       >
                         <MapPin className="w-4 h-4" /> DIRECTIONS
                       </a>
                       <a
                         href={FEST_ICS}
                         download="optimus27.ics"
-                        className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 border border-slate-700 py-3 text-[11px] font-mono font-bold tracking-widest text-amber-300 active:scale-95"
+                        className="flex items-center justify-center gap-1.5 tfb-c bg-slate-950/85 border border-slate-700 py-3 text-[11px] font-mono font-bold tracking-widest text-amber-300 active:scale-95"
                       >
                         <CalendarPlus className="w-4 h-4" /> ADD DATES
                       </a>
                     </div>
                   </div>
-                  <div className="flex items-center justify-center gap-4 opacity-90">
-                    <span className="text-[9px] font-mono tracking-[0.35em] text-cyan-200/80 uppercase">Presented by</span>
-                    <img src={BASE + 'assets/acmw.png'} alt="ACM-W" decoding="async" className="h-6 w-auto object-contain" />
-                    <img src={BASE + 'assets/nexora.png'} alt="NEXORA" decoding="async" className="h-7 w-auto object-contain" />
-                  </div>
+                  {/* the rest of the fest is one swipe up (or a tap here) */}
+                  <button type="button" onClick={explore} className="swipe-cue mx-auto flex flex-col items-center gap-0.5" aria-label="Explore the fest">
+                    <ChevronRight className="w-5 h-5 -rotate-90 text-amber-300" aria-hidden="true" />
+                    <span className="hud-lbl text-[10px]"><span className="hud-dia" aria-hidden="true" />Swipe up to explore</span>
+                  </button>
                 </div>
 
               </div>
@@ -8153,7 +8180,7 @@ export default function App() {
                             </ul>
                             <button
                               onClick={(e) => { e.stopPropagation(); openRegister(p.id); }}
-                              className="pass-book mt-7 self-start inline-flex items-center gap-2 font-mono text-[11px] font-bold tracking-[0.3em]"
+                              className="pass-book mt-7 self-start inline-flex items-center gap-2 font-mono text-[11px] font-bold tracking-[0.3em] py-3 -my-3"
                               style={{ color: hex }}
                             >
                               BOOK PASS <ChevronRight className="w-4 h-4" />
@@ -8199,6 +8226,7 @@ export default function App() {
                   <p className={`text-lg sm:text-2xl font-extrabold tracking-wide uppercase ${t.text}`}>{active.tagline}</p>
                   {/* phones and tablets: an open window where the robot stands, between the name and the rest */}
                   <div className="lg:hidden h-[46svh]" aria-hidden="true" />
+                  <div className="leader-mob-panel space-y-5">
                   <p className="text-slate-300 leading-relaxed text-sm sm:text-base max-w-md">{active.lore}</p>
                   <div className="pt-1">
                     <button onClick={() => openRegister(active.kind === 'main' ? 'hackathon' : 'oneday')} className={`px-7 py-3.5 ${t.btn} text-xs sm:text-sm font-black tracking-widest`}>
@@ -8213,13 +8241,14 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                  </div>
                 </div>
 
                 {/* Middle: open floor for the robot */}
                 <div className="hidden lg:block" aria-hidden="true" />
 
                 {/* Right edge: arena intel (reactor dial + events by day); an event opens its briefing below */}
-                <div className="hero-in" style={{ animationDelay: introDelay(0.1) }}>
+                <div className="hero-in leader-mob-panel leader-mob-cont" style={{ animationDelay: introDelay(0.1) }}>
                   <ArenaIntel
                     hero={active}
                     events={leaderEvents}
@@ -8231,7 +8260,7 @@ export default function App() {
               {/* Down to the briefing */}
               <button
                 onClick={() => document.getElementById('briefing')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                className="brief-hint hero-in absolute left-1/2 -translate-x-1/2 bottom-6 flex flex-col items-center gap-1"
+                className="brief-hint hero-in absolute left-1/2 -translate-x-1/2 bottom-6 hidden lg:flex flex-col items-center gap-1"
                 style={{ animationDelay: introDelay(0.2) }}
               >
                 <span className="hud-lbl"><span className="hud-dia" aria-hidden="true" />Mission briefing</span>
@@ -8594,9 +8623,10 @@ export default function App() {
             ] as { title: string; links: { label: string; on?: () => void; href?: string; download?: string }[] }[]).map((col) => (
               <div key={col.title} className="space-y-4">
                 <p className="font-plex text-[11px] font-semibold tracking-[0.35em] text-slate-500">{col.title}</p>
-                <ul className="space-y-3">
+                <ul className="space-y-0.5 sm:space-y-3">
                   {col.links.map((l) => {
-                    const cls = 'font-plex text-[13px] font-bold tracking-wider text-slate-300 hover:text-white transition-colors';
+                    // phones: a taller tap area (py) with the gaps between links trimmed to match
+                    const cls = 'font-plex text-[13px] font-bold tracking-wider text-slate-300 hover:text-white transition-colors py-2 sm:py-0';
                     return (
                       <li key={l.label}>
                         {l.on ? (
