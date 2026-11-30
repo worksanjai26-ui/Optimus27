@@ -5171,7 +5171,12 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   30% { filter: brightness(1.9) drop-shadow(0 0 18px rgba(103,232,249,.85)); }
   100% { filter: brightness(1); }
 }
-.tf-emblem { transform: translate(-50%, -50%) scale(calc(0.75 + var(--p) * 0.35)) rotate(calc((1 - var(--p)) * -20deg)); }
+.tf-emblem { transform: translate(-50%, -50%) scale(calc(0.75 + var(--p) * 0.35)) rotate(calc((1 - var(--p)) * -20deg)); will-change: transform; }
+/* Every part that moves while EXPLORE (or the way back) assembles the headline sits on its own layer. The section has
+   a fade mask, so a part painted into it would make the browser repaint the whole full-screen section on every
+   frame of the switch, which on high-resolution screens is millions of pixels per frame. */
+.tf-sec .tf-kicker, .tf-sec .tf-stat { will-change: transform, opacity; }
+.tf-horizon { will-change: transform; }
 .tf-metal { background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 45%, #94a3b8 60%, #e2e8f0 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .tf-gold { background: linear-gradient(180deg, #fff6b8 0%, #fde047 35%, #facc15 60%, #f59e0b 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .tf-hex {
@@ -6272,6 +6277,8 @@ function EnergonShards({ className }: { className?: string }) {
       raf = requestAnimationFrame(loop);
       const dt = Math.min((t - last) / 1000, 0.05);
       last = t;
+      // the streaks hold still while EXPLORE / the way back glides: that second's frame time goes to the page
+      if (tfDrive.on || sceneGate.glide) return;
       draw(dt);
     };
     resize();
@@ -7329,6 +7336,32 @@ export default function App() {
   // Becomes true as the entry screen starts to open: resumes the 3D scene and eases the site in.
   const [entered, setEntered] = useState(skipGate);
   useEffect(() => installSmoothWheel(), []);
+  // ?fps in the address: a small frame-rate readout (bottom left) to check smoothness on a real device.
+  // FPS over the last half second, and the slowest frame of the last switch between home and the techno-fest page.
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has('fps')) return;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;padding:6px 9px;font:700 12px/1.35 ui-monospace,monospace;' +
+      'color:#fde68a;background:rgba(0,0,0,.78);border:1px solid #facc15;pointer-events:none;white-space:pre';
+    document.body.appendChild(box);
+    let raf = 0, last = performance.now(), n = 0, acc = 0, worst = 0, sw: { n: number; t: number; worst: number } | null = null;
+    let lastSwitch = '–';
+    const tick = (t: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = t - last;
+      last = t;
+      n++; acc += dt; worst = Math.max(worst, dt);
+      const gliding = tfDrive.on || sceneGate.glide;
+      if (gliding) { sw ??= { n: 0, t: 0, worst: 0 }; sw.n++; sw.t += dt; sw.worst = Math.max(sw.worst, dt); }
+      else if (sw) { lastSwitch = `${Math.round((1000 * sw.n) / sw.t)} fps, slowest ${Math.round(sw.worst)} ms`; sw = null; }
+      if (acc >= 500) {
+        box.textContent = `${Math.round((1000 * n) / acc)} fps (slowest ${Math.round(worst)} ms)\nlast switch: ${lastSwitch}\n${innerWidth}×${innerHeight} @${devicePixelRatio}x ${document.documentElement.className.match(/tier-\w+/)?.[0] ?? ''}`;
+        n = 0; acc = 0; worst = 0;
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); box.remove(); };
+  }, []);
   // Which event's briefing a leader page shows (its tabs); back to the first on every leader.
   const [evTab, setEvTab] = useState(0);
   useEffect(() => { setEvTab(0); }, [activeHero]);
