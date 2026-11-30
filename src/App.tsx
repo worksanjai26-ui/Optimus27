@@ -2090,7 +2090,7 @@ const ThreeHeroBackground = ({
       g.moveTo(60, 320);
       g.lineTo(964, 320);
       g.stroke();
-      section(398, 'TEMPORAL EVENT WINDOW', 'rgba(252,211,77,0.95)', '5.2.2027  —  6.2.2027', '#fef3c7', 'TWO-DAY DEPLOYMENT');
+      section(398, 'EVENT DATES', 'rgba(252,211,77,0.95)', 'FEB 5  —  FEB 6, 2027', '#fef3c7', 'FRIDAY & SATURDAY · KPRIET');
       spaced(g, 0);
       infoCv.t.needsUpdate = true;
     };
@@ -9219,19 +9219,19 @@ export default function App() {
             </div>
             <div className="mt-0.5 text-[8px] font-mono tracking-[0.22em] text-slate-500 uppercase">KPRIET · Coimbatore</div>
           </div>
-          {/* TEMPORAL EVENT WINDOW (5.2.2027 / 6.2.2027) */}
+          {/* EVENT DATES (Feb 5 – 6, 2027) */}
           <div className="hud-panel-in relative overflow-hidden rounded-lg border border-amber-400/30 bg-slate-950/80 px-3.5 py-2 sm:px-4 sm:py-2.5" style={{ animationDelay: '.12s' }}>
             <HudCorners accent="amber" />
             <div className="hud-scan pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-amber-300/20 to-transparent" />
             <div className="flex items-center gap-1.5 text-[9px] font-mono tracking-[0.28em] text-amber-300/80 uppercase">
-              <Calendar className="w-3 h-3" /> Temporal Event Window
+              <Calendar className="w-3 h-3" /> Event Dates
             </div>
             <div className="mt-1 flex items-center gap-2.5 font-mono font-bold text-amber-100">
-              <span className="text-lg sm:text-xl">5.2.2027</span>
+              <span className="text-lg sm:text-xl">FEB 5</span>
               <span className="text-slate-600">—</span>
-              <span className="text-lg sm:text-xl">6.2.2027</span>
+              <span className="text-lg sm:text-xl">FEB 6, 2027</span>
             </div>
-            <div className="mt-0.5 text-[8px] font-mono tracking-[0.22em] text-slate-500 uppercase">Two-Day Deployment</div>
+            <div className="mt-0.5 text-[8px] font-mono tracking-[0.22em] text-slate-500 uppercase">Friday &amp; Saturday</div>
           </div>
         </div>
       )}
