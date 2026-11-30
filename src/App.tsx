@@ -4318,27 +4318,6 @@ const MOTION_CSS = `
 .ft-mark-b { background: linear-gradient(180deg, #fde68a 0%, #f59e0b 45%, rgba(180,83,9,.35) 78%, rgba(15,23,42,0) 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 
-/* The footer's T: three armour pieces. Every 5 s the wings tilt up and out and the stem drops, energon shows
-   through the seams, then everything slams back together (small overshoot) with an outline flash and a spark. */
-.ft-t { display: inline-block; width: .475em; height: .69em; vertical-align: baseline; overflow: visible; }
-.ft-t-wl, .ft-t-wr, .ft-t-st { transform-box: fill-box; animation: 5s cubic-bezier(.5,0,.2,1) infinite; }
-.ft-t-wl { transform-origin: 100% 100%; animation-name: ftTWl; }
-.ft-t-wr { transform-origin: 0 100%; animation-name: ftTWr; }
-.ft-t-st { transform-origin: 50% 0; animation-name: ftTSt; }
-.ft-t-core { opacity: 0; animation: ftTCore 5s ease infinite; }
-.ft-t-edge { opacity: 0; animation: ftTEdge 5s ease-out infinite; filter: drop-shadow(0 0 4px rgba(250,204,21,.9)); }
-.ft-t-spark { transform-box: fill-box; transform-origin: center; opacity: 0; animation: ftTSpark 5s ease-out infinite;
-  filter: drop-shadow(0 0 6px #facc15); }
-@keyframes ftTWl { 0%, 50% { transform: none; } 62%, 74% { transform: translate(-7px, -9px) rotate(-11deg); }
-  80% { transform: translate(1px, 1px) rotate(1deg); } 84%, 100% { transform: none; } }
-@keyframes ftTWr { 0%, 50% { transform: none; } 62%, 74% { transform: translate(7px, -9px) rotate(11deg); }
-  80% { transform: translate(-1px, 1px) rotate(-1deg); } 84%, 100% { transform: none; } }
-@keyframes ftTSt { 0%, 52% { transform: none; } 64%, 74% { transform: translateY(10px) scaleY(.94); }
-  80% { transform: translateY(-1px); } 84%, 100% { transform: none; } }
-@keyframes ftTCore { 0%, 52% { opacity: 0; } 62%, 74% { opacity: 1; } 80%, 100% { opacity: 0; } }
-@keyframes ftTEdge { 0%, 78% { opacity: 0; } 81% { opacity: 1; } 93%, 100% { opacity: 0; } }
-@keyframes ftTSpark { 0%, 78% { opacity: 0; transform: scale(.2); } 81% { opacity: 1; transform: scale(1.6); } 87% { opacity: .6; transform: scale(.8); } 93%, 100% { opacity: 0; transform: scale(.2); } }
-@media (prefers-reduced-motion: reduce) { .ft-t-wl, .ft-t-wr, .ft-t-st, .ft-t-core, .ft-t-edge, .ft-t-spark { animation: none; } }
 
 /* Chief guests: dark steel with a warm spotlight; portraits greyscale until pointed at, a scan line passing */
 .guests-sec { background: #03050b; }
@@ -4946,6 +4925,8 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 @media (min-width: 1024px) {
   .tl-block { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: start; }
   .tl-head { position: sticky; top: 7rem; }
+  /* beside the rail the heading has under half the width: sized so HACKATHON still fits on one line */
+  .tl-big { font-size: clamp(3.2rem, 5.6vw, 6.25rem); }
 }
 .tl-num { font-family: ui-monospace, monospace; font-size: .75rem; font-weight: 700; color: #fbbf24; letter-spacing: .2em;
   padding-bottom: 2px; border-bottom: 2px solid rgba(251,191,36,.6); }
@@ -4970,8 +4951,8 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   box-shadow: 0 0 10px rgba(245,158,11,.55); transition: height .25s ease-out; }
 .tl-item { position: relative; padding-bottom: 2.6rem; }
 .tl-item:last-child { padding-bottom: 0; }
-.tl-compact .tl-item { padding-bottom: 1.9rem; }
-.tl-compact .tl-item:last-child { padding-bottom: 0; }
+.tl-compact { display: grid; grid-auto-rows: 1fr; }   /* every row as tall as the tallest: equal gaps between the nodes */
+.tl-compact .tl-item, .tl-compact .tl-item:last-child { padding-bottom: 1.9rem; }
 .tl-node { position: absolute; left: -2.25rem; top: 0; width: 16px; height: 16px; z-index: 1;
   background: #0b1220; border: 2px solid #475569; transform: rotate(45deg) scale(.8);
   transition: background .3s ease, border-color .3s ease, transform .3s ease, box-shadow .3s ease; }
@@ -4991,8 +4972,11 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   .tl-title { margin-top: -4px; }
 }
 .tl-times { margin-top: .8rem; display: grid; gap: .35rem; }
-.tl-times li { color: #e2e8f0; font-size: .95rem; }
-.tl-t { display: inline-block; min-width: 5.6rem; font-family: ui-monospace, monospace; font-size: .8rem; color: #fbbf24; }
+.tl-times li { display: flex; align-items: center; gap: .9rem; color: #e2e8f0; font-size: .95rem; }
+/* each time as a small gold tag, in the same condensed type as the timeline's dates */
+.tl-t { flex: none; min-width: 6.4rem; padding: .22rem .6rem .2rem; font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 800;
+  font-size: .98rem; letter-spacing: .05em; color: #fde68a; background: linear-gradient(90deg, rgba(250,204,21,.16), rgba(250,204,21,.03));
+  border-left: 2px solid #facc15; }
 .tl-row { display: grid; gap: .45rem 1rem; padding: .9rem 0; }
 .tl-row + .tl-row { border-top: 1px solid rgba(51,65,85,.6); }
 @media (min-width: 640px) { .tl-row { grid-template-columns: 10.5rem minmax(0, 1fr); align-items: baseline; } }
@@ -8156,13 +8140,13 @@ export default function App() {
             <button
               onClick={goMyPass}
               title={profile ? `My pass · ${profile.id}` : 'Get your Optimus ID'}
-              className={`tfb ${profile ? 'tfb-steel tfb-id' : `tfb-id-get ${t.btn}`} group hidden md:inline-flex text-xs tracking-widest ${subPage === 'mypass' ? 'is-on' : ''}`}
+              className={`tfb tfb-id-get ${t.btn} group hidden md:inline-flex text-xs tracking-widest ${subPage === 'mypass' ? 'is-on' : ''}`}
               style={{ ['--c' as string]: CURSOR_HEX[active ? active.theme : 'amber'] }}
             >
               <span className="tfb-in gap-2 px-3 2xl:px-4 py-2.5">
                 <span className="tfb-sweep" aria-hidden="true" />
                 <QrCode className="relative w-4 h-4" /> <span className="relative hidden lg:inline">{profile ? `MY PASS · ${profile.id}` : 'GET OPTIMUS ID'}</span>
-                {profile && <span className="relative w-2 h-2 rounded-full bg-emerald-400" aria-label="Signed in" />}
+                {profile && <span className="relative w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-black/30" aria-label="Signed in" />}
               </span>
             </button>
           </div>
@@ -9056,51 +9040,7 @@ export default function App() {
 
           {/* The name, as big as the page is wide: brushed silver fading into the dark, '27 in gold */}
           <div className="ft-mark mt-14 sm:mt-16 select-none" aria-hidden="true">
-            <span className="ft-mark-a">OP</span>
-            {/* The T: three armour pieces (two crossbar wings and the stem). Every few seconds they unlock and
-                shift apart like a Transformer mid-change, energon glows through the seams, then they slam back
-                together with a flash along the outline and a spark at the joint. */}
-            <svg className="ft-t" viewBox="0 0 95 138" aria-hidden="true">
-              <defs>
-                <linearGradient id="ftTSilver" gradientUnits="userSpaceOnUse" x1="0" y1="-38" x2="0" y2="180">
-                  <stop offset="0" stopColor="#f8fafc" />
-                  <stop offset=".40" stopColor="#cbd5e1" />
-                  <stop offset=".78" stopColor="#64748b" />
-                  <stop offset="1" stopColor="#334155" />
-                </linearGradient>
-                <linearGradient id="ftTFadeG" gradientUnits="userSpaceOnUse" x1="0" y1="-38" x2="0" y2="180">
-                  <stop offset="0" stopColor="#fff" />
-                  <stop offset=".40" stopColor="#fff" />
-                  <stop offset=".78" stopColor="#fff" stopOpacity=".35" />
-                  <stop offset="1" stopColor="#fff" stopOpacity="0" />
-                </linearGradient>
-                <mask id="ftTFade" maskUnits="userSpaceOnUse" x="-30" y="-40" width="155" height="225">
-                  <rect x="-30" y="-40" width="155" height="225" fill="url(#ftTFadeG)" />
-                </mask>
-              </defs>
-              <g mask="url(#ftTFade)">
-                {/* energon core: only seen through the seams while the pieces are apart */}
-                <g className="ft-t-core">
-                  <rect x="42" y="2" width="11" height="130" fill="#22d3ee" />
-                  <rect x="24" y="26" width="47" height="12" fill="#facc15" />
-                </g>
-                <g className="ft-t-wl">
-                  <polygon points="2,0 47.5,0 47.5,32 2,32" fill="url(#ftTSilver)" />
-                  <rect x="8" y="12" width="30" height="3" fill="#0f172a" opacity=".35" />
-                </g>
-                <g className="ft-t-wr">
-                  <polygon points="47.5,0 93,0 93,32 47.5,32" fill="url(#ftTSilver)" />
-                  <rect x="57" y="12" width="30" height="3" fill="#0f172a" opacity=".35" />
-                </g>
-                <g className="ft-t-st">
-                  <polygon points="29.5,32 65.5,32 65.5,138 29.5,138" fill="url(#ftTSilver)" />
-                  <rect x="44.5" y="44" width="6" height="70" fill="#0f172a" opacity=".3" />
-                </g>
-              </g>
-              <polygon className="ft-t-edge" points="2,0 93,0 93,32 65.5,32 65.5,138 29.5,138 29.5,32 2,32" fill="none" stroke="#fde68a" strokeWidth="2" />
-              <circle className="ft-t-spark" cx="47.5" cy="32" r="7" fill="#fef3c7" />
-            </svg>
-            <span className="ft-mark-a">IMUS</span> <span className="ft-mark-b">'27</span>
+            <span className="ft-mark-a">OPTIMUS</span> <span className="ft-mark-b">'27</span>
           </div>
 
           <div className="h-px bg-slate-800/80" />
