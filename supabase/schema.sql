@@ -531,61 +531,78 @@ begin
 end $$;
 
 /* ---------------------------- certificates -------------------------- */
--- The certificate template uploaded in the admin panel (Events tab): an image, plus where the name,
--- event and Optimus ID are printed on it. One row. Read through certificate_template(), changed only
--- by admins through the functions below.
-create table if not exists public.certificate_template (
-  id         int primary key default 1 check (id = 1),
+-- One certificate design per event, uploaded in the admin panel (Certificates tab): an image, plus where the
+-- name, event and Optimus ID are printed on it. Read through certificate_template(event), changed only by admins
+-- through the functions below. An event with no design uses the built-in OPTIMUS '27 certificate.
+create table if not exists public.certificate_templates (
+  event_id   text primary key references public.events (id) on delete cascade,
   image      text not null,
   layout     jsonb not null default '{}'::jsonb,
   updated_by text,
   updated_at timestamptz not null default now()
 );
-alter table public.certificate_template enable row level security;
-revoke all on public.certificate_template from anon, authenticated;
+alter table public.certificate_templates enable row level security;
+revoke all on public.certificate_templates from anon, authenticated;
 
-create or replace function public.certificate_template() returns jsonb
+-- Earlier versions kept a single template for every event. Copy it to each event that has none, then retire it.
+drop function if exists public.certificate_template();
+drop function if exists public.admin_save_certificate_template(text, jsonb);
+drop function if exists public.admin_delete_certificate_template();
+do $$ begin
+  if to_regclass('public.certificate_template') is not null then
+    insert into public.certificate_templates (event_id, image, layout, updated_by, updated_at)
+    select e.id, t.image, t.layout, t.updated_by, t.updated_at from public.certificate_template t cross join public.events e
+    on conflict (event_id) do nothing;
+    drop table public.certificate_template;
+  end if;
+end $$;
+
+create or replace function public.certificate_template(p_event_id text) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select jsonb_build_object('image', image, 'layout', layout, 'updated_at', updated_at)
-  from public.certificate_template where id = 1
+  select jsonb_build_object('event_id', event_id, 'image', image, 'layout', layout, 'updated_at', updated_at)
+  from public.certificate_templates where event_id = p_event_id
 $$;
 
-create or replace function public.admin_save_certificate_template(p_image text, p_layout jsonb) returns jsonb
+-- Which events have a design (no images, so the admin panel's overview loads quickly).
+create or replace function public.admin_certificate_templates() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('event_id', event_id, 'updated_at', updated_at, 'updated_by', updated_by) order by event_id)
+                   from public.certificate_templates), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_save_certificate_template(p_event_id text, p_image text, p_layout jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  if not exists (select 1 from public.events where id = p_event_id) then raise exception 'Unknown event.'; end if;
   if coalesce(p_image, '') !~ '^data:image/(png|jpeg|webp);base64,' then raise exception 'Upload a PNG, JPG or WebP image.'; end if;
   if length(p_image) > 6000000 then raise exception 'The template image is too large. Use a smaller image (under about 4 MB).'; end if;
   if p_layout is null or jsonb_typeof(p_layout) <> 'object' then raise exception 'Missing text positions.'; end if;
-  insert into public.certificate_template (id, image, layout, updated_by, updated_at)
-  values (1, p_image, p_layout, public.jwt_email(), now())
-  on conflict (id) do update set image = excluded.image, layout = excluded.layout,
-                                 updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+  insert into public.certificate_templates (event_id, image, layout, updated_by, updated_at)
+  values (p_event_id, p_image, p_layout, public.jwt_email(), now())
+  on conflict (event_id) do update set image = excluded.image, layout = excluded.layout,
+                                       updated_by = excluded.updated_by, updated_at = excluded.updated_at;
   return jsonb_build_object('ok', true);
 end $$;
 
-create or replace function public.admin_delete_certificate_template() returns jsonb
+create or replace function public.admin_delete_certificate_template(p_event_id text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'Not allowed.'; end if;
-  delete from public.certificate_template where id = 1;
+  delete from public.certificate_templates where event_id = p_event_id;
   return jsonb_build_object('ok', true);
 end $$;
 
--- Claiming certificates: the Optimus ID and the full name must belong to the same participant. The events
--- come from the passes they hold:
---   exclusive         every event except the hackathon
---   hackathon         the hackathon only
---   one-day, two-day  exactly the events they chose
--- (A person can hold a hackathon pass and a fest pass; they get both sets.)
-create or replace function public.claim_certificates(p_optimus_id text, p_name text) returns jsonb
+-- Checks a certificate / feedback request: open yet, a valid ID, a capital-letter name, and both belonging to
+-- the same participant. Returns that participant.
+create or replace function public.cert_participant(p_optimus_id text, p_name text) returns public.profiles
 language plpgsql stable security definer set search_path = public as $$
 declare
   v_id text := upper(btrim(coalesce(p_optimus_id, '')));
   v_nm text := public.norm_name(p_name);
   v_p public.profiles;
-  v_passes text[];
-  v_events jsonb;
 begin
   -- Closed until the fest is over (settings 'certificates_open_at'); admins may try it any time.
   if now() < coalesce((select value::timestamptz from public.settings where key = 'certificates_open_at'), '2027-02-07 00:00:00+05:30')
@@ -599,20 +616,102 @@ begin
   if not found then
     raise exception 'This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.';
   end if;
+  return v_p;
+end $$;
 
-  select coalesce(array_agg(distinct r.pass order by r.pass), '{}') into v_passes
-    from public.registration_members m join public.registrations r on r.id = m.registration_id
-    where m.user_id = v_p.user_id;
+-- The passes a participant holds, and the events those passes give a certificate for:
+--   exclusive         every event except the hackathon
+--   hackathon         the hackathon only
+--   one-day, two-day  exactly the events they chose
+-- (A person can hold a hackathon pass and a fest pass; they get both sets.)
+create or replace function public.cert_passes(p_user uuid) returns text[]
+language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(distinct r.pass order by r.pass), '{}')
+  from public.registration_members m join public.registrations r on r.id = m.registration_id
+  where m.user_id = p_user
+$$;
+create or replace function public.cert_events(p_user uuid) returns setof public.events
+language sql stable security definer set search_path = public as $$
+  select e.* from public.events e
+  where (e.kind = 'hackathon' and 'hackathon' = any (public.cert_passes(p_user)))
+     or (e.kind <> 'hackathon' and 'exclusive' = any (public.cert_passes(p_user)))
+     or e.id in (select b.event_id from public.bookings b join public.registrations r on r.id = b.registration_id
+                 where b.user_id = p_user and r.pass in ('oneday', 'twoday'))
+$$;
 
-  select coalesce(jsonb_agg(jsonb_build_object('event_id', e.id, 'title', e.title, 'day', e.day) order by e.day, e.id), '[]'::jsonb)
-    into v_events
-    from public.events e
-    where (e.kind = 'hackathon' and 'hackathon' = any (v_passes))
-       or (e.kind <> 'hackathon' and 'exclusive' = any (v_passes))
-       or e.id in (select b.event_id from public.bookings b join public.registrations r on r.id = b.registration_id
-                   where b.user_id = v_p.user_id and r.pass in ('oneday', 'twoday'));
+/* ------------------------------ feedback ---------------------------- */
+-- Participants fill in the feedback form before they get their certificates. One answer per participant,
+-- with a copy of the details checked at the time (ID, name, passes, events). Admins read it in the panel.
+create table if not exists public.feedback (
+  user_id     uuid primary key references public.profiles (user_id) on delete cascade,
+  optimus_id  text not null,
+  name        text not null,
+  passes      text[] not null default '{}',
+  events      text[] not null default '{}',
+  rating      int not null check (rating between 1 and 5),
+  best_event  text references public.events (id),
+  liked       text not null default '',
+  improve     text not null default '',
+  recommend   text not null check (recommend in ('yes', 'maybe', 'no')),
+  created_at  timestamptz not null default now()
+);
+alter table public.feedback enable row level security;
+revoke all on public.feedback from anon, authenticated;
 
-  return jsonb_build_object('optimus_id', v_p.optimus_id, 'name', v_p.name, 'passes', to_jsonb(v_passes), 'events', v_events);
+-- Claiming certificates: the Optimus ID and full name are checked (cert_participant), then the events of the
+-- passes they hold are listed, but only once they have sent the feedback form (feedback_done).
+create or replace function public.claim_certificates(p_optimus_id text, p_name text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_p public.profiles := public.cert_participant(p_optimus_id, p_name);
+  v_done boolean := exists (select 1 from public.feedback where user_id = v_p.user_id);
+  v_events jsonb := '[]'::jsonb;
+begin
+  if v_done then
+    select coalesce(jsonb_agg(jsonb_build_object('event_id', e.id, 'title', e.title, 'day', e.day) order by e.day, e.id), '[]'::jsonb)
+      into v_events from public.cert_events(v_p.user_id) e;
+  end if;
+  return jsonb_build_object('optimus_id', v_p.optimus_id, 'name', v_p.name, 'passes', to_jsonb(public.cert_passes(v_p.user_id)),
+                            'feedback_done', v_done, 'events', v_events);
+end $$;
+
+-- The feedback form. Checks the same details as claim_certificates and that the participant holds a pass,
+-- saves the answers (the first answer stands) and returns the certificate claim.
+create or replace function public.submit_feedback(
+  p_optimus_id text, p_name text, p_rating int, p_best_event text, p_liked text, p_improve text, p_recommend text
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_p public.profiles := public.cert_participant(p_optimus_id, p_name);
+  v_passes text[] := public.cert_passes(v_p.user_id);
+  v_events text[];
+begin
+  if cardinality(v_passes) = 0 then raise exception 'This Optimus ID has no registered pass, so there is no certificate.'; end if;
+  if p_rating is null or p_rating not between 1 and 5 then raise exception 'Rate the fest from 1 to 5 stars.'; end if;
+  if coalesce(p_recommend, '') not in ('yes', 'maybe', 'no') then raise exception 'Say whether you would recommend OPTIMUS to a friend.'; end if;
+  if length(coalesce(p_liked, '')) > 1000 or length(coalesce(p_improve, '')) > 1000 then raise exception 'Keep each answer under 1000 characters.'; end if;
+  select coalesce(array_agg(e.id order by e.day, e.id), '{}') into v_events from public.cert_events(v_p.user_id) e;
+  if nullif(p_best_event, '') is not null and not exists (select 1 from public.events where id = p_best_event) then
+    raise exception 'Pick your favourite event from the list.';
+  end if;
+  insert into public.feedback (user_id, optimus_id, name, passes, events, rating, best_event, liked, improve, recommend)
+  values (v_p.user_id, v_p.optimus_id, v_p.name, v_passes, v_events, p_rating, nullif(p_best_event, ''),
+          btrim(coalesce(p_liked, '')), btrim(coalesce(p_improve, '')), p_recommend)
+  on conflict (user_id) do nothing;
+  return public.claim_certificates(p_optimus_id, p_name);
+end $$;
+
+create or replace function public.admin_list_feedback() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'optimus_id', f.optimus_id, 'name', f.name, 'email', p.email, 'college', p.college,
+      'passes', to_jsonb(f.passes), 'events', to_jsonb(f.events), 'rating', f.rating, 'best_event', f.best_event,
+      'liked', f.liked, 'improve', f.improve, 'recommend', f.recommend, 'created_at', f.created_at
+    ) order by f.created_at desc)
+    from public.feedback f join public.profiles p on p.user_id = f.user_id), '[]'::jsonb);
 end $$;
 
 /* --------------------------------- QR ------------------------------- */
@@ -843,10 +942,17 @@ grant execute on function
   public.is_scanner(),
   public.is_super_admin(),
   public.norm_name(text),
-  public.certificate_template(),
+  public.certificate_template(text),
   public.claim_certificates(text, text),
-  public.admin_save_certificate_template(text, jsonb),
-  public.admin_delete_certificate_template()
+  public.submit_feedback(text, text, int, text, text, text, text),
+  public.admin_certificate_templates(),
+  public.admin_save_certificate_template(text, text, jsonb),
+  public.admin_delete_certificate_template(text),
+  public.admin_list_feedback()
 to authenticated;
--- Certificates are claimed with an Optimus ID and name, without signing in.
-grant execute on function public.certificate_template(), public.claim_certificates(text, text) to anon;
+-- Feedback and certificates use an Optimus ID and name, without signing in.
+grant execute on function
+  public.certificate_template(text),
+  public.claim_certificates(text, text),
+  public.submit_feedback(text, text, int, text, text, text, text)
+to anon;

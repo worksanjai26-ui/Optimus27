@@ -20,6 +20,9 @@ const load = (): State => {
   try { return { user: null, profile: null, passes: [], events: [], entry: [], ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
   catch { return { user: null, profile: null, passes: [], events: [], entry: [] }; }
 };
+const TPL_KEY = 'optimus27.mock.certTemplates';
+const FB_KEY = 'optimus27.mock.feedback';
+const readJson = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
 const titleOf = (id: string) => (id === 'quiz-fun' ? 'IPL Auction' : id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
 
 export const createMock = () => {
@@ -97,8 +100,10 @@ export const createMock = () => {
         save();
         return ok({ ok: true });
       }
-      // Certificates: the preview participant is OPT27-1001 with the name on the preview profile.
-      case 'claim_certificates': {
+      // Certificates: the preview participant is OPT27-1001 with the name on the preview profile. The events come
+      // only after the feedback form (kept in this browser, like the certificate designs).
+      case 'claim_certificates':
+      case 'submit_feedback': {
         const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
         const nm = String(a.p_name ?? '').trim().replace(/\s+/g, ' ');
         if (!s.profile || id !== 'OPT27-1001' || nm !== s.profile.name) {
@@ -112,17 +117,42 @@ export const createMock = () => {
         }
         if (passes.some((p) => p === 'oneday' || p === 'twoday')) s.events.forEach((e) => { if (e.event_id !== 'hackathon' || passes.includes('hackathon')) ids.add(e.event_id); });
         const events = [...ids].map((e) => ({ event_id: e, title: titleOf(e), day: EVENT_SCHEDULE[e]?.day ?? 0 })).sort((x, y) => x.day - y.day);
-        return ok({ optimus_id: id, name: s.profile.name, passes, events });
+        const feedback = readJson<Record<string, unknown>[]>(FB_KEY, []);
+        if (fn === 'submit_feedback') {
+          if (!passes.length) return fail('This Optimus ID has no registered pass, so there is no certificate.');
+          const rating = Number(a.p_rating);
+          if (!(rating >= 1 && rating <= 5)) return fail('Rate the fest from 1 to 5 stars.');
+          if (!['yes', 'maybe', 'no'].includes(String(a.p_recommend))) return fail('Say whether you would recommend OPTIMUS to a friend.');
+          if (!feedback.some((f) => f.optimus_id === id)) {
+            feedback.unshift({
+              optimus_id: id, name: s.profile.name, email: s.profile.email, college: s.profile.college, passes, events: events.map((e) => e.event_id),
+              rating, best_event: a.p_best_event || null, liked: String(a.p_liked ?? '').trim(), improve: String(a.p_improve ?? '').trim(),
+              recommend: a.p_recommend, created_at: new Date().toISOString()
+            });
+            localStorage.setItem(FB_KEY, JSON.stringify(feedback));
+          }
+        }
+        const done = readJson<Record<string, unknown>[]>(FB_KEY, []).some((f) => f.optimus_id === id);
+        return ok({ optimus_id: id, name: s.profile.name, passes, feedback_done: done, events: done ? events : [] });
       }
-      case 'certificate_template': {
-        try { return ok(JSON.parse(localStorage.getItem('optimus27.mock.certTemplate') ?? 'null')); } catch { return ok(null); }
+      case 'admin_list_feedback':
+        return ok(readJson(FB_KEY, []));
+      case 'certificate_template':
+        return ok(readJson<Record<string, unknown>>(TPL_KEY, {})[String(a.p_event_id)] ?? null);
+      case 'admin_certificate_templates':
+        return ok(Object.entries(readJson<Record<string, { updated_at: string }>>(TPL_KEY, {})).map(([event_id, t]) => ({ event_id, updated_at: t.updated_at, updated_by: SUPER })));
+      case 'admin_save_certificate_template': {
+        const all = readJson<Record<string, unknown>>(TPL_KEY, {});
+        all[String(a.p_event_id)] = { event_id: a.p_event_id, image: a.p_image, layout: a.p_layout, updated_at: new Date().toISOString() };
+        try { localStorage.setItem(TPL_KEY, JSON.stringify(all)); } catch { return fail('Preview storage is full: remove a design first.'); }
+        return ok({ ok: true });
       }
-      case 'admin_save_certificate_template':
-        localStorage.setItem('optimus27.mock.certTemplate', JSON.stringify({ image: a.p_image, layout: a.p_layout, updated_at: new Date().toISOString() }));
+      case 'admin_delete_certificate_template': {
+        const all = readJson<Record<string, unknown>>(TPL_KEY, {});
+        delete all[String(a.p_event_id)];
+        localStorage.setItem(TPL_KEY, JSON.stringify(all));
         return ok({ ok: true });
-      case 'admin_delete_certificate_template':
-        localStorage.removeItem('optimus27.mock.certTemplate');
-        return ok({ ok: true });
+      }
       case 'my_access':
         return ok({ admin: true, super: s.user?.email === SUPER, scanner: false, role: 'admin', event_ids: [] });
       case 'admin_list_scanners':

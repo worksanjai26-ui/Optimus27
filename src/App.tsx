@@ -38,7 +38,7 @@ import {
   Youtube
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { CertLayout, cleanLayout, loadImg, drawOnTemplate } from './certificate';
+import { CertLayout, cleanLayout, loadImg, drawOnTemplate, certificatesPdf, certificatePage, type CertPage } from './certificate';
 import { listOverrides, listAnnouncements, addRegistration, recordVisit, Announcement, Overrides } from './adminData';
 import {
   IDENTITY_DEMO, Profile, currentProfile, createProfile, signOutProfile, findProfile, qrPayload,
@@ -48,7 +48,7 @@ import {
   BACKEND_ENABLED, AuthUser, watchUser, signInWithGoogle, signOutUser, fetchMyProfile, createMyProfile,
   checkTeamMembers, submitRegistration, backendError, remoteOverrides, remoteAnnouncements, fetchMyPass, fetchQrToken,
   cachedProfile, cacheProfile, cachedQr, cacheQr, clearLocalSession, fetchMyStaff, type StaffInfo,
-  claimCertificates, fetchCertificateTemplate
+  claimCertificates, fetchCertificateTemplate, submitFeedback, type CertificateClaim, type FeedbackAnswers
 } from './backend';
 import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
@@ -4385,16 +4385,13 @@ async function drawCertificate(name: string, id: string, eventTitle: string) {
   return cv;
 }
 
-const canvasUrl = (cv: HTMLCanvasElement) => new Promise<string>((res, rej) =>
-  cv.toBlob((b) => (b ? res(URL.createObjectURL(b)) : rej(new Error('canvas'))), 'image/png'));
-
 const DemoNote = ({ children }: { children: React.ReactNode }) => (
   <p className="max-w-xl mx-auto mt-6 rounded-xl border border-dashed border-slate-700 bg-slate-950/70 px-4 py-3 text-[11px] font-mono text-slate-400 text-center">
     DEMO · {children}
   </p>
 );
 
-type CertResult = { eventId: string; title: string; arena: string; url: string; file: string };
+type CertResult = { eventId: string; title: string; arena: string; url: string; pdf: string; file: string };
 
 // Certificate page backdrop — "Autobot records": a blueprint grid, a projector beam rising from below
 // and HUD corner brackets. Fixed behind the page content (and over the 3D scene). The certificate itself
@@ -4466,10 +4463,17 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<null | 'locked' | 'none'>(null);
   // missed = booked events the person was never scanned at: no certificate, and the page says so.
-  const [results, setResults] = useState<{ name: string; id: string; certs: CertResult[]; missed: { id: string; title: string; arena: string }[] } | null>(null);
+  const [results, setResults] = useState<{ name: string; id: string; certs: CertResult[]; missed: { id: string; title: string; arena: string }[]; allPdf: string | null } | null>(null);
   const [onResults, setOnResults] = useState(false);
+  // Details checked by the server, waiting for the feedback form before the certificates are issued.
+  const [pending, setPending] = useState<CertificateClaim | null>(null);
+  const [fb, setFb] = useState<Omit<FeedbackAnswers, 'recommend'> & { recommend: FeedbackAnswers['recommend'] | '' }>(
+    { rating: 0, bestEvent: '', liked: '', improve: '', recommend: '' });
 
-  useEffect(() => () => results?.certs.forEach((c) => URL.revokeObjectURL(c.url)), [results]);
+  useEffect(() => () => {
+    results?.certs.forEach((c) => { URL.revokeObjectURL(c.url); URL.revokeObjectURL(c.pdf); });
+    if (results?.allPdf) URL.revokeObjectURL(results.allPdf);
+  }, [results]);
   // The results view is its own history entry (#certificate/results): Back returns to the form.
   useEffect(() => {
     if (window.location.hash === '#certificate/results') history.replaceState(null, '', '#certificate');
@@ -4479,6 +4483,52 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
     return () => window.removeEventListener('popstate', onPop);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  type CertEvent = { id: string; title: string; heroName: string };
+  type Tpl = { img: HTMLImageElement; layout: CertLayout } | null;
+  const find = (eid: string) => ALL_EVENTS.find((ev) => ev.id === eid);
+
+  // Draws every certificate (the event's uploaded design, or the built-in one) and makes the PDFs.
+  const render = async (id: string, nm: string, events: CertEvent[], tpls: Tpl[], missed: { id: string; title: string; arena: string }[] = []) => {
+    try {
+      const certs: CertResult[] = [];
+      const pages: CertPage[] = [];
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i], t = tpls[i];
+        const cv = t ? await drawOnTemplate(t.img, t.layout, { name: nm, event: ev.title, id }) : await drawCertificate(nm, id, ev.title);
+        // Encoded once: the preview image, this event's PDF and the all-in-one PDF share the bytes.
+        const page = await certificatePage(cv);
+        pages.push(page);
+        const url = URL.createObjectURL(new Blob([page.jpeg], { type: 'image/jpeg' }));
+        const pdf = URL.createObjectURL(certificatesPdf([page], `OPTIMUS 27 - ${ev.title} - ${nm}`));
+        certs.push({ eventId: ev.id, title: ev.title, arena: ev.heroName, url, pdf, file: `OPTIMUS27-${id}-${ev.id}.pdf` });
+      }
+      const allPdf = pages.length > 1 ? URL.createObjectURL(certificatesPdf(pages, `OPTIMUS 27 certificates - ${nm}`)) : null;
+      setResults({ name: nm, id, certs, missed, allPdf });
+      setOnResults(true);
+      history.pushState(null, '', '#certificate/results');
+      window.scrollTo({ top: 0 });
+    } catch {
+      window.alert('Sorry, the certificates could not be created on this browser. Please try another browser.');
+    }
+  };
+
+  // A claim the server has cleared (details verified, feedback sent): fetch each event's design and draw.
+  const issue = async (claim: CertificateClaim) => {
+    // Titles as shown on the site (admin edits included), falling back to the server's.
+    const events = claim.events.map((e) => {
+      const ev = find(e.event_id);
+      return { id: e.event_id, title: ev?.title ?? e.title.toUpperCase(), heroName: ev?.heroName ?? '' };
+    });
+    if (!events.length) {
+      setNotice('none');
+      return;
+    }
+    const tpls = await Promise.all(events.map((ev) => fetchCertificateTemplate(ev.id)
+      .then(async (t) => (t?.image ? { img: await loadImg(t.image), layout: cleanLayout(t.layout) } : null))
+      .catch(() => null)));
+    await render(claim.optimus_id, claim.name, events, tpls);
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
@@ -4486,11 +4536,8 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
       setNotice('locked');
       return;
     }
-    const find = (eid: string) => ALL_EVENTS.find((ev) => ev.id === eid);
-    let id = optimusId.trim().toUpperCase();
-    let nm = normalizeName(name);
-    let attended: { id: string; title: string; heroName: string }[];
-    const missed: { id: string; title: string; arena: string }[] = [];
+    const id = optimusId.trim().toUpperCase();
+    const nm = normalizeName(name);
     if (!isOptimusId(id)) {
       window.alert('Please enter a valid Optimus ID, e.g. OPT27-4821.');
       return;
@@ -4503,57 +4550,51 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
       window.alert('Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).');
       return;
     }
-    let template: { img: HTMLImageElement; layout: CertLayout } | null = null;
     if (BACKEND_ENABLED) {
-      // The server checks the ID and name belong to the same person and lists the events of their passes.
+      // The server checks the ID and name belong to the same person and which passes they hold. Certificates
+      // come after the feedback form.
       setBusy(true);
       try {
-        const [claim, tpl] = await Promise.all([claimCertificates(id, nm), fetchCertificateTemplate().catch(() => null)]);
-        id = claim.optimus_id;
-        nm = claim.name;
-        // Titles as shown on the site (admin edits included), falling back to the server's.
-        attended = claim.events.map((e) => {
-          const ev = find(e.event_id);
-          return { id: e.event_id, title: ev?.title ?? e.title.toUpperCase(), heroName: ev?.heroName ?? '' };
-        });
-        if (tpl?.image) template = { img: await loadImg(tpl.image), layout: cleanLayout(tpl.layout) };
+        const claim = await claimCertificates(id, nm);
+        if (!claim.passes.length) setNotice('none');
+        else if (!claim.feedback_done) {
+          setPending(claim);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else await issue(claim);
       } catch (err) {
-        setBusy(false);
         window.alert(backendError(err));
-        return;
-      }
-      if (!attended.length) {
+      } finally {
         setBusy(false);
-        setNotice('none');
-        return;
       }
-    } else {
-      const owner = findProfile(id);
-      if (owner && owner.name !== nm) {
-        window.alert('This name does not match the name registered for this Optimus ID.');
-        return;
-      }
-      attended = attendedEvents(id).map(find).filter((ev): ev is (typeof ALL_EVENTS)[number] => !!ev);
-      if (!attended.length) {
-        setNotice('none');
-        return;
-      }
-      setBusy(true);
+      return;
     }
+    const owner = findProfile(id);
+    if (owner && owner.name !== nm) {
+      window.alert('This name does not match the name registered for this Optimus ID.');
+      return;
+    }
+    const attended = attendedEvents(id).map(find).filter((ev): ev is (typeof ALL_EVENTS)[number] => !!ev);
+    if (!attended.length) {
+      setNotice('none');
+      return;
+    }
+    setBusy(true);
+    await render(id, nm, attended, attended.map(() => null));
+    setBusy(false);
+  };
+
+  const sendFeedback = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pending) return;
+    if (!fb.rating) { window.alert('Please rate OPTIMUS \'27 from 1 to 5 stars.'); return; }
+    if (!fb.recommend) { window.alert('Please say whether you would recommend OPTIMUS to a friend.'); return; }
+    setBusy(true);
     try {
-      const certs: CertResult[] = [];
-      for (const ev of attended) {
-        // The admin's template when there is one, otherwise the built-in design.
-        const cv = template ? await drawOnTemplate(template.img, template.layout, { name: nm, event: ev.title, id }) : await drawCertificate(nm, id, ev.title);
-        const url = await canvasUrl(cv);
-        certs.push({ eventId: ev.id, title: ev.title, arena: ev.heroName, url, file: `OPTIMUS27-${id}-${ev.id}.png` });
-      }
-      setResults({ name: nm, id, certs, missed });
-      setOnResults(true);
-      history.pushState(null, '', '#certificate/results');
-      window.scrollTo({ top: 0 });
-    } catch {
-      window.alert('Sorry, the certificates could not be created on this browser. Please try another browser.');
+      const claim = await submitFeedback(pending.optimus_id, pending.name, { ...fb, recommend: fb.recommend });
+      setPending(null);
+      await issue(claim);
+    } catch (err) {
+      window.alert(backendError(err));
     } finally {
       setBusy(false);
     }
@@ -4576,6 +4617,15 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
           <p className="text-slate-300 text-sm sm:text-base">
             <span className="font-bold text-white">{results.name}</span> · <span className="font-mono">{results.id}</span> · {results.certs.length} certificate{results.certs.length === 1 ? '' : 's'}
           </p>
+          {results.allPdf && (
+            <a
+              href={results.allPdf}
+              download={`OPTIMUS27-${results.id}-certificates.pdf`}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-[11px] font-black tracking-widest"
+            >
+              <Download className="w-4 h-4" /> DOWNLOAD ALL ({results.certs.length}) AS ONE PDF
+            </a>
+          )}
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {results.certs.map((c) => (
@@ -4587,11 +4637,11 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
                   <p className="text-[11px] font-mono tracking-widest text-slate-400">{c.arena} ARENA</p>
                 </div>
                 <a
-                  href={c.url}
+                  href={c.pdf}
                   download={c.file}
                   className="shrink-0 inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-[11px] font-black tracking-widest"
                 >
-                  <Download className="w-4 h-4" /> DOWNLOAD
+                  <Download className="w-4 h-4" /> DOWNLOAD PDF
                 </a>
               </div>
             </div>
@@ -4625,13 +4675,85 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
           <Award className="w-3.5 h-3.5" /> PARTICIPATION CERTIFICATE
         </div>
         <h1 className="cert-in text-4xl sm:text-6xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-cyan-400" style={{ animationDelay: '.95s' }}>
-          Get Your Certificate
+          {pending ? 'Quick Feedback' : 'Get Your Certificate'}
         </h1>
         <p className="cert-in text-slate-300 text-sm sm:text-base" style={{ animationDelay: '1.05s' }}>
-          Enter your Optimus ID and your full name in capital letters, exactly as registered. You get one certificate for every event of your pass.
+          {pending
+            ? 'Your details are verified. Tell us how OPTIMUS \'27 went, and your certificates are ready as PDFs right after.'
+            : 'Enter your Optimus ID and your full name in capital letters, exactly as registered. After a short feedback form you get a PDF certificate for every event of your pass.'}
         </p>
       </div>
 
+      {pending ? (
+      <form onSubmit={sendFeedback} noValidate className="max-w-xl mx-auto rounded-3xl bg-slate-950/85 border border-cyan-400/30 shadow-[0_30px_80px_-30px_rgba(34,211,238,.35)] p-6 sm:p-8 space-y-5">
+        <div className="p-4 rounded-2xl bg-slate-950 border border-emerald-500/40 text-center">
+          <p className="text-[10px] font-mono tracking-widest text-emerald-400">VERIFIED PARTICIPANT</p>
+          <p className="text-lg font-black tracking-wide text-white">{pending.name}</p>
+          <p className="text-xs font-mono text-amber-300">{pending.optimus_id} · {pending.passes.map((p) => PASSES.find((x) => x.id === p)?.name ?? p).join(' + ')}</p>
+        </div>
+        <fieldset>
+          <legend className="text-xs font-mono font-bold tracking-widest text-slate-400 mb-1.5">OVERALL, HOW WAS OPTIMUS '27?</legend>
+          <div className="flex gap-2" role="radiogroup">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                role="radio"
+                aria-checked={fb.rating === n}
+                aria-label={`${n} star${n === 1 ? '' : 's'}`}
+                onClick={() => setFb((f) => ({ ...f, rating: n }))}
+                className={`flex-1 py-2.5 rounded-xl border text-2xl leading-none ${n <= fb.rating ? 'border-amber-400/70 bg-amber-400/15 text-amber-300' : 'border-slate-800 bg-slate-950 text-slate-600 hover:text-slate-400'}`}
+              >
+                ★
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <div>
+          <label htmlFor="fb-best" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">FAVOURITE EVENT (OPTIONAL)</label>
+          <select
+            id="fb-best"
+            value={fb.bestEvent}
+            onChange={(e) => setFb((f) => ({ ...f, bestEvent: e.target.value }))}
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400"
+          >
+            <option value="">—</option>
+            {ALL_EVENTS.map((ev) => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="fb-liked" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">WHAT DID YOU LIKE MOST?</label>
+          <textarea id="fb-liked" rows={3} maxLength={1000} value={fb.liked} onChange={(e) => setFb((f) => ({ ...f, liked: e.target.value }))}
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400" />
+        </div>
+        <div>
+          <label htmlFor="fb-improve" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">WHAT CAN WE DO BETTER?</label>
+          <textarea id="fb-improve" rows={3} maxLength={1000} value={fb.improve} onChange={(e) => setFb((f) => ({ ...f, improve: e.target.value }))}
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400" />
+        </div>
+        <fieldset>
+          <legend className="text-xs font-mono font-bold tracking-widest text-slate-400 mb-1.5">WOULD YOU RECOMMEND OPTIMUS TO A FRIEND?</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {(['yes', 'maybe', 'no'] as const).map((v) => (
+              <label key={v} className={`text-center py-2.5 rounded-xl border text-xs font-mono font-bold tracking-widest cursor-pointer ${fb.recommend === v ? 'border-cyan-400 bg-cyan-400/15 text-cyan-200' : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'}`}>
+                <input type="radio" name="fb-recommend" value={v} checked={fb.recommend === v} onChange={() => setFb((f) => ({ ...f, recommend: v }))} className="sr-only" />
+                {v.toUpperCase()}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <button
+          type="submit"
+          disabled={busy}
+          className="w-full py-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 hover:from-amber-300 hover:to-yellow-400 text-black text-xs font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-60"
+        >
+          <Award className="w-4 h-4" /> {busy ? 'CREATING CERTIFICATES…' : 'SUBMIT & GET CERTIFICATES'}
+        </button>
+        <button type="button" onClick={() => setPending(null)} disabled={busy} className="w-full text-xs font-mono text-slate-400 hover:text-white">
+          Not you? Change the details
+        </button>
+      </form>
+      ) : (
       <form onSubmit={submit} noValidate className="cert-in max-w-xl mx-auto rounded-3xl bg-slate-950/85 border border-cyan-400/30 shadow-[0_30px_80px_-30px_rgba(34,211,238,.35)] p-6 sm:p-8 space-y-5" style={{ animationDelay: '1.15s' }}>
         <div>
           <label htmlFor="cert-id" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">OPTIMUS ID</label>
@@ -4685,6 +4807,7 @@ function CertificatePage({ onHome, profile, onMyPass }: { onHome: () => void; pr
           </div>
         )}
       </form>
+      )}
       </CertFrame>
     </section>
   );

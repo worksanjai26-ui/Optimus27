@@ -171,19 +171,40 @@ export const adminRevokeScanner = (optimusId: string) => rpc<{ ok: true }>('admi
 /* ------------------------------ certificates --------------------------- */
 // No sign-in needed: the server checks that the Optimus ID and name belong to the same person, then
 // lists the events of the passes they hold (exclusive: all but the hackathon; hackathon: the hackathon;
-// one-day / two-day: the events they chose).
+// one-day / two-day: the events they chose). The events come only once the feedback form is sent.
 export type CertificateClaim = {
   optimus_id: string; name: string; passes: string[];
+  feedback_done: boolean;
   events: { event_id: string; title: string; day: number }[];
 };
 export const claimCertificates = (optimusId: string, name: string) =>
   rpc<CertificateClaim>('claim_certificates', { p_optimus_id: optimusId, p_name: name });
 
-/** The template uploaded in the admin panel, or null when there is none (the built-in design is used). */
-export const fetchCertificateTemplate = () => rpc<{ image: string; layout: unknown; updated_at: string } | null>('certificate_template');
-export const adminSaveCertificateTemplate = (image: string, layout: unknown) =>
-  rpc<{ ok: true }>('admin_save_certificate_template', { p_image: image, p_layout: layout });
-export const adminDeleteCertificateTemplate = () => rpc<{ ok: true }>('admin_delete_certificate_template');
+export type FeedbackAnswers = { rating: number; bestEvent: string; liked: string; improve: string; recommend: 'yes' | 'maybe' | 'no' };
+/** Sends the feedback form (checked against the ID and name again) and returns the certificate claim. */
+export const submitFeedback = (optimusId: string, name: string, f: FeedbackAnswers) =>
+  rpc<CertificateClaim>('submit_feedback', {
+    p_optimus_id: optimusId, p_name: name, p_rating: f.rating, p_best_event: f.bestEvent,
+    p_liked: f.liked, p_improve: f.improve, p_recommend: f.recommend
+  });
+
+export type FeedbackRow = {
+  optimus_id: string; name: string; email: string; college: string; passes: string[]; events: string[];
+  rating: number; best_event: string | null; liked: string; improve: string; recommend: 'yes' | 'maybe' | 'no'; created_at: string;
+};
+export const adminListFeedback = () => rpc<FeedbackRow[]>('admin_list_feedback');
+
+/** The certificate design uploaded for an event, or null when there is none (the built-in design is used). */
+export type CertificateTemplateRow = { event_id: string; image: string; layout: unknown; updated_at: string };
+export const fetchCertificateTemplate = (eventId: string) =>
+  rpc<CertificateTemplateRow | null>('certificate_template', { p_event_id: eventId });
+/** Which events have a design (no images). */
+export const adminCertificateTemplates = () =>
+  rpc<{ event_id: string; updated_at: string; updated_by: string | null }[]>('admin_certificate_templates');
+export const adminSaveCertificateTemplate = (eventId: string, image: string, layout: unknown) =>
+  rpc<{ ok: true }>('admin_save_certificate_template', { p_event_id: eventId, p_image: image, p_layout: layout });
+export const adminDeleteCertificateTemplate = (eventId: string) =>
+  rpc<{ ok: true }>('admin_delete_certificate_template', { p_event_id: eventId });
 
 /* ------------------------------ admins (admin) ------------------------- */
 export type AdminEntry = { email: string; optimus_id: string | null; name: string | null; me: boolean; super: boolean };

@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------ *
- *  Certificates drawn on the template an admin uploaded (admin panel, Events tab).
+ *  Certificates drawn on the template an admin uploaded (admin panel, Certificates tab: one per event).
  *
  *  The template is an image; the layout says where the participant's name, the event and the
  *  Optimus ID are printed on it. Positions and sizes are percentages of the image, so the same
@@ -109,4 +109,54 @@ export async function prepareTemplateImage(file: File): Promise<string> {
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/* ------------------------------ PDF ------------------------------ *
+ *  Certificates are handed out as PDFs: each certificate image becomes one page, sized to the image
+ *  (long side = A4's long side). A tiny writer is enough for that, so no PDF library is needed.
+ * ----------------------------------------------------------------- */
+export type CertPage = { jpeg: Uint8Array; w: number; h: number };
+/** Encodes a drawn certificate once (JPEG); the same bytes serve the on-page preview and every PDF. */
+export const certificatePage = (cv: HTMLCanvasElement) => new Promise<CertPage>((res, rej) => {
+  // JPEG has no transparency: put the certificate on white first, as on paper.
+  const flat = document.createElement('canvas');
+  flat.width = cv.width;
+  flat.height = cv.height;
+  const g = flat.getContext('2d')!;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, flat.width, flat.height);
+  g.drawImage(cv, 0, 0);
+  flat.toBlob((b) => (b ? b.arrayBuffer().then((a) => res({ jpeg: new Uint8Array(a), w: cv.width, h: cv.height }), rej) : rej(new Error('canvas'))), 'image/jpeg', 0.92);
+});
+
+/** One PDF with a page per certificate. */
+export function certificatesPdf(pages: CertPage[], title: string): Blob {
+  const enc = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  const offsets: number[] = [];
+  let len = 0;
+  const push = (x: string | Uint8Array) => { const b = typeof x === 'string' ? enc.encode(x) : x; chunks.push(b); len += b.length; };
+  const obj = (n: number, ...body: (string | Uint8Array)[]) => { offsets[n] = len; push(`${n} 0 obj\n`); body.forEach(push); push('\nendobj\n'); };
+
+  const n = pages.length;
+  const info = 3 + 3 * n;
+  push('%PDF-1.4\n%âãÏÓ\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, `<< /Type /Pages /Count ${n} /Kids [${pages.map((_, i) => `${3 + 3 * i} 0 R`).join(' ')}] >>`);
+  for (let i = 0; i < n; i++) {
+    const { jpeg, w, h } = pages[i];
+    const k = 841.89 / Math.max(w, h);
+    const pw = +(w * k).toFixed(2), ph = +(h * k).toFixed(2);
+    const draw = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+    obj(3 + 3 * i, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${5 + 3 * i} 0 R >> >> /Contents ${4 + 3 * i} 0 R >>`);
+    obj(4 + 3 * i, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+    obj(5 + 3 * i, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream');
+  }
+  const safe = title.replace(/[^\x20-\x7e]/g, '').replace(/[()\\]/g, '');
+  obj(info, `<< /Title (${safe}) /Producer (OPTIMUS 27) >>`);
+  const xref = len;
+  push(`xref\n0 ${info + 1}\n0000000000 65535 f \n`);
+  for (let k = 1; k <= info; k++) push(`${String(offsets[k]).padStart(10, '0')} 00000 n \n`);
+  push(`trailer\n<< /Size ${info + 1} /Root 1 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(chunks, { type: 'application/pdf' });
 }

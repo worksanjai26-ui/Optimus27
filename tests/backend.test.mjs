@@ -399,14 +399,16 @@ test('coordinator flow: look up the QR, then YES or NO', async () => {
   assert.equal((await rpc('dev', 'my_pass')).events.find((e) => e.event_id === 'quiz-fun').attended, true);
 });
 
-test('certificates: ID and name must match, and the events follow the passes held', async () => {
+test('certificates: ID and name must match, feedback comes first, and the events follow the passes held', async () => {
   const claim = (id, name, who = null) => rpc(who, 'claim_certificates', id, name);
+  const feedback = (id, name, who = null, best = '') => rpc(who, 'submit_feedback', id, name, 5, best, 'The workshops', 'More food stalls', 'yes');
   const ids = (r) => r.events.map((e) => e.event_id).sort();
 
   // closed until Feb 7, 2027 (India time) for participants; admins can try it early
   assert.equal((await db.query(`select value from public.settings where key = 'certificates_open_at'`)).rows[0].value, '2027-02-07 00:00:00+05:30');
   await fails(claim(await idOf('dev'), 'DEV P'), /open after the fest, on Feb 7/);
   await fails(claim(await idOf('dev'), 'DEV P', 'dev'), /open after the fest, on Feb 7/);
+  await fails(feedback(await idOf('dev'), 'DEV P'), /open after the fest, on Feb 7/);
   assert.equal((await claim(await idOf('dev'), 'DEV P', 'admin')).name, 'DEV P');
   // the rest of this test runs as if it were after the fest
   await db.exec(`update public.settings set value = '2020-01-01 00:00:00+05:30' where key = 'certificates_open_at'`);
@@ -416,27 +418,35 @@ test('certificates: ID and name must match, and the events follow the passes hel
   await fails(claim(await idOf('dev'), 'dev p'), /CAPITAL/);
   await fails(claim(await idOf('dev'), 'BEN K'), /do not belong to the same participant/);
   await fails(claim('OPT27-0999', 'DEV P'), /do not belong to the same participant/);
+  await fails(feedback(await idOf('dev'), 'BEN K'), /do not belong to the same participant/);
+
+  // details verified, but no certificates until the feedback form is sent
+  const before = await claim(await idOf('dev'), '  dev p '.toUpperCase());
+  assert.equal(before.name, 'DEV P');
+  assert.deepEqual(before.passes, ['oneday']);
+  assert.equal(before.feedback_done, false);
+  assert.deepEqual(before.events, []);
 
   // one-day pass: exactly the events chosen (attendance does not matter)
-  const dev = await claim(await idOf('dev'), '  dev p '.toUpperCase());
-  assert.equal(dev.name, 'DEV P');
-  assert.deepEqual(dev.passes, ['oneday']);
+  const dev = await feedback(await idOf('dev'), 'DEV P', null, 'quiz-fun');
+  assert.equal(dev.feedback_done, true);
   assert.deepEqual(ids(dev), ['paper', 'quiz-fun', 'workshop-core']);
+  assert.deepEqual(ids(await claim(await idOf('dev'), 'DEV P')), ['paper', 'quiz-fun', 'workshop-core']);
 
   // two-day pass: exactly the events chosen
-  const eli = await claim(await idOf('eli'), 'ELI M', 'eli');
+  const eli = await feedback(await idOf('eli'), 'ELI M', 'eli');
   assert.deepEqual(eli.passes, ['twoday']);
   assert.deepEqual(ids(eli), ['gaming', 'paper', 'poster', 'quiz-fun', 'workshop-core', 'workshop-track-2']);
 
   // exclusive pass: every event except the hackathon
-  const fay = await claim(await idOf('fay'), 'FAY T');
+  const fay = await feedback(await idOf('fay'), 'FAY T');
   assert.deepEqual(fay.passes, ['exclusive']);
   assert.equal(fay.events.length, 10);
   assert.ok(!ids(fay).includes('hackathon'));
 
   // hackathon pass: the hackathon only, for the leader and for team members
-  assert.deepEqual(ids(await claim(await idOf('asha'), 'ASHA R')), ['hackathon']);
-  assert.deepEqual(ids(await claim(await idOf('ben'), 'BEN K')), ['hackathon']);
+  assert.deepEqual(ids(await feedback(await idOf('asha'), 'ASHA R')), ['hackathon']);
+  assert.deepEqual(ids(await feedback(await idOf('ben'), 'BEN K')), ['hackathon']);
 
   // hackathon pass and a fest pass together: both sets
   await rpc('ben', 'submit_registration', 'oneday', 1, null, null, ['poster', 'gaming']);
@@ -444,24 +454,67 @@ test('certificates: ID and name must match, and the events follow the passes hel
   assert.deepEqual(ben.passes, ['hackathon', 'oneday']);
   assert.deepEqual(ids(ben), ['gaming', 'hackathon', 'poster']);
 
-  // no pass yet: no events
-  assert.deepEqual((await claim(await idOf('cara'), 'CARA S')).events, []);
+  // no pass yet: no events, and no feedback form
+  const cara = await claim(await idOf('cara'), 'CARA S');
+  assert.deepEqual(cara.passes, []);
+  assert.deepEqual(cara.events, []);
+  await fails(feedback(await idOf('cara'), 'CARA S'), /no registered pass/);
 });
 
-test('certificate template: anyone can read it, only admins can change it', async () => {
-  assert.equal(await rpc(null, 'certificate_template'), null);
+test('feedback: answers are checked, kept once, and only admins can read them', async () => {
+  const id = await idOf('eli');
+  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 0, '', '', '', 'yes'), /1 to 5 stars/);
+  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, '', '', '', 'perhaps'), /recommend/);
+  await fails(rpc(null, 'submit_feedback', id, 'ELI M', 4, '', 'x'.repeat(1001), '', 'yes'), /under 1000/);
+  // the favourite event must be a real event
+  await fails(rpc(null, 'submit_feedback', await idOf('dev'), 'DEV P', 4, 'nope', '', '', 'yes'), /favourite event/);
+  // a second answer does not replace the first
+  await rpc(null, 'submit_feedback', id, 'ELI M', 1, '', 'changed', 'changed', 'no');
+
+  await fails(rpc('asha', 'admin_list_feedback'), /Not allowed/);
+  await fails(rpc(null, 'admin_list_feedback'), /permission denied/);
+  await fails(as(null, 'select * from public.feedback'), /permission denied/);
+  await fails(as('eli', 'select * from public.feedback'), /permission denied/);
+  const rows = await rpc('admin', 'admin_list_feedback');
+  const eli = rows.find((r) => r.optimus_id === id);
+  assert.equal(eli.name, 'ELI M');
+  assert.equal(eli.rating, 5);
+  assert.equal(eli.liked, 'The workshops');
+  assert.equal(eli.recommend, 'yes');
+  assert.deepEqual(eli.passes, ['twoday']);
+  assert.equal(eli.events.length, 6);
+  assert.equal(rows.find((r) => r.name === 'DEV P').best_event, 'quiz-fun');
+});
+
+test('certificate templates: one per event, anyone can read them, only admins can change them', async () => {
+  assert.equal(await rpc(null, 'certificate_template', 'paper'), null);
   const img = 'data:image/png;base64,iVBORw0KGgo=';
   const layout = { name: { show: true, x: 50, y: 48, size: 6, color: '#111111' } };
-  await fails(rpc('asha', 'admin_save_certificate_template', img, layout), /Not allowed/);
-  await fails(rpc(null, 'admin_save_certificate_template', img, layout), /permission denied/);
-  await fails(rpc('admin', 'admin_save_certificate_template', 'http://evil.test/x.png', layout), /PNG, JPG or WebP/);
-  await fails(rpc('admin', 'admin_save_certificate_template', 'data:image/png;base64,' + 'A'.repeat(6000000), layout), /too large/);
-  await rpc('admin', 'admin_save_certificate_template', img, layout);
-  const t = await rpc(null, 'certificate_template');
+  await fails(rpc('asha', 'admin_save_certificate_template', 'paper', img, layout), /Not allowed/);
+  await fails(rpc(null, 'admin_save_certificate_template', 'paper', img, layout), /permission denied/);
+  await fails(rpc('admin', 'admin_save_certificate_template', 'nope', img, layout), /Unknown event/);
+  await fails(rpc('admin', 'admin_save_certificate_template', 'paper', 'http://evil.test/x.png', layout), /PNG, JPG or WebP/);
+  await fails(rpc('admin', 'admin_save_certificate_template', 'paper', 'data:image/png;base64,' + 'A'.repeat(6000000), layout), /too large/);
+  await rpc('admin', 'admin_save_certificate_template', 'paper', img, layout);
+  await rpc('admin', 'admin_save_certificate_template', 'gaming', img, layout);
+  const t = await rpc(null, 'certificate_template', 'paper');
   assert.equal(t.image, img);
   assert.deepEqual(t.layout, layout);
-  await fails(as(null, 'select * from public.certificate_template'), /permission denied/);
-  await fails(rpc('asha', 'admin_delete_certificate_template'), /Not allowed/);
-  await rpc('admin', 'admin_delete_certificate_template');
-  assert.equal(await rpc(null, 'certificate_template'), null);
+  assert.equal(await rpc(null, 'certificate_template', 'poster'), null);
+  await fails(rpc(null, 'admin_certificate_templates'), /permission denied/);
+  assert.deepEqual((await rpc('admin', 'admin_certificate_templates')).map((r) => r.event_id), ['gaming', 'paper']);
+  await fails(as(null, 'select * from public.certificate_templates'), /permission denied/);
+  await fails(rpc('asha', 'admin_delete_certificate_template', 'paper'), /Not allowed/);
+  await rpc('admin', 'admin_delete_certificate_template', 'paper');
+  assert.equal(await rpc(null, 'certificate_template', 'paper'), null);
+  assert.ok(await rpc(null, 'certificate_template', 'gaming'));
+});
+
+test('running the schema again moves an old single template onto every event', async () => {
+  await db.exec(`create table public.certificate_template (id int primary key, image text not null, layout jsonb not null, updated_by text, updated_at timestamptz not null default now());
+                 insert into public.certificate_template values (1, 'data:image/png;base64,OLD', '{}', 'a@b', now())`);
+  await db.exec(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
+  assert.equal((await rpc(null, 'certificate_template', 'poster')).image, 'data:image/png;base64,OLD');
+  assert.equal((await rpc(null, 'certificate_template', 'gaming')).image, 'data:image/png;base64,iVBORw0KGgo=');   // kept
+  assert.equal((await db.query(`select to_regclass('public.certificate_template') as t`)).rows[0].t, null);
 });
