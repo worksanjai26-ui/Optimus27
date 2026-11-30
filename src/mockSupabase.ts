@@ -20,13 +20,23 @@ const load = (): State => {
   try { return { user: null, profile: null, passes: [], events: [], entry: [], ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
   catch { return { user: null, profile: null, passes: [], events: [], entry: [] }; }
 };
-// A fixed test participant for the certificate page, the same in every browser: OPT27-1001, JOSEPH VIJAY,
-// one-day pass (Feb 5) with Paper Presentation, Technical Workshop and IPL Auction.
-const TESTER = {
-  profile: { optimus_id: 'OPT27-1001', name: 'JOSEPH VIJAY', email: 'joseph.vijay@preview.test', college: 'KPR INSTITUTE' },
-  passes: [{ pass: 'oneday', day: 0, team_name: null }],
-  events: ['paper', 'workshop-core', 'quiz-fun'].map((event_id) => ({ event_id, day: 0, attended: false }))
-};
+// Fixed test participants for the certificate page, the same in every browser.
+type Tester = { profile: Record<string, string>; passes: State['passes']; events: Ev[] };
+const tester = (optimus_id: string, name: string, passes: State['passes'], events: string[]): Tester => ({
+  profile: { optimus_id, name, email: `${name.toLowerCase().replace(/\s+/g, '.')}@preview.test`, college: 'KPR INSTITUTE' },
+  passes,
+  events: events.map((event_id) => ({ event_id, day: EVENT_SCHEDULE[event_id]?.day ?? 0, attended: false }))
+});
+const TESTERS: Tester[] = [
+  // one-day pass (Feb 5): Paper Presentation, Technical Workshop, IPL Auction
+  tester('OPT27-1001', 'JOSEPH VIJAY', [{ pass: 'oneday', day: 0, team_name: null }], ['paper', 'workshop-core', 'quiz-fun']),
+  // two-day pass: two of each kind across Feb 5 and 6
+  tester('OPT27-2045', 'PRIYA SHARMA', [{ pass: 'twoday', day: null, team_name: null }], ['paper', 'poster', 'workshop-core', 'workshop-track-2', 'photography', 'gaming']),
+  // exclusive pass: every event except the hackathon (the events come from the pass)
+  tester('OPT27-3187', 'ARUN KUMAR', [{ pass: 'exclusive', day: null, team_name: null }], []),
+  // hackathon pass: the hackathon only
+  tester('OPT27-4512', 'DIVYA RAMESH', [{ pass: 'hackathon', day: null, team_name: 'CODE TITANS' }], ['hackathon'])
+];
 const TPL_KEY = 'optimus27.mock.certTemplates';
 const FB_KEY = 'optimus27.mock.feedback';
 const readJson = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
@@ -113,9 +123,9 @@ export const createMock = () => {
       case 'submit_feedback': {
         const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
         const nm = String(a.p_name ?? '').trim().replace(/\s+/g, ' ');
-        // Either the fixed test participant (works in any browser) or the profile made in this browser.
-        const who = id === TESTER.profile.optimus_id && nm === TESTER.profile.name ? TESTER
-          : s.profile && id === 'OPT27-1001' && nm === s.profile.name ? { profile: s.profile, passes: s.passes, events: s.events } : null;
+        // Either a fixed test participant (works in any browser) or the profile made in this browser.
+        const who = TESTERS.find((t) => t.profile.optimus_id === id && t.profile.name === nm)
+          ?? (s.profile && id === 'OPT27-1001' && nm === s.profile.name ? { profile: s.profile, passes: s.passes, events: s.events } : null);
         if (!who) {
           return fail('This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
         }
