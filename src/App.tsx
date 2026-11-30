@@ -4923,7 +4923,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes prizeHeadSweep { 0% { background-position: 150% 0; opacity: 1; } 100% { background-position: -50% 0; opacity: 0; } }
 
 /* Transformers-style hero buttons: chamfered armour plates (top-left and bottom-right corners cut).
-   Gold = action (REGISTER, EXPLORE); gunmetal with a cyan energon edge = MEET THE LEADERS.
+   Gold = action (REGISTER, EXPLORE); brushed silver = the second action (MEET THE LEADERS).
    All motion is transform / opacity, so nothing repaints over the 3D canvas. */
 .tfb { --cut: 12px; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   font-weight: 900; text-transform: uppercase; overflow: hidden; isolation: isolate;
@@ -4931,11 +4931,23 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   transition: transform .2s ease, filter .2s ease; }
 .tfb:hover { transform: translateY(-2px); filter: brightness(1.08); }
 .tfb:active { transform: translateY(0) scale(.98); }
+/* "← SITE" cover: the insignia and a thin gold line on the arena's dark, fading into the home page once the 3D is built */
+.site-cover { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4rem;
+  background: radial-gradient(ellipse 60% 50% at 50% 45%, #0b1730, #03050b 70%); transition: opacity .6s ease, visibility .6s; }
+.site-cover.is-off { opacity: 0; visibility: hidden; }
+.site-cover-bar { position: relative; width: 9rem; height: 2px; overflow: hidden; background: rgba(148,163,184,.2); }
+.site-cover-bar i { position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, #facc15, transparent); animation: coverRun 1.1s ease-in-out infinite; }
+@keyframes coverRun { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 /* gold plate with a lit top edge */
 .tfb-gold { color: #1a1200;
   background:
     linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px),
     linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b); }
+/* brushed-silver plate with a lit top edge: REGISTER NOW's twin for the second action (silver like the OPTIMUS wordmark) */
+.tfb-silver { color: #0b1220;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.8) 0 1px, transparent 1px),
+    linear-gradient(180deg, #f8fafc, #cbd5e1 55%, #94a3b8); }
 /* Google's G on a small white chamfered badge inside a gold key */
 .g-badge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; background: #fff;
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); box-shadow: inset 0 -1px 0 rgba(0,0,0,.15); }
@@ -7492,6 +7504,17 @@ export default function App() {
   const [sceneReady, setSceneReady] = useState(false);
   const [assetsReady, setAssetsReady] = useState(false);
   const gateReady = logoReady && sceneReady && assetsReady;
+  // Opened from "← SITE": no loading screen, but the 3D arena still takes a moment to build. A short branded
+  // cover hides that (no home text on a black page), then fades into the finished home page. At most 6 s.
+  const [coverUp, setCoverUp] = useState(skipGate);
+  useEffect(() => {
+    if (!coverUp) return;
+    if (sceneReady) { const id = window.setTimeout(() => setCoverUp(false), 150); return () => clearTimeout(id); }
+    const cap = window.setTimeout(() => setCoverUp(false), 6000);
+    return () => clearTimeout(cap);
+  }, [coverUp, sceneReady]);
+  const [coverGone, setCoverGone] = useState(!skipGate);
+  useEffect(() => { if (!coverUp && !coverGone) { const id = window.setTimeout(() => setCoverGone(true), 700); return () => clearTimeout(id); } }, [coverUp, coverGone]);
   useEffect(() => {
     const im = new Image();
     im.src = BASE + 'assets/logo-hd.webp';
@@ -8227,6 +8250,12 @@ export default function App() {
 
       {/* Entry screen — midnight stage with the Autobot insignia, OPTIMUS '27 and ENTER.
           The ENTER click is also the gesture that unlocks audio. */}
+      {!coverGone && (
+        <div className={`site-cover ${coverUp ? '' : 'is-off'}`} aria-hidden="true">
+          <img src={BASE + 'assets/logo-hd.webp'} alt="" className="w-16 h-16 object-contain opacity-90" />
+          <span className="site-cover-bar"><i /></span>
+        </div>
+      )}
       {gate !== 'gone' && (
         <div
           className={`fixed inset-0 z-[70] overflow-hidden ${gate === 'leaving' ? 'gate-leave' : ''}`}
@@ -8526,12 +8555,11 @@ export default function App() {
                         toExplored();
                         queueJump(() => jumpTo(document.getElementById('roster')));   // the roster's heading, then Bumblebee first
                       }}
-                      className="tfb tfb-steel group flex-1 min-w-0 sm:flex-none text-[11px] sm:text-xs tracking-wide sm:tracking-widest whitespace-nowrap"
+                      className="tfb tfb-silver group flex-1 min-w-0 sm:flex-none px-2 sm:px-10 py-3 sm:py-4 text-[11px] sm:text-xs tracking-wide sm:tracking-widest whitespace-nowrap"
                     >
-                      <span className="tfb-in px-2 sm:px-10 py-3 sm:py-4">
-                        <span className="tfb-sweep" aria-hidden="true" />
-                        <span className="relative">MEET THE LEADERS</span>
-                      </span>
+                      <span className="tfb-sweep" aria-hidden="true" />
+                      <span className="relative">MEET THE LEADERS</span>
+                      <ChevronRight className="relative w-4 h-4 sm:w-5 sm:h-5 group-hover:translate-x-1 transition-transform" />
                     </a>
                   </div>
                   {/* Countdown stays where it was: below a 52px button row that started at 68.2vh */}
