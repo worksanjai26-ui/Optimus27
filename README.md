@@ -175,7 +175,7 @@ With the Supabase backend configured:
    Optimus ID (the server checks each one); a person can be in one team per event.
 2. The **One-Day** and **Two-Day** passes book their events up front (1 or 2 of each kind); **Exclusive** includes
    everything but the hackathon; **Hackathon** is the hackathon only.
-3. **My Pass** shows a QR that renews every minute. The gate desk scans it for entry (per day); each event's
+3. **My Pass** shows one permanent QR for the whole fest (it works offline and from a screenshot). The gate desk scans it for entry (per day); each event's
    coordinator scans it at **`/#scan`** for that event. A person's booked events and attendance show on My Pass.
 4. **Certificates** are issued only for events where the person was scanned; any booked event they missed says
    *You didn't attend this event*.

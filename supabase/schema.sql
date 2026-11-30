@@ -535,12 +535,15 @@ begin
 end $$;
 
 /* --------------------------------- QR ------------------------------- */
--- The QR holds the Optimus ID, the codes of the events the person booked, an expiry and a signature.
--- The signature covers all of it, so the events cannot be edited. It changes every minute and expires
--- after two minutes, so a screenshot is useless a few minutes later. No phone number or e-mail is inside.
+-- One QR per person for the whole fest: gate entry on both days and every event they booked. It holds the
+-- Optimus ID, the codes of the booked events, an expiry field and a signature. The signature covers all of
+-- it, so nothing in it can be edited or forged. The expiry is 0, meaning it never expires: the QR does not
+-- change, works offline and from a screenshot. (Older QRs with a real expiry time are still checked against
+-- it.) The scanner always reads the person's current bookings from the database, so an older copy of the QR
+-- still works after a booking changes. No phone number or e-mail is inside.
 create or replace function public.qr_token() returns text
 language plpgsql security definer set search_path = public, extensions as $$
-declare v_id text; v_key text; v_codes text; v_exp bigint := extract(epoch from now())::bigint + 120;
+declare v_id text; v_key text; v_codes text; v_exp bigint := 0;
 begin
   select optimus_id into v_id from public.profiles where user_id = auth.uid();
   if v_id is null then raise exception 'Get your Optimus ID first.'; end if;
@@ -565,7 +568,7 @@ begin
       raise exception 'This QR code is not valid.';
     end if;
     begin v_exp := v_parts[3]::bigint; exception when others then raise exception 'Unreadable QR code.'; end;
-    if v_exp < extract(epoch from now())::bigint then
+    if v_exp <> 0 and v_exp < extract(epoch from now())::bigint then
       raise exception 'This QR has expired. Ask the participant to reopen My Pass.';
     end if;
     v_id := v_parts[2];

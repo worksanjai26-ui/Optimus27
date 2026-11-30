@@ -31,9 +31,10 @@ public identifiers, not passwords.
 5. **Certificates** are issued only for events with a recorded scan. Booked events without one say
    "You didn't attend this event". Winners' certificates are handed out as hard copies by the organisers.
 
-The QR holds only the Optimus ID, an expiry and a signature. It renews every minute and expires after two
-minutes, so a screenshot sent to a friend stops working almost at once. If a phone has no signal or a QR will
-not scan, the coordinator types the Optimus ID into the manual box (those scans are flagged MANUAL).
+Each person has one QR for the whole fest (gate entry and every booked event). It holds the Optimus ID, the
+booked event codes and a signature, so it cannot be forged or edited. It never expires or changes, so it works
+offline and from a screenshot; each scan shows the person's name and college for the coordinator to check, and a
+second gate scan the same day shows "already". If a QR will not scan, the coordinator types the Optimus ID into the manual box (those scans are flagged MANUAL).
 A mistaken scan can be undone; the row is kept as a record.
 
 ## One-time setup

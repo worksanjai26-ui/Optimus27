@@ -182,9 +182,11 @@ test('admin delete frees the places again', async () => {
   await rpc('asha', 'submit_registration', 'hackathon', null, 'Cyber Knights', JSON.stringify([{ id: await idOf('ben'), name: 'BEN K' }, { id: await idOf('cara'), name: 'CARA S' }]), null);
 });
 
-test('QR tokens: signed, short-lived, and the scan rules hold', async () => {
+test('QR tokens: one permanent signed code, and the scan rules hold', async () => {
   const token = await rpc('dev', 'qr_token');
-  assert.match(token, /^OPTIMUS27\|OPT27-\d{4}\|\d+\|[A-Z0-9,]*\|[0-9a-f]{20}$/);
+  assert.match(token, /^OPTIMUS27\|OPT27-\d{4}\|0\|[A-Z0-9,]*\|[0-9a-f]{20}$/);
+  // the same QR every time: it never changes
+  assert.equal(await rpc('dev', 'qr_token'), token);
   // the QR itself carries the booked events (dev booked Poster, AugmentX Workshop, IPL Auction), in day order
   assert.deepEqual(token.split('|')[3].split(',').sort(), ['IP', 'PO', 'W1']);
   assert.equal((await rpc('ben', 'qr_token')).split('|')[3], 'HK');
@@ -203,7 +205,9 @@ test('QR tokens: signed, short-lived, and the scan rules hold', async () => {
   const old = (await db.query(`select 'OPTIMUS27|' || $1 || '|' || (extract(epoch from now())::bigint - 5) || '||' ||
       substr(encode(extensions.hmac($1 || '|' || (extract(epoch from now())::bigint - 5) || '|', (select value from public.app_secrets where name = 'qr_key'), 'sha256'), 'hex'), 1, 20) as t`,
     [await idOf('dev')])).rows[0].t;
-  await fails(rpc('gate', 'scan', old, 'entry', null, 0), /expired/);
+  await fails(rpc('gate', 'scan', old, 'entry', null, 0), /expired/);   // older QRs with a real expiry still expire
+  // turning a permanent QR into some other expiry breaks the signature
+  await fails(rpc('gate', 'scan', `${parts[0]}|${parts[1]}|9999999999|${parts[3]}|${parts[4]}`, 'entry', null, 0), /not valid/);
 
   // event scan before the gate: allowed, with a warning (require_gate is off)
   const first = await rpc('quiz', 'scan', token, 'event', 'quiz-fun', 0);

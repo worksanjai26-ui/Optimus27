@@ -57,7 +57,7 @@ export const createMock = () => {
       case 'qr_token': {
         // Same shape as the real one: the booked events travel inside the QR (two-letter codes).
         const codes = s.events.map((e) => e.event_id.slice(0, 2).toUpperCase()).join(',');
-        return ok(`OPTIMUS27|OPT27-1001|${Math.floor(Date.now() / 1000) + 120}|${codes}|mockmockmockmockmock`);
+        return ok(`OPTIMUS27|OPT27-1001|0|${codes}|mockmockmockmockmock`);   // 0: never expires
       }
       case 'lookup_participant':
         return ok({

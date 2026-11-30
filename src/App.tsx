@@ -15,6 +15,7 @@ import {
   Trophy,
   Users,
   Calendar,
+  ChevronLeft,
   ChevronRight,
   X,
   CheckCircle,
@@ -608,11 +609,23 @@ const DAY_LABEL = (id: string): { value: string; sub: string } | null => {
   if (s.kind === 'hackathon') return { value: 'Day 1 – 2', sub: 'Feb 5 – 6' };
   return { value: `Day ${s.day + 1}`, sub: s.day ? 'Feb 6' : 'Feb 5' };
 };
-// The facts of an event, as label / value / sub: its day, team size and any extra facts (duration, format …).
+// When an event runs, from the published timetable (the Timeline section's schedules): technical events from
+// 10 AM, the workshop 11:30 AM – 1 PM, non-technical events from 2 PM, the hackathon 10 AM Feb 5 to 11 AM Feb 6.
+// An event whose admin-set facts already give a 'Time' keeps that instead.
+const TIME_BY_KIND: Record<EventKind, { value: string; sub: string }> = {
+  presentation: { value: '10:00 AM', sub: 'onwards' },
+  workshop: { value: '11:30 AM', sub: 'to 1:00 PM' },
+  nontech: { value: '2:00 PM', sub: 'onwards' },
+  hackathon: { value: '10:00 AM', sub: 'Feb 5 to 11 AM Feb 6' }
+};
+const TIME_LABEL = (id: string) => { const s = EVENT_SCHEDULE[id]; return s ? TIME_BY_KIND[s.kind] : null; };
+// The facts of an event, as label / value / sub: its day, time, team size and any extra facts (duration, format …).
 const eventFacts = (ev: EventItem) => {
   const day = DAY_LABEL(ev.id);
+  const time = (ev.extra ?? []).some((f) => /^tim(e|ing)$/i.test(f.label)) ? null : TIME_LABEL(ev.id);
   return [
     ...(day ? [{ label: 'Day', ...day }] : []),
+    ...(time ? [{ label: 'Time', ...time }] : []),
     { label: 'Team', ...splitFact(ev.team) },
     ...(ev.extra ?? []).filter((f) => f.label !== 'Dates' && f.label !== 'Day').map((f) => ({ label: f.label, ...splitFact(f.value) }))
   ];
@@ -620,15 +633,18 @@ const eventFacts = (ev: EventItem) => {
 
 // A prize amount that counts up from ₹0 when it scrolls into view (and rises into place as it does), like a
 // scoreboard settling on the final figure. Writes the text directly each frame, so nothing else re-renders.
-function CountUp({ value, delay = 0, dur = 1600 }: { value: number; delay?: number; dur?: number }) {
+// Each amount (named by `id`) counts up only the first time it is seen on a visit; after that it just shows.
+const countedUp = new Set<string>();
+function CountUp({ id, value, delay = 0, dur = 1600 }: { id: string; value: number; delay?: number; dur?: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = inr(value); el.classList.add('cu-on'); return; }
+    if (countedUp.has(id) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = inr(value); el.classList.add('cu-on'); return; }
     let raf = 0, timer = 0;
     el.textContent = inr(0);
     const run = () => {
+      countedUp.add(id);
       el.classList.add('cu-on');
       const t0 = performance.now();
       const tick = (now: number) => {
@@ -644,7 +660,7 @@ function CountUp({ value, delay = 0, dur = 1600 }: { value: number; delay?: numb
     }, { threshold: 0.4 });
     io.observe(el);
     return () => { io.disconnect(); cancelAnimationFrame(raf); clearTimeout(timer); };
-  }, [value, delay, dur]);
+  }, [id, value, delay, dur]);
   return <span ref={ref} className="cu">{inr(value)}</span>;
 }
 
@@ -657,7 +673,7 @@ function EventPrize({ ev, compact = false }: { ev: EventItem; compact?: boolean 
     <HudBox label={cash ? 'Prize pool' : 'Reward'} inner={compact ? 'px-4 py-3.5' : 'px-5 py-5'} className={compact ? 'mt-2.5' : ''}>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="flex items-baseline gap-x-2 gap-y-1 flex-wrap min-w-0">
-          <span className={`hud-val ${compact ? 'text-3xl sm:text-4xl' : 'text-5xl'}`}>{cash ? <CountUp value={Number(ev.prize.replace(/[^\d]/g, ''))} /> : 'Certificate'}</span>
+          <span className={`hud-val ${compact ? 'text-3xl sm:text-4xl' : 'text-5xl'}`}>{cash ? <CountUp id={`ev:${ev.id}:pool`} value={Number(ev.prize.replace(/[^\d]/g, ''))} /> : 'Certificate'}</span>
           <span className="hud-sub">{cash ? 'Total' : 'Of completion'}</span>
         </div>
         {cash && ev.split && (
@@ -665,7 +681,7 @@ function EventPrize({ ev, compact = false }: { ev: EventItem; compact?: boolean 
             {ev.split.map((amt, k) => (
               <div key={k} className="min-w-[4.2rem]">
                 <span className="hud-rank">{['1st', '2nd', '3rd'][k]}</span>
-                <span className={`block text-sm sm:text-base font-black ${['pz-gold', 'pz-silver', 'pz-bronze'][k]}`}><CountUp value={amt} delay={150 + k * 120} /></span>
+                <span className={`block text-sm sm:text-base font-black ${['pz-gold', 'pz-silver', 'pz-bronze'][k]}`}><CountUp id={`ev:${ev.id}:${k}`} value={amt} delay={150 + k * 120} /></span>
                 <HudBar on={Math.max(1, Math.round((amt / max) * 5))} className="mt-1.5" />
               </div>
             ))}
@@ -1986,28 +2002,28 @@ const ThreeHeroBackground = ({
     };
     // Announcement board: the latest two announcements posted from the admin panel (boardFeed), redrawn
     // only when they change; "No Announcements Yet" when there are none.
-    const sponsorCv = liveCanvas(1024, 520);
+    const sponsorCv = liveCanvas(1024, 734);   // same shape as its stand face (4.05 x 2.9)
     const drawSponsor = () => {
       panelBase(sponsorCv);
       const { g, w } = sponsorCv;
       g.textBaseline = 'alphabetic';
       g.textAlign = 'center';
       spaced(g, 14);
-      g.font = `700 34px ${fontFace}`;
+      g.font = `700 42px ${fontFace}`;
       g.fillStyle = 'rgba(252,211,77,0.95)';
-      g.fillText('ANNOUNCEMENTS', w / 2, 92);
+      g.fillText('ANNOUNCEMENTS', w / 2, 104);
       spaced(g, 0);
       g.fillStyle = 'rgba(252,211,77,0.45)';
-      g.fillRect(w / 2 - 90, 112, 180, 3);
+      g.fillRect(w / 2 - 110, 128, 220, 4);
       const items = boardFeed.items.slice(0, 2);
       if (!items.length) {
-        g.font = `700 52px ${fontFace}`;
-        g.fillStyle = 'rgba(203,213,225,0.85)';
-        g.fillText('No Announcements Yet', w / 2, 300);
-        g.font = `500 26px ${fontFace}`;
-        g.fillStyle = 'rgba(148,163,184,0.75)';
-        spaced(g, 4);
-        g.fillText('UPDATES WILL APPEAR HERE', w / 2, 354);
+        g.font = `700 70px ${fontFace}`;
+        g.fillStyle = 'rgba(203,213,225,0.88)';
+        g.fillText('No Announcements Yet', w / 2, 420);
+        g.font = `500 32px ${fontFace}`;
+        g.fillStyle = 'rgba(148,163,184,0.78)';
+        spaced(g, 5);
+        g.fillText('UPDATES WILL APPEAR HERE', w / 2, 490);
         spaced(g, 0);
       } else {
         g.textAlign = 'left';
@@ -2032,22 +2048,22 @@ const ThreeHeroBackground = ({
           }
           return lines.slice(0, maxLines);
         };
-        let y = items.length === 1 ? 210 : 172;
+        let y = items.length === 1 ? 250 : 210;
         items.forEach((it, i) => {
           spaced(g, 4);
-          g.font = `700 22px ${fontFace}`;
+          g.font = `700 28px ${fontFace}`;
           g.fillStyle = i === 0 ? 'rgba(252,211,77,0.95)' : 'rgba(148,163,184,0.85)';
           g.fillText(`${i === 0 ? 'NEW  ·  ' : ''}${it.date}`, 78, y);
           spaced(g, 0);
-          g.font = `600 ${items.length === 1 ? 44 : 38}px ${fontFace}`;
+          g.font = `600 ${items.length === 1 ? 54 : 46}px ${fontFace}`;
           g.fillStyle = '#f1f5f9';
-          const lh = items.length === 1 ? 58 : 48;
-          const lines = wrap(it.message, items.length === 1 ? 4 : 2);
-          lines.forEach((ln, k) => g.fillText(ln, 76, y + 50 + k * lh));
+          const lh = items.length === 1 ? 70 : 58;
+          const lines = wrap(it.message, items.length === 1 ? 5 : 3);
+          lines.forEach((ln, k) => g.fillText(ln, 76, y + 60 + k * lh));
           // gold tick beside each item
           g.fillStyle = i === 0 ? 'rgba(252,211,77,0.9)' : 'rgba(100,116,139,0.7)';
-          g.fillRect(52, y - 18, 5, 26 + lines.length * lh);
-          y += 50 + lines.length * lh + 34;
+          g.fillRect(52, y - 22, 6, 34 + lines.length * lh);
+          y += 60 + lines.length * lh + 40;
         });
       }
       sponsorCv.t.needsUpdate = true;
@@ -2093,7 +2109,7 @@ const ThreeHeroBackground = ({
     const STAND_W = 4.05;
     const stands = [
       { grp: makeStand(infoCv, STAND_W, 2.56), side: -1 },
-      { grp: makeStand(sponsorCv, STAND_W, 2.06), side: 1 }
+      { grp: makeStand(sponsorCv, STAND_W, 2.9), side: 1 }
     ];
 
     /* ---------- off-stage key spots (no visible towers) ---------- */
@@ -3544,6 +3560,14 @@ const ThreeHeroBackground = ({
     let warmFrames = 0;        // frames rendered so far (shaders compile during these)
     // calibration behind the loading screen (see animate)
     let calibDone = false, readySent = false, pendingCompile = false;
+    // Shader builds in flight: compileAsync hands them to the GPU driver's own threads (where the browser supports
+    // it), so the page and the loading screen keep running while they finish. The scene is not ready until they do.
+    let compilesInFlight = 0;
+    const compileBg = () => {
+      compilesInFlight++;
+      const done = () => { compilesInFlight--; };
+      try { renderer.compileAsync(scene, camera).then(done, done); } catch { done(); }
+    };
     let calibAcc = 0, calibN = 0, calibWindows = 0;
     let quickChecked = false;   // the one quick look right after the scene first shows (see the frame-time check)
     let skipOdd = false;
@@ -3605,6 +3629,8 @@ const ThreeHeroBackground = ({
         skipOdd = !skipOdd;
         if (skipOdd) return;
       }
+      // Shaders still compiling in the background: wait without drawing (a draw would stall on them).
+      if (compilesInFlight) { clock.getDelta(); return; }
       const rawDt = clock.getDelta();
       warmFrames++;
       // Report ready only after a warm-up: shaders are compiled and the render scale has settled
@@ -3614,7 +3640,7 @@ const ThreeHeroBackground = ({
       if (warmFrames === 3) {
         const vehs = Object.values(records).map((r) => [r.veh, r.veh.visible] as const);
         vehs.forEach(([v]) => { v.visible = true; });
-        try { renderer.compile(scene, camera); } catch { /* compiled lazily instead */ }
+        compileBg();
         // Also build the lighter shaders used once the effects are dropped (no shadows), so that if this device
         // turns out to be too slow, dropping them later is a quick swap instead of a multi-second recompile.
         if (renderer.shadowMap.enabled) {
@@ -3626,7 +3652,7 @@ const ThreeHeroBackground = ({
           renderer.shadowMap.enabled = false;
           key.castShadow = false;
           markAll();
-          try { renderer.compile(scene, camera); } catch { /* compiled lazily instead */ }
+          compileBg();
           renderer.shadowMap.enabled = true;
           key.castShadow = true;
           markAll();
@@ -3641,7 +3667,7 @@ const ThreeHeroBackground = ({
         pendingCompile = false;
         const vehs = Object.values(records).map((r) => [r.veh, r.veh.visible] as const);
         vehs.forEach(([v]) => { v.visible = true; });
-        try { renderer.compile(scene, camera); } catch { /* compiled lazily instead */ }
+        compileBg();
         vehs.forEach(([v, was]) => { v.visible = was; });
       } else if (!calibDone && warmFrames >= 12) {
         if (rawDt < 1) { calibAcc += rawDt; calibN++; }
@@ -3655,6 +3681,7 @@ const ThreeHeroBackground = ({
           if (calibWindows >= 8) calibDone = true;
         }
       }
+      if (compilesInFlight) return;   // just handed shaders to the driver: draw again once they are built
       if (calibDone && !readySent && warmFrames >= 40 && !pendingCompile) {
         readySent = true;
         quickChecked = true;   // already measured: no second guess the moment the scene shows
@@ -4023,7 +4050,7 @@ const ThreeHeroBackground = ({
       const innerNdc = Math.max((336 + 46) / halfPx, legNdc + 24 / halfPx);
       const freeNdc = Math.max(0, outerNdc - innerNdc);
       const centreNdc = (outerNdc + innerNdc) / 2;
-      const standScale = THREE.MathUtils.clamp(freeNdc / (1.15 * STAND_W / (STAND_DEPTH * tanH)), 0.3, 1.35);
+      const standScale = THREE.MathUtils.clamp(freeNdc / (1.15 * STAND_W / (STAND_DEPTH * tanH)), 0.3, 1.6);
       stands.forEach(({ grp, side }) => {
         grp.visible = showStands;
         if (!showStands) return;
@@ -4265,6 +4292,27 @@ const MOTION_CSS = `
 .guest-lock-b { font-family: ui-monospace, monospace; font-size: .8rem; letter-spacing: .25em; color: rgba(250,204,21,.7); animation: guestCipher 1.2s steps(2) infinite; }
 @keyframes guestCipher { 50% { opacity: .35; letter-spacing: .4em; } }
 .guest-card { position: relative; transition: translate .35s cubic-bezier(.2,.8,.2,1); }
+/* One row of guests: cards share the width (10-17rem each, so about six fit across a laptop), and past that the
+   row slides sideways with fades and arrows at the edges. Centred while everything fits. */
+.guest-rail { position: relative; }
+.guest-row { display: flex; gap: 1.25rem; overflow-x: auto; scroll-snap-type: x proximity;
+  scrollbar-width: none; overscroll-behavior-x: contain; padding: .5rem .25rem 1rem; margin: -.5rem -.25rem -1rem; }
+.guest-row::-webkit-scrollbar { display: none; }
+.guest-row > :first-child { margin-left: auto; } .guest-row > :last-child { margin-right: auto; }   /* centred while it fits */
+.guest-row > .guest-card { flex: 1 1 0; min-width: 10rem; max-width: 17rem; scroll-snap-align: start; }
+.guest-card-name { font-size: clamp(1.15rem, 1.7vw, 1.6rem); }
+.guest-card-name-lead { background: linear-gradient(180deg, #fff7d6, #fde047 45%, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.guest-card-lead .guest-frame { background: linear-gradient(135deg, #fde047, #f59e0b 50%, #fde047); box-shadow: 0 0 30px rgba(250,204,21,.25); }
+.guest-rail::before, .guest-rail::after { content: ''; position: absolute; top: 0; bottom: 0; width: 3rem; z-index: 2; pointer-events: none;
+  opacity: 0; transition: opacity .25s ease; }
+.guest-rail::before { left: -1px; background: linear-gradient(90deg, #03050b, transparent); }
+.guest-rail::after { right: -1px; background: linear-gradient(270deg, #03050b, transparent); }
+.guest-rail.g-more-l::before, .guest-rail.g-more-r::after { opacity: 1; }
+.guest-arrow { position: absolute; top: 38%; z-index: 3; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; color: #fde047;
+  background: rgba(3,5,11,.85); border: 1px solid rgba(250,204,21,.5); transform: translateY(-50%) rotate(45deg); transition: background .2s ease; }
+.guest-arrow > * { transform: rotate(-45deg); }
+.guest-arrow:hover { background: rgba(250,204,21,.15); }
+.guest-arrow-l { left: -.5rem; } .guest-arrow-r { right: -.5rem; }
 .guest-card:hover { translate: 0 -6px; }
 .guest-card-text { position: relative; margin-top: -5.5rem; padding: 0 1.25rem 1.25rem; z-index: 1; }
 .guest-card .guest-frame::after { content: ''; position: absolute; inset: 0; pointer-events: none;
@@ -4349,7 +4397,10 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @media (max-width: 639px) {
   /* 16px text in form fields: iPhones zoom the page in on anything smaller */
   input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea { font-size: 16px !important; }
-  /* Chief guests: two cards a row */
+  /* Chief guests: the row swipes, a card and a half showing so the next one peeks in */
+  .guest-row { margin: -.5rem -1rem -1rem; padding: .5rem 1rem 1rem; gap: .9rem; scroll-snap-type: x mandatory; scroll-padding: 0 1rem; }
+  .guest-row > .guest-card { flex: 0 0 44%; min-width: 0; max-width: none; }
+  .guest-arrow { display: none; }
   .guest-card-text { margin-top: -4rem; padding: 0 .7rem .75rem; }
   .guest-card .hud-lbl { font-size: .58rem; letter-spacing: .1em; }
   .guest-card .guest-lock-k { font-size: .5rem; letter-spacing: .16em; padding: .25rem .45rem; }
@@ -5722,11 +5773,9 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
     setBusy(true);
     signInWithGoogle(remember).catch((err) => window.alert(backendError(err))).finally(() => setBusy(false));
   };
-  // The last QR is kept on the device until sign-out, so My Pass shows it the moment the page opens (dimmed with
-  // "UPDATING" until a fresh one arrives) and it never vanishes because of a slow or dropped connection.
+  // The QR never changes, so it is kept on the device until sign-out: My Pass shows it the moment the page
+  // opens, and it keeps working with no connection at all.
   const [qr, setQr] = useState(() => (BACKEND_ENABLED ? cachedQr() : ''));
-  const [qrFresh, setQrFresh] = useState(!BACKEND_ENABLED);
-  const [qrOffline, setQrOffline] = useState(false);
   const [myPass, setMyPass] = useState<MyPassData | null>(null);
   useEffect(() => {
     if (!profile) { if (!BACKEND_ENABLED) setQr(''); setMyPass(null); return; }
@@ -5736,24 +5785,23 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
       draw(qrPayload(profile)).then(setQr, () => setQr(''));
       return;
     }
-    // The QR is signed by the server and expires after two minutes, so a screenshot of it is useless.
-    // It refreshes every minute; the booked events and attendance refresh a little faster so a scan shows up.
+    // One permanent QR, signed by the server: fetched when My Pass opens (until it arrives, or with no connection,
+    // the saved copy is shown and still scans). Booked events and attendance refresh so a scan shows up.
     let stop = false;
     let retry = 0;
-    const refreshQr = () => {
+    const loadQr = () => {
       clearTimeout(retry);
-      return fetchQrToken().then(draw).then(
-        (url) => { if (!stop) { setQr(url); cacheQr(url); setQrFresh(true); setQrOffline(false); } },
-        () => { if (!stop) { setQrFresh(false); setQrOffline(true); retry = window.setTimeout(refreshQr, 8000); } }   // keep the old QR, try again soon
+      fetchQrToken().then(draw).then(
+        (url) => { if (!stop) { setQr(url); cacheQr(url); } },
+        () => { if (!stop) retry = window.setTimeout(loadQr, 8000); }   // keep the saved QR, try again soon
       );
     };
     const refreshPass = () => fetchMyPass().then((d) => { if (!stop) setMyPass(d); }, () => {});
-    refreshQr(); refreshPass();
-    const qrTimer = window.setInterval(refreshQr, 60000);
+    loadQr(); refreshPass();
     const passTimer = window.setInterval(refreshPass, 20000);
-    const onVisible = () => { if (document.visibilityState === 'visible') { refreshQr(); refreshPass(); } };
+    const onVisible = () => { if (document.visibilityState === 'visible') refreshPass(); };
     document.addEventListener('visibilitychange', onVisible);
-    return () => { stop = true; clearTimeout(retry); clearInterval(qrTimer); clearInterval(passTimer); document.removeEventListener('visibilitychange', onVisible); };
+    return () => { stop = true; clearTimeout(retry); clearInterval(passTimer); document.removeEventListener('visibilitychange', onVisible); };
   }, [profile?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const create = (e: React.FormEvent) => {
@@ -5816,16 +5864,12 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
           </div>
           <div className="relative mx-auto w-56 sm:w-64 aspect-square rounded-2xl bg-white p-3">
             {qr && <img src={qr} alt={`QR code for ${profile.id}`} className="w-full h-full" />}
-            {qr && !qrFresh && BACKEND_ENABLED && (
-              <div className="absolute inset-0 rounded-2xl bg-white/75 flex items-center justify-center text-[11px] font-mono font-bold tracking-widest text-slate-700">UPDATING…</div>
-            )}
           </div>
           {BACKEND_ENABLED && (
             <>
               <p className="text-[11px] font-mono text-slate-400 leading-relaxed">
-                {qrOffline
-                  ? 'No connection: the QR may have expired. Tell the coordinator your Optimus ID and they can check you in by hand.'
-                  : 'This QR carries your Optimus ID and the events you booked (listed below). It renews every minute, so keep this page open. A screenshot will not work at the door.'}
+                One QR for the whole fest: the gate on both days and every event you booked (listed below). It never
+                changes and works without internet, so you can save a screenshot. Keep it to yourself: it is your entry.
               </p>
               <PassStatus data={myPass} />
             </>
@@ -6255,9 +6299,25 @@ function GuestPortrait({ g, big = false }: { g: Guest; big?: boolean }) {
   );
 }
 function GuestsSection({ guests }: { guests: Guest[] }) {
-  const [lead, ...rest] = guests;
-  if (!lead) return null;
+  // Every guest in one row of equal cards, the chief guest first (gold). Any number works: the cards shrink to
+  // fit (about six across on a laptop); past that the row slides sideways, with arrows on wide screens and a
+  // swipe on phones.
+  const row = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ l: false, r: false });
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const check = () => setEdge({ l: el.scrollLeft > 4, r: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+    el.scrollLeft = 0;
+    check();
+    el.addEventListener('scroll', check, { passive: true });
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => { el.removeEventListener('scroll', check); ro.disconnect(); };
+  }, [guests.length]);
+  if (!guests.length) return null;
   const name = (g: Guest) => (g.revealed && g.name ? g.name : 'To be announced');
+  const slide = (dir: number) => { const el = row.current; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' }); };
   return (
     <section id="guests" aria-labelledby="guests-title" className="guests-sec relative scroll-mt-20 overflow-hidden">
       <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
@@ -6265,7 +6325,7 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
         <div className="guests-glow absolute inset-0" />
       </div>
       <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
-      <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-20 sm:pb-24">
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-20 sm:pb-24">
         <div className="text-center mb-12 sm:mb-14 space-y-3">
           <div className="inline-flex items-center gap-3 sm:gap-4">
             <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
@@ -6275,32 +6335,22 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
           <h2 id="guests-title" className="text-3xl sm:text-5xl font-black tracking-tight uppercase">Chief Guests</h2>
         </div>
 
-        {/* The headline guest */}
-        <div className="guest-lead grid lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] gap-8 lg:gap-12 items-center">
-          <div className="order-2 lg:order-1 space-y-4">
-            <HudLabel>{lead.tag}</HudLabel>
-            <h3 className={`guest-name ${lead.revealed && lead.name ? '' : 'guest-name-locked'}`}>{name(lead)}</h3>
-            <p className="text-base sm:text-lg text-slate-300 max-w-xl">{lead.revealed && lead.role ? lead.role : 'Revealed soon. Watch this space.'}</p>
-            <HudBar on={lead.revealed ? 5 : 1} className="max-w-[16rem]" />
-          </div>
-          <div className="order-1 lg:order-2 w-full max-w-[17rem] sm:max-w-[20rem] mx-auto lg:max-w-none"><GuestPortrait g={lead} big /></div>
-        </div>
-
-        {/* Everyone else */}
-        {rest.length > 0 && (
-          <div className="mt-14 sm:mt-16 flex flex-wrap justify-center gap-5 sm:gap-6">
-            {rest.map((g) => (
-              <article key={g.id} className={`guest-card w-[calc(50%-0.625rem)] sm:w-[calc(50%-0.75rem)] ${rest.length === 4 ? 'lg:w-[calc(25%-1.125rem)]' : 'lg:w-[calc(33.333%-1rem)]'} max-w-sm`}>
-                <GuestPortrait g={g} />
+        <div className={`guest-rail ${edge.l ? 'g-more-l' : ''} ${edge.r ? 'g-more-r' : ''}`}>
+          <div ref={row} className="guest-row" role="list">
+            {guests.map((g, i) => (
+              <article key={g.id} role="listitem" className={`guest-card ${i === 0 ? 'guest-card-lead' : ''}`}>
+                <GuestPortrait g={g} big={i === 0} />
                 <div className="guest-card-text">
                   <HudLabel>{g.tag}</HudLabel>
-                  <h3 className={`hud-title text-xl sm:text-3xl ${rest.length === 4 ? 'lg:text-2xl xl:text-[1.7rem]' : ''} mt-2 ${g.revealed && g.name ? '' : 'text-slate-400'}`}>{name(g)}</h3>
+                  <h3 className={`hud-title guest-card-name mt-2 ${g.revealed && g.name ? (i === 0 ? 'guest-card-name-lead' : '') : 'text-slate-400'}`}>{name(g)}</h3>
                   <p className="mt-1.5 text-xs sm:text-sm text-slate-300 leading-snug">{g.revealed && g.role ? g.role : 'Revealed soon'}</p>
                 </div>
               </article>
             ))}
           </div>
-        )}
+          {edge.l && <button type="button" onClick={() => slide(-1)} aria-label="Previous guests" className="guest-arrow guest-arrow-l"><ChevronLeft className="w-5 h-5" /></button>}
+          {edge.r && <button type="button" onClick={() => slide(1)} aria-label="More guests" className="guest-arrow guest-arrow-r"><ChevronRight className="w-5 h-5" /></button>}
+        </div>
       </div>
     </section>
   );
@@ -6609,7 +6659,6 @@ function TimelineSection() {
 
 function FaqSection() {
   const [open, setOpen] = useState(0);
-  const priced = (['hackathon', 'exclusive', 'twoday', 'oneday'] as PassId[]).map(passById);
   // Real doubts people have before and during the fest: how to sign up, pay, choose and change, get in, and
   // what happens when something on the site does not work. Answers only use what the site and its rules do.
   const faqs: { q: string; a: React.ReactNode }[] = [
@@ -6622,14 +6671,13 @@ function FaqSection() {
       a: <>Every registration, team entry, gate scan and certificate is tied to your Optimus ID (for example OPT27-4821), so it has to exist first. It takes a minute from My Pass, and you only ever need one.</>
     },
     {
-      q: 'How and when do I pay?',
-      a: <>Registering on the site books your place; payment is collected separately, not on this website. {priced.map((p, i) => (
-        <span key={p.id}>{i > 0 && ' · '}<span className="text-slate-100 font-semibold">{p.name}</span> {inr(p.price)}{p.team ? ' per member' : ''}</span>
-      ))}. Prices exclude GST.</>
-    },
-    {
       q: 'Which pass should I pick?',
-      a: <><span className="text-slate-100 font-semibold">One-Day</span>: one presentation, one workshop and one non-technical event on the day you choose. <span className="text-slate-100 font-semibold">Two-Day</span>: two of each across Feb 5 and 6. <span className="text-slate-100 font-semibold">Exclusive</span>: every event except the hackathon. <span className="text-slate-100 font-semibold">Hackathon</span>: the 24-hour hackathon only, for your whole team.</>
+      a: <span className="block space-y-1.5">
+        <span className="block"><span className="text-slate-100 font-semibold">One-Day</span>: one presentation, one workshop and one non-technical event on the day you choose.</span>
+        <span className="block"><span className="text-slate-100 font-semibold">Two-Day</span>: two of each across Feb 5 and 6.</span>
+        <span className="block"><span className="text-slate-100 font-semibold">Exclusive</span>: every event except the hackathon.</span>
+        <span className="block"><span className="text-slate-100 font-semibold">Hackathon</span>: the 24-hour hackathon only, for your whole team.</span>
+      </span>
     },
     {
       q: 'Can I join the hackathon and also attend other events?',
@@ -6645,11 +6693,11 @@ function FaqSection() {
     },
     {
       q: 'How do I get in on the day?',
-      a: <>Open <span className="text-slate-100 font-semibold">My Pass</span> on your phone and show the QR at the gate, then again at each event you booked. The QR refreshes every minute, so keep the page open: a screenshot will not work. Only scanned events count for certificates.</>
+      a: <>Open <span className="text-slate-100 font-semibold">My Pass</span> on your phone and show your QR at the gate, then again at each event you booked. It is one QR for everything and it never changes, so a screenshot works too, even without internet. Only scanned events count for certificates.</>
     },
     {
       q: 'My Pass is not showing my QR or my booking. What do I do?',
-      a: <>Make sure you are signed in with the same Google account you registered with, and that you are online (the QR refreshes every minute). Reload the page. If your booking still does not show, you may not have submitted the registration: open Register again and check.</>
+      a: <>Make sure you are signed in with the same Google account you registered with, and that you are online. Reload the page. If your booking still does not show, you may not have submitted the registration: open Register again and check.</>
     },
     {
       q: 'What should I bring?',
@@ -6875,7 +6923,7 @@ function PrizePoolSection() {
                 <span className={`font-plex text-[10px] sm:text-xs font-bold tracking-[0.35em] ${pz.rank === 'WINNER' ? 'text-amber-300' : 'text-slate-300'}`}>{pz.rank}</span>
                 <span className="mt-1 mb-2 h-px w-10 sm:w-16 bg-gradient-to-r from-transparent via-amber-400/70 to-transparent" aria-hidden="true" />
                 <span className={`${pz.cls} font-black leading-none tabular-nums`} style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', fontSize: pz.size }}>
-                  <CountUp value={pz.amt} delay={pz.rank === 'WINNER' ? 0 : 150} dur={1800} />
+                  <CountUp id={`pz:${pz.rank}`} value={pz.amt} delay={pz.rank === 'WINNER' ? 0 : 150} dur={1800} />
                 </span>
               </div>
             ))}
@@ -6907,7 +6955,7 @@ function PrizePoolSection() {
                         className={`font-black leading-none tabular-nums ${['pz-gold', 'pz-silver', 'pz-bronze'][i]}`}
                         style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', fontSize: ['clamp(2.4rem, 5vw, 3.1rem)', 'clamp(1.7rem, 3.4vw, 2.1rem)', 'clamp(1.35rem, 2.6vw, 1.6rem)'][i] }}
                       >
-                        <CountUp value={amt} delay={i * 120} />
+                        <CountUp id={`pz:${ev.title}:${i}`} value={amt} delay={i * 120} />
                       </span>
                     </div>
                   ))}
@@ -7034,16 +7082,29 @@ export default function App() {
   // finds the scene already built — no build work lands on top of an animation.
   const [logoReady, setLogoReady] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
-  const gateReady = logoReady && sceneReady;
+  const [assetsReady, setAssetsReady] = useState(false);
+  const gateReady = logoReady && sceneReady && assetsReady;
   useEffect(() => {
     const im = new Image();
     im.src = BASE + 'assets/logo-hd.webp';
     const ready = () => setLogoReady(true);
     im.decode().then(ready, ready);
     const id = window.setTimeout(ready, 1500);   // never hold the page on a slow network
+    // Everything else the site shows, fetched and decoded behind the loading screen too: the web fonts and the
+    // page's pictures (the leaders, the roster wall, the college logo), so no text reflows and no picture pops in
+    // later. Capped at 4 s so a slow network never holds the page.
+    const decode = (f: string) => { const i = new Image(); i.src = BASE + f; return i.decode().catch(() => undefined); };
+    let assetsDone = false;
+    const assetsOk = () => { if (!assetsDone) { assetsDone = true; setAssetsReady(true); } };
+    Promise.all([
+      document.fonts?.ready.catch(() => undefined),
+      ...['assets/kpr-hd.png', 'assets/armour-tile.webp', 'assets/insignia-glow.webp',
+        ...['bumblebee', 'megatron', 'ratchet', 'shockwave'].map((k) => `assets/bots/${k}.webp`)].map(decode)
+    ]).then(assetsOk, assetsOk);
+    const assetsCap = window.setTimeout(assetsOk, 4000);
     setMount3D(true);                            // start the 3D build now, under the splash
     const sceneFallback = window.setTimeout(() => setSceneReady(true), 12000);   // no WebGL / hidden tab: never hold the page longer (the scene calibrates itself before this)
-    return () => { clearTimeout(id); clearTimeout(sceneFallback); };
+    return () => { clearTimeout(id); clearTimeout(sceneFallback); clearTimeout(assetsCap); };
   }, []);
   // The HTML intro (index.html) shows for at least INTRO_MIN, and keeps spinning until the logo and
   // 3D scene are ready. Then it fades out and the entry screen starts its own reveal.
@@ -7052,7 +7113,7 @@ export default function App() {
     if (!gateReady) return;
     const s = document.getElementById('splash');
     if (!s) { setIntroDone(true); return; }
-    const INTRO_MIN = 1800;   // long enough for one clean spin of the chakra
+    const INTRO_MIN = 1800;   // long enough for the headlights to come on and the gauge to climb
     const started = (window as Window & { __introStart?: number }).__introStart ?? 0;
     const wait = Math.max(0, INTRO_MIN - (performance.now() - started));
     let removeId = 0;
@@ -8104,7 +8165,7 @@ export default function App() {
                 {/* the insignia's sticky frame starts below the heading, so the two never touch */}
                 <div className="roster-ins-track absolute inset-0">
                   <div className="sticky top-0 h-screen flex items-center justify-center">
-                    <img src={BASE + 'assets/insignia-glow.webp'} alt="" width={768} height={768} decoding="async" loading="lazy" className="roster-insignia w-[min(76vh,84vw)] h-auto" />
+                    <img src={BASE + 'assets/insignia-glow.webp'} alt="" width={768} height={768} decoding="async" className="roster-insignia w-[min(76vh,84vw)] h-auto" />
                   </div>
                 </div>
               </div>
@@ -8135,7 +8196,7 @@ export default function App() {
                         {/* the leader, standing in the open half beside its board */}
                         <div className="roster-bot hidden lg:block relative flex-1 self-stretch" aria-hidden="true">
                           <img
-                            src={BASE + `assets/bots/${key}.webp`} alt="" width={600} height={930} decoding="async" loading="lazy"
+                            src={BASE + `assets/bots/${key}.webp`} alt="" width={600} height={930} decoding="async"
                             className="absolute left-1/2 bottom-[-5%] -translate-x-1/2 h-[110%] max-h-[460px] w-auto max-w-none select-none"
                             style={{ filter: `drop-shadow(0 0 26px ${hex}40)` }}
                             draggable={false}
@@ -8352,10 +8413,11 @@ export default function App() {
               {/* Down to the briefing */}
               <button
                 onClick={() => document.getElementById('briefing')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                className="brief-hint hero-in absolute left-1/2 -translate-x-1/2 bottom-6 hidden lg:flex flex-col items-center gap-1"
+                className="brief-hint hero-in absolute inset-x-0 mx-auto w-max bottom-6 hidden lg:flex flex-col items-center gap-1"
                 style={{ animationDelay: introDelay(0.2) }}
               >
-                <span className="hud-lbl"><span className="hud-dia" aria-hidden="true" />Mission briefing</span>
+                {/* right padding = the diamond and its gap (less the trailing letter-spacing), so the words sit on centre */}
+                <span className="hud-lbl" style={{ paddingRight: 'calc(6px + .5rem - .16em)' }}><span className="hud-dia" aria-hidden="true" />Mission briefing</span>
                 <ChevronRight className="w-5 h-5 rotate-90 text-amber-300" aria-hidden="true" />
               </button>
             </div>
