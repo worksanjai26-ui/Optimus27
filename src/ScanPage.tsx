@@ -4,6 +4,7 @@ import {
   BACKEND_ENABLED, AuthUser, StaffInfo, Lookup, watchUser, signInWithGoogle, signOutUser, backendError,
   fetchMyStaff, lookupParticipant, markPresent, markAbsent
 } from './backend';
+import { openSite } from './siteSwitch';
 import { EVENT_SCHEDULE } from './schedule';
 import { HEROES, FEST_DAYS } from './App';
 
@@ -420,7 +421,7 @@ export default function ScanPage() {
           <div className="flex items-center gap-2">
             <a
               href={import.meta.env.BASE_URL}
-              onClick={(e) => { e.preventDefault(); history.replaceState(null, '', import.meta.env.BASE_URL); window.location.reload(); }}
+              onClick={(e) => { e.preventDefault(); openSite(); }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 text-slate-300 hover:text-white text-xs font-mono"
             >
               ← SITE

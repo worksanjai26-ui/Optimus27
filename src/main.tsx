@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import App from './App';
 import { restoreReturnHash } from './supabase';
+import { SITE_EVENT } from './siteSwitch';
 import './index.css';
 
 // The app loaded, so the start page's one-time self-heal reload (index.html) can be used again next time.
@@ -23,6 +24,8 @@ const isScan = path === base + '/scan' || window.location.hash === '#scan';
 // re-renders in place instead of starting a second copy of the site below the first.
 const w = window as typeof window & { __optimusRoot?: Root };
 const root = (w.__optimusRoot ??= createRoot(document.getElementById('root')!));
+// "← SITE" in the admin panel or the scanner: show the site in this same page (no reload, no intro screens).
+window.addEventListener(SITE_EVENT, () => root.render(<React.StrictMode><App /></React.StrictMode>));
 root.render(
   <React.StrictMode>
     {isAdmin ? <Suspense fallback={null}><AdminPage /></Suspense>

@@ -1,0 +1,24 @@
+/* ------------------------------------------------------------------ *
+ *  "← SITE" in the admin panel and the scanner: go straight to the site's home page.
+ *  No page reload, so neither the loading screen nor the ENTER screen plays again; main.tsx
+ *  swaps the panel for the site in the same page, and the site starts on its home page.
+ * ------------------------------------------------------------------ */
+export const SKIP_GATE_KEY = 'optimus27.skipGate';
+export const SITE_EVENT = 'optimus27:site';
+
+export const openSite = () => {
+  try { sessionStorage.setItem(SKIP_GATE_KEY, '1'); } catch { /* storage blocked: the site just shows ENTER */ }
+  history.replaceState(null, '', import.meta.env.BASE_URL);
+  document.title = "OPTIMUS '27 · KPR Institute of Engineering and Technology";
+  window.scrollTo(0, 0);
+  window.dispatchEvent(new Event(SITE_EVENT));
+};
+
+/** Read by the site as it starts: true when it was opened from "← SITE". Reading does not clear it (React may run
+ *  the start-up twice); the site calls clearSkipGate once it is up. */
+export const peekSkipGate = () => {
+  try { return sessionStorage.getItem(SKIP_GATE_KEY) === '1'; } catch { return false; }
+};
+export const clearSkipGate = () => {
+  try { sessionStorage.removeItem(SKIP_GATE_KEY); } catch { /* storage blocked */ }
+};

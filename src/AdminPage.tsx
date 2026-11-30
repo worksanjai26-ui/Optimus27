@@ -14,6 +14,7 @@ import {
   fetchCertificateTemplate, adminSaveCertificateTemplate, adminDeleteCertificateTemplate, adminCertificateTemplates,
   adminListFeedback, FeedbackRow
 } from './backend';
+import { openSite } from './siteSwitch';
 import {
   CertLayout, TextSpot, DEFAULT_LAYOUT, LAYOUT_FIELDS, cleanLayout, loadImg, drawOnTemplate, prepareTemplateImage
 } from './certificate';
@@ -45,7 +46,7 @@ function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?:
           <div className="flex items-center gap-2">
             <a
               href={import.meta.env.BASE_URL}
-              onClick={(e) => { e.preventDefault(); history.replaceState(null, '', import.meta.env.BASE_URL); window.location.reload(); }}
+              onClick={(e) => { e.preventDefault(); openSite(); }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 text-slate-300 hover:text-white text-xs font-mono"
             >
               ← SITE

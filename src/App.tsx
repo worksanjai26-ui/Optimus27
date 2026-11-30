@@ -37,6 +37,7 @@ import {
   Linkedin,
   Phone
 } from 'lucide-react';
+import { peekSkipGate, clearSkipGate } from './siteSwitch';
 import QRCode from 'qrcode';
 import { CertLayout, cleanLayout, loadImg, drawOnTemplate, certificatesPdf, certificatePage, type CertPage } from './certificate';
 import { listOverrides, listAnnouncements, addRegistration, recordVisit, Announcement, Overrides } from './adminData';
@@ -7252,9 +7253,13 @@ export default function App() {
     const id = setTimeout(() => setIntro(null), 4600);
     return () => clearTimeout(id);
   }, [intro]);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  // Opened from "← SITE" in the admin panel or the scanner: straight onto the home page, no ENTER screen.
+  // The music stays off then (it needs the ENTER click to start); the AUDIO pill turns it on.
+  const [skipGate] = useState(peekSkipGate);
+  useEffect(() => { clearSkipGate(); }, []);
+  const [soundEnabled, setSoundEnabled] = useState(!skipGate);
   // Entry screen: its click is the user gesture browsers require before any audio can play.
-  const [gate, setGate] = useState<'show' | 'leaving' | 'gone'>('show');
+  const [gate, setGate] = useState<'show' | 'leaving' | 'gone'>(skipGate ? 'gone' : 'show');
   // Build the heavy 3D scene just after the entry screen has painted, so the logo
   // appears instantly instead of waiting behind the scene construction. A timer (not
   // requestAnimationFrame) is used so it also fires on a hidden/background tab.
@@ -7316,7 +7321,7 @@ export default function App() {
     return () => { clearTimeout(outId); clearTimeout(removeId); };
   }, [gateReady]);
   // Becomes true as the entry screen starts to open: resumes the 3D scene and eases the site in.
-  const [entered, setEntered] = useState(false);
+  const [entered, setEntered] = useState(skipGate);
   useEffect(() => installSmoothWheel(), []);
   // Which event's briefing a leader page shows (its tabs); back to the first on every leader.
   const [evTab, setEvTab] = useState(0);
