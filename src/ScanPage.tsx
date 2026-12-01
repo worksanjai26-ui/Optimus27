@@ -22,11 +22,11 @@ const panel = 'rounded-2xl bg-slate-900 border border-slate-800';
 const lbl = 'text-[10px] font-mono tracking-widest text-slate-400 block mb-1.5';
 const eventTitle = (id: string) => HEROES.flatMap((h) => h.events).find((e) => e.id === id)?.title ?? id;
 
-// Which fest day it is right now, in India time: 0 on Feb 5, 2027 (day 1), 1 on Feb 6 (day 2), null on any other day.
-// On the fest days the scanner uses today's day by itself; only before / after the fest (testing) is there a choice.
-const festDayNow = (): number | null => {
+// Which fest day the scanner marks, set by the date in India time (no choice): day 1 (Feb 5) up to and including
+// Feb 5, 2027, day 2 (Feb 6) from Feb 6 on.
+const festDayNow = (): number => {
   const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  return ymd === '2027-02-05' ? 0 : ymd === '2027-02-06' ? 1 : null;
+  return ymd >= '2027-02-06' ? 1 : 0;
 };
 
 type Mode = 'entry' | 'event';
@@ -59,9 +59,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   const eventOptions = staff.role === 'admin' || staff.role === 'scanner' ? Object.keys(EVENT_SCHEDULE) : staff.eventIds;
   const [mode, setMode] = useState<Mode>('entry');
   const [eventId, setEventId] = useState(eventOptions[0] ?? '');
-  const [festDay, setFestDay] = useState(festDayNow);
-  const [pickedDay, setDay] = useState(0);
-  const day = festDay ?? pickedDay;
+  const [day, setFestDay] = useState(festDayNow);
   // past midnight the scanner moves on to the next day by itself
   useEffect(() => {
     const t = window.setInterval(() => setFestDay(festDayNow()), 30000);
@@ -210,7 +208,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   const flashTone = { ok: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300', warn: 'border-amber-500/50 bg-amber-500/10 text-amber-200', bad: 'border-rose-500/50 bg-rose-500/10 text-rose-300' };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-5">
+    <div className="max-w-6xl mx-auto space-y-5">
       <div className={`${panel} p-4 flex items-center justify-between gap-3`}>
         <div className="min-w-0">
           <p className="text-[10px] font-mono tracking-widest text-slate-500">{staff.role === 'scanner' ? 'ATTENDANCE ACCESS' : staff.role.toUpperCase()}</p>
@@ -240,19 +238,10 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
             </select>
           </div>
         )}
-        {festDay !== null ? (
-          <div className="scan-today" role="status">
-            <span className="text-[10px] font-mono font-bold tracking-[0.3em] text-slate-400">TODAY</span>
-            <span className="scan-today-day">DAY {festDay + 1} · {FEST_DAYS[festDay]}</span>
-          </div>
-        ) : (
-          <div>
-            <span className={lbl}>DAY · TESTING BEFORE THE FEST (ON FEB 5 AND 6 THE DAY IS SET BY ITSELF)</span>
-            <div className="grid grid-cols-2 gap-2">
-              {FEST_DAYS.map((d, i) => <button key={d} onClick={() => setDay(i)} aria-pressed={day === i} className={seg(day === i)}>DAY {i + 1} · {d}</button>)}
-            </div>
-          </div>
-        )}
+        <div className="scan-today" role="status">
+          <span className="text-[10px] font-mono font-bold tracking-[0.3em] text-slate-400">MARKING FOR</span>
+          <span className="scan-today-day">DAY {day + 1} · {FEST_DAYS[day]}</span>
+        </div>
       </div>
 
       {/* The participant on screen: details, booked events, then YES / NO. */}
@@ -323,9 +312,9 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
 
       {flash && <p role="status" className={`rounded-xl border px-4 py-3 text-sm ${flashTone[flash.tone]}`}>{flash.text}</p>}
 
-      <div className={`${panel} p-4 grid gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-stretch`}>
+      <div className={`${panel} p-4 grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch`}>
         <div className="space-y-3 min-w-0">
-        <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
+        <div className="relative aspect-[4/3] sm:aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
           <video ref={videoRef} playsInline muted className={`absolute inset-0 w-full h-full object-cover ${camOn ? '' : 'hidden'}`} />
           <canvas ref={canvasRef} className="hidden" />
           {camOn ? (
@@ -434,7 +423,7 @@ export default function ScanPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
       <header className="border-b border-slate-800 bg-slate-950/90 sticky top-0 z-10">
-        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ScanLine className="w-5 h-5 text-amber-400" />
             <span className="font-black tracking-[0.2em] text-sm">OPTIMUS '27 <span className="text-amber-400">SCAN</span></span>

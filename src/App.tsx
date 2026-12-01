@@ -4416,25 +4416,40 @@ const MOTION_CSS = `
 /* Reduced motion (e.g. Windows "Animation effects" off): no spin, but the gold light still sweeps across the T */
 @keyframes ftSweep { 0%, 45% { background-position: 160% 0, 0 0; } 80%, 100% { background-position: -60% 0, 0 0; } }
 @media (prefers-reduced-motion: reduce) { .ft-t { animation: ftSweep 4s ease-in-out infinite; } }
-/* The footer's apostrophe is an idea bulb: every 5 s it flickers twice like a bulb catching, then glows bright gold
-   with a soft halo behind it, holds, and fades back (out of step with the T's turn). */
-.ft-bulb { position: relative; display: inline-block; isolation: isolate; animation: ftBulb 5s ease-in-out infinite; animation-delay: 1.2s; }
-.ft-bulb::after { content: ''; position: absolute; z-index: -1; left: 50%; top: 22%; width: 1.1em; height: 1.1em; transform: translate(-50%, -50%) scale(.4);
-  border-radius: 50%; background: radial-gradient(circle, rgba(253,224,71,.55) 0%, rgba(250,204,21,.22) 35%, transparent 70%);
+/* The footer's apostrophe is an idea bulb, drawn: glass, filament and screw base. Every 5 s it flickers twice like a
+   bulb catching, then lights gold with a white-hot filament, a halo and rays, holds, and switches off again. */
+.ft-bulb { position: relative; display: inline-block; vertical-align: top; width: .42em; height: .62em; margin: .02em .02em 0 -.02em; isolation: isolate; }
+.ft-bulb::after { content: ''; position: absolute; z-index: -1; left: 50%; top: 32%; width: 1.3em; height: 1.3em; transform: translate(-50%, -50%) scale(.4);
+  border-radius: 50%; background: radial-gradient(circle, rgba(253,224,71,.5) 0%, rgba(250,204,21,.2) 38%, transparent 70%);
   opacity: 0; animation: ftHalo 5s ease-in-out infinite; animation-delay: 1.2s; pointer-events: none; }
-@keyframes ftBulb {
-  0%, 52%, 100% { filter: none; }
-  55% { filter: brightness(1.9) drop-shadow(0 0 14px rgba(253,224,71,.9)); }
-  57% { filter: none; }
-  60% { filter: brightness(2) drop-shadow(0 0 18px rgba(253,224,71,.95)); }
-  62% { filter: brightness(1.1); }
-  66%, 84% { filter: brightness(1.9) drop-shadow(0 0 16px rgba(253,224,71,.95)) drop-shadow(0 0 44px rgba(250,204,21,.55)); }
+.ft-bulb-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.fb-glass { fill: #1b2333; stroke: #b8860b; stroke-width: 2; animation: fbGlass 5s ease-in-out infinite; animation-delay: 1.2s; }
+.fb-fil { fill: none; stroke: #475569; stroke-width: 1.8; stroke-linejoin: round; animation: fbFil 5s ease-in-out infinite; animation-delay: 1.2s; }
+.fb-base { fill: #64748b; }
+.fb-rays line { stroke: #fde047; stroke-width: 3.2; }
+.fb-rays { opacity: 0; transform-origin: 20px 18px; animation: fbRays 5s ease-in-out infinite; animation-delay: 1.2s; }
+@keyframes fbGlass {
+  0%, 50%, 56%, 61%, 92%, 100% { fill: #1b2333; stroke: #b8860b; filter: none; }
+  53%, 59% { fill: #fde047; stroke: #facc15; filter: drop-shadow(0 0 6px rgba(253,224,71,.9)); }
+  65%, 88% { fill: #fde047; stroke: #fef3c7; filter: drop-shadow(0 0 8px rgba(253,224,71,.95)) drop-shadow(0 0 22px rgba(250,204,21,.6)); }
+}
+@keyframes fbFil {
+  0%, 50%, 56%, 61%, 92%, 100% { stroke: #475569; }
+  53%, 59%, 65%, 88% { stroke: #ffffff; }
+}
+@keyframes fbRays {
+  0%, 62%, 92%, 100% { opacity: 0; transform: scale(.7); }
+  68%, 88% { opacity: 1; transform: scale(1); }
 }
 @keyframes ftHalo {
-  0%, 62%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(.4); }
-  66%, 84% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  0%, 62%, 92%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(.4); }
+  66%, 88% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
-@media (prefers-reduced-motion: reduce) { .ft-bulb, .ft-bulb::after { animation: none; } }
+/* reduced motion: the bulb stays lit, no flicker */
+@media (prefers-reduced-motion: reduce) {
+  .ft-bulb::after, .fb-glass, .fb-fil, .fb-rays { animation: none; }
+  .fb-glass { fill: #fde047; stroke: #fef3c7; } .fb-fil { stroke: #fff; } .fb-rays { opacity: 1; }
+}
 
 
 /* Chief guests: dark steel with a warm spotlight; portraits greyscale until pointed at, a scan line passing */
@@ -5285,23 +5300,34 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) { .tl-rail::after, .tl-node, .tl-when, .tl-title { transition: none; } }
 
 /* Food & Stay: base-camp blueprint (cyan, left) meets an energon-cube stack (gold, right) */
-.fs-bg { background: radial-gradient(ellipse 60% 55% at 18% 30%, rgba(34,211,238,.10), transparent 70%),
-  radial-gradient(ellipse 60% 55% at 85% 60%, rgba(245,158,11,.10), transparent 70%), linear-gradient(180deg, #03050b, #060a14 45%, #03050b); }
+.fs-bg { background: radial-gradient(ellipse 70% 60% at 50% 40%, rgba(250,204,21,.07), transparent 70%), linear-gradient(180deg, #03050b, #060a14 45%, #03050b); }
 .fs-blueprint { background-image: linear-gradient(rgba(63,224,255,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(63,224,255,.08) 1px, transparent 1px),
     linear-gradient(rgba(63,224,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(63,224,255,.035) 1px, transparent 1px);
   background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,.6) 40%, transparent 62%); mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,.6) 40%, transparent 62%); }
-.fs-cubes { opacity: .16;
+  -webkit-mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, #000 30%, transparent 85%); mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, #000 30%, transparent 85%); }
+.fs-cubes { opacity: .09;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='96' viewBox='0 0 84 96' fill='none' stroke='%23facc15' stroke-width='1.3'%3E%3Cpath d='M42 8 70 24v32L42 72 14 56V24z'/%3E%3Cpath d='M14 24l28 16 28-16M42 40v32'/%3E%3Cpath d='M42 40 56 32M42 40 28 32' stroke-opacity='.5'/%3E%3C/svg%3E");
   background-size: 84px 96px;
-  -webkit-mask-image: linear-gradient(270deg, #000 0%, rgba(0,0,0,.55) 40%, transparent 62%); mask-image: linear-gradient(270deg, #000 0%, rgba(0,0,0,.55) 40%, transparent 62%); }
-.fs-seam { width: 1px; background: linear-gradient(180deg, transparent, rgba(63,224,255,.35) 30%, rgba(250,204,21,.35) 70%, transparent); }
+  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 50% 50%, #000 25%, transparent 85%); mask-image: radial-gradient(ellipse 85% 80% at 50% 50%, #000 25%, transparent 85%); }
 .fs-card { --cut: 22px; position: relative; padding: 1px;
   background: linear-gradient(140deg, var(--a), rgba(51,65,85,.45) 35%, rgba(51,65,85,.3) 70%, var(--a2));
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
-.fs-card-in { padding: 1.5rem; background: linear-gradient(180deg, rgba(11,18,32,.96), rgba(6,10,20,.96));
+.fs-card-in { height: 100%; display: flex; flex-direction: column; padding: 1.5rem; background: linear-gradient(180deg, rgba(11,18,32,.96), rgba(6,10,20,.96));
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
-@media (min-width: 640px) { .fs-card-in { padding: 2rem; } }
+@media (min-width: 640px) { .fs-card-in { padding: 1.75rem 2rem; } }
+/* laptops: the page is one screen, so the heading and the boxes are a little more compact */
+@media (min-width: 1024px) {
+  .fs-page .sec-title { margin-top: .3rem; font-size: clamp(2rem, 3vw, 2.8rem); }
+  .fs-card-in { padding: 1.1rem 1.6rem 1.2rem; }
+  .fs-h { margin-top: .45rem; font-size: 1.65rem; }
+  .fs-page .fs-input { padding: .6rem .9rem; }
+  .fs-page .fs-choice, .fs-page .fs-choice-lg { padding: .62rem .6rem; }
+  .fs-page .fs-lbl { margin-bottom: .35rem; }
+  .fs-page .fs-price { font-size: 4.2rem; }
+  .fs-meals li { padding: .45rem 0; }
+}
+/* short laptop screens: drop the intro line under the title so both boxes still fit without scrolling */
+@media (min-width: 1024px) and (max-height: 760px) { .fs-page .fs-sub { display: none; } }
 .fs-stay { --a: rgba(63,224,255,.75); --a2: rgba(250,204,21,.3); --acc: #3fe0ff; }
 .fs-food { --a: rgba(250,204,21,.85); --a2: rgba(251,146,60,.4); --acc: #facc15; }
 .fs-step { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; font-size: 1.6rem; line-height: 1; color: var(--acc); }
@@ -6424,8 +6450,8 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
                   <ScanLine className="w-4 h-4" /> {staff.role === 'scanner' ? 'OPEN ATTENDANCE PORTAL' : 'OPEN SCANNER'}
                 </button>
                 {staff.role === 'admin' && (
-                  <button onClick={() => openStaffPage('#admin')} className="tfb tfb-steel w-full text-xs tracking-[0.2em]">
-                    <span className="tfb-in gap-2 px-4 py-3.5 text-amber-300"><Shield className="w-4 h-4" /> OPEN ADMIN PANEL</span>
+                  <button onClick={() => openStaffPage('#admin')} className="tfb tfb-blue w-full px-4 py-3.5 text-xs tracking-[0.2em]">
+                    <Shield className="w-4 h-4" /> OPEN ADMIN PANEL
                   </button>
                 )}
               </div>
@@ -6436,14 +6462,14 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
               <a
                 href={qr}
                 download={`${profile.id}-QR.png`}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-xs font-black tracking-widest"
+                className="tfb tfb-gold px-6 py-3.5 text-xs tracking-[0.2em]"
               >
                 <Download className="w-4 h-4" /> DOWNLOAD QR
               </a>
             )}
             <button
               onClick={() => { if (BACKEND_ENABLED) signOutUser(); else { signOutProfile(); onProfile(null); } }}
-              className="px-6 py-3 rounded-xl border border-slate-700 text-slate-300 hover:text-white text-xs font-mono font-bold tracking-widest"
+              className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em]"
             >
               SIGN OUT
             </button>
@@ -7035,8 +7061,8 @@ function SiteScrollbar({ hold }: { hold: boolean }) {
 
 /* ============================ FOOD & STAY ============================ */
 // One page for staying over and eating: first the accommodation survey for the night of Feb 5 (Optimus ID + name,
-// checked by the server like certificates; the answer can be changed), then the hackathon food token. The backdrop joins the two:
-// an Autobot base-camp blueprint on the left (cyan) and a stack of energon cubes on the right (gold).
+// checked by the server like certificates; the answer can be changed), then the hackathon food token. One backdrop across
+// the page: a base-camp blueprint grid with energon cubes over it. On laptops everything fits on one screen.
 const STAY_ROOMS = [{ id: 'men', label: "Men's room" }, { id: 'women', label: "Women's room" }] as const;
 const HACK_MEALS = [
   { meal: 'Lunch', when: 'Feb 5', time: '1:00 PM' },
@@ -7053,7 +7079,6 @@ function FoodStayBackdrop() {
     <div className="fs-bg fixed inset-0 -z-10 pointer-events-none overflow-hidden" aria-hidden="true">
       <div className="fs-blueprint absolute inset-0" />
       <div className="fs-cubes absolute inset-0" />
-      <div className="fs-seam absolute top-0 bottom-0 left-1/2" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_85%_75%_at_50%_45%,transparent_45%,rgba(3,5,11,.8)_100%)]" />
     </div>
   );
@@ -7105,18 +7130,18 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
   };
 
   return (
-    <section className="fs-page relative min-h-[calc(100vh-5rem)] px-4 sm:px-6 lg:px-8 pt-10 pb-28 sm:pt-16 sm:pb-20">
+    <section className="fs-page relative min-h-[calc(100vh-5rem)] lg:h-[calc(100dvh-5rem)] lg:min-h-[34rem] px-4 sm:px-6 lg:px-8 pt-10 pb-28 sm:pt-12 lg:pt-3 lg:pb-3 flex flex-col">
       <FoodStayBackdrop />
-      <div className="relative max-w-6xl mx-auto">
-        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-14 space-y-3">
+      <div className="relative w-full max-w-6xl mx-auto flex-1 min-h-0 flex flex-col">
+        <div className="text-center max-w-3xl mx-auto mb-8 lg:mb-4 space-y-2 lg:space-y-1.5">
           <SectionLabel>Food &amp; stay</SectionLabel>
           <h1 className="sec-title">Refuel &amp; recharge</h1>
-          <p className="text-slate-300 text-sm sm:text-base">Base camp for the night and energon for the hackathon: tell us if you need a room, then see how food works.</p>
+          <p className="fs-sub text-slate-300 text-sm">Base camp for the night and energon for the hackathon: tell us if you need a room, then see how food works.</p>
         </div>
 
-        <div className="grid lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-          {/* 01 · Accommodation survey */}
-          <div className="fs-card fs-stay lg:col-span-7">
+        <div className="grid lg:grid-cols-2 gap-5 lg:gap-6 items-stretch flex-1 min-h-0">
+          {/* 01 · Accommodation survey (left) */}
+          <div className="fs-card fs-stay">
             <div className="fs-card-in">
               <div className="flex items-center gap-3">
                 <span className="fs-step">01</span>
@@ -7124,10 +7149,10 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                 <span className="flex-1 h-px bg-gradient-to-r from-cyan-400/50 to-transparent" />
               </div>
               <h2 className="fs-h">Accommodation survey</h2>
-              <p className="mt-2 text-sm text-slate-300 leading-relaxed">Coming from outside Coimbatore? Rooms are for one night only: Feb 5, between the two fest days. Tell us if you need one so we can plan the rooms; the organisers contact everyone who does with the details.</p>
+              <p className="mt-2 lg:mt-1 text-[13px] text-slate-300 leading-relaxed lg:leading-snug">Coming from outside Coimbatore? Rooms are for one night only, Feb 5, between the fest days. The organisers contact everyone who needs one with the details.</p>
 
               {!editing && saved?.answer ? (
-                <div className="mt-6 fs-done" role="status">
+                <div className="mt-5 fs-done" role="status">
                   <p className="text-[10px] font-mono font-bold tracking-[0.3em] text-emerald-400">ANSWER SAVED</p>
                   <p className="mt-1 text-lg font-black tracking-wide text-white">{saved.name}</p>
                   <p className="text-xs font-mono text-amber-300">{saved.optimus_id}</p>
@@ -7136,12 +7161,10 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                       ? <>Needs a room for the night of <b className="text-white">Feb 5</b> · <b className="text-white">{saved.answer.room === 'women' ? "Women's" : "Men's"} room</b></>
                       : <>Does not need accommodation.</>}
                   </p>
-                  <button type="button" onClick={() => setEditing(true)} className="tfb tfb-steel mt-4 text-xs tracking-widest">
-                    <span className="tfb-in px-4 py-2.5">CHANGE ANSWER</span>
-                  </button>
+                  <button type="button" onClick={() => setEditing(true)} className="tfb tfb-blue mt-4 px-5 py-3 text-xs tracking-[0.2em]">CHANGE ANSWER</button>
                 </div>
               ) : (
-                <form onSubmit={send} noValidate className="mt-6 space-y-5">
+                <form onSubmit={send} noValidate className="mt-4 lg:mt-3 space-y-4 lg:space-y-3 flex-1 flex flex-col">
                   <div className="grid sm:grid-cols-2 gap-3">
                     <div>
                       <label htmlFor="fs-id" className="fs-lbl">OPTIMUS ID</label>
@@ -7176,7 +7199,7 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                   )}
                   {err && <p role="alert" className="text-sm text-rose-300">{err}</p>}
                   {info && <p role="status" className="text-sm text-cyan-200">{info}</p>}
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                  <div className="!mt-auto flex flex-wrap items-center gap-x-5 gap-y-3 pt-4">
                     <button type="submit" disabled={!!busy} className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em] disabled:opacity-60">
                       {busy === 'send' ? 'SAVING…' : saved?.answer ? 'SAVE CHANGES' : 'SEND ANSWER'}
                     </button>
@@ -7189,8 +7212,8 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
             </div>
           </div>
 
-          {/* 02 · Food for the hackathon */}
-          <div className="fs-card fs-food lg:col-span-5">
+          {/* 02 · Food for the hackathon (right, the same size) */}
+          <div className="fs-card fs-food">
             <div className="fs-card-in">
               <div className="flex items-center gap-3">
                 <span className="fs-step">02</span>
@@ -7201,11 +7224,12 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                 <h2 className="fs-h">Food</h2>
                 <span className="fs-only">HACKATHON ONLY</span>
               </div>
-              <div className="mt-4 flex items-end gap-3">
+              <div className="mt-3 grid sm:grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 items-center">
+              <div className="flex flex-col">
                 <span className="fs-price">₹100</span>
-                <span className="pb-2 text-xs font-mono tracking-widest text-amber-200/80 leading-relaxed">FOOD TOKEN<br />LUNCH · DINNER · BREAKFAST</span>
+                <span className="mt-1 text-[11px] font-mono tracking-widest text-amber-200/80 leading-relaxed">FOOD TOKENS<br />LUNCH · DINNER · BREAKFAST</span>
               </div>
-              <ul className="mt-5 fs-meals">
+              <ul className="fs-meals">
                 {HACK_MEALS.map((m) => (
                   <li key={m.meal}>
                     <span className="fs-meal">{m.meal}</span>
@@ -7214,16 +7238,17 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                   </li>
                 ))}
               </ul>
-              <p className="mt-6 fs-lbl">HOW IT WORKS</p>
-              <ol className="space-y-3">
-                {['Pay ₹100 at the food counter at the venue.', 'Collect your food token.', 'Show the token at lunch, dinner and breakfast.'].map((t, i) => (
+              </div>
+              <p className="mt-5 fs-lbl">HOW IT WORKS</p>
+              <ol className="space-y-2.5">
+                {['Pay ₹100 at the hackathon venue.', 'Collect your food tokens.', 'Show a token at lunch, dinner and breakfast.'].map((t, i) => (
                   <li key={t} className="flex items-start gap-3 text-sm text-slate-200">
                     <span className="hud-num">{String(i + 1).padStart(2, '0')}</span>
                     <span className="leading-snug pt-px">{t}</span>
                   </li>
                 ))}
               </ol>
-              <p className="mt-5 text-xs text-slate-400 leading-relaxed">Food tokens are only for hackathon participants and are paid at the venue, not online. Only those who pay ₹100 get a token.</p>
+              <p className="mt-auto pt-4 text-xs text-slate-400 leading-relaxed">Only for hackathon participants. Pay ₹100 at the hackathon venue, not online, and collect your tokens there.</p>
             </div>
           </div>
         </div>
@@ -7673,7 +7698,7 @@ function FaqSection() {
     },
     {
       q: 'Are food and Wi-Fi provided during the hackathon?',
-      a: <>Lunch, dinner and breakfast are served during the 24-hour hackathon for ₹100: pay at the venue and collect your food token. Refreshments through the day and night and Wi-Fi are provided. Food tokens and the accommodation survey are on the Food &amp; Stay page; the hour-by-hour plan is in the Timeline section.</>
+      a: <>Lunch, dinner and breakfast are served during the 24-hour hackathon for ₹100: pay at the hackathon venue and collect your food tokens. Refreshments through the day and night and Wi-Fi are provided. Food tokens and the accommodation survey are on the Food &amp; Stay page; the hour-by-hour plan is in the Timeline section.</>
     },
     {
       q: 'When and where is it, and how do I get there?',
@@ -8938,7 +8963,8 @@ export default function App() {
         }}
       />
 
-      <SiteScrollbar hold={!active && !subPage && homePhase !== 'explored'} />
+      {/* the gold progress line: on the techno-fest page only (not on leader pages, My Pass, Food & Stay, Certificate) */}
+      <SiteScrollbar hold={!!active || !!subPage || homePhase !== 'explored'} />
 
       {/* ===================== HEADER ===================== */}
       {/* phone menu open: a see-through layer behind the header catches a tap outside the menu and closes it */}
@@ -8989,7 +9015,7 @@ export default function App() {
             </div>
           </button>
 
-          <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center whitespace-nowrap ml-8 2xl:ml-0 gap-[14px] 2xl:gap-9 text-[12px] 2xl:text-[13px] uppercase tracking-[0.12em] 2xl:tracking-[0.16em]">
+          <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center whitespace-nowrap ml-8 2xl:ml-0 gap-[14px] 2xl:gap-[26px] text-[12px] 2xl:text-[13px] uppercase tracking-[0.12em] 2xl:tracking-[0.16em]">
             <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage ? t.text : 'text-white'}`}>HOME</button>
             {HEROES.map((h) => (
               <button
@@ -9879,7 +9905,19 @@ export default function App() {
 
           {/* The name, as big as the page is wide: brushed silver fading into the dark, '27 in gold */}
           <div className="ft-mark mt-14 sm:mt-16 select-none" aria-hidden="true">
-            <span className="ft-mark-a">OP</span><span className="ft-t">T</span><span className="ft-mark-a">IMUS</span> <span className="ft-mark-b ft-bulb">'</span><span className="ft-mark-b">27</span>
+            <span className="ft-mark-a">OP</span><span className="ft-t">T</span><span className="ft-mark-a">IMUS</span> <span className="ft-bulb"><svg viewBox="-12 -12 64 76" className="ft-bulb-svg">
+              <g className="fb-rays" strokeLinecap="round">
+                {[-160, -125, -90, -55, -20].map((a) => {
+                  const r = (a * Math.PI) / 180;
+                  return <line key={a} x1={20 + Math.cos(r) * 20} y1={18 + Math.sin(r) * 20} x2={20 + Math.cos(r) * 29} y2={18 + Math.sin(r) * 29} />;
+                })}
+              </g>
+              <path className="fb-glass" d="M20 3a15 15 0 0 1 15 15c0 6-3.5 9.5-6 12.5-1.6 1.9-2.5 4-2.5 6.5v2h-13v-2c0-2.5-.9-4.6-2.5-6.5C8.5 27.5 5 24 5 18A15 15 0 0 1 20 3z" />
+              <path className="fb-fil" d="M14.5 31l2.8-8 2.7 5.5 2.7-5.5 2.8 8" />
+              <rect className="fb-base" x="13" y="41" width="14" height="4" rx="1.5" />
+              <rect className="fb-base" x="13" y="46.5" width="14" height="4" rx="1.5" />
+              <path className="fb-base" d="M15 52h10l-2.5 5h-5z" />
+            </svg></span><span className="ft-mark-b">27</span>
           </div>
 
           <div className="h-px bg-slate-800/80" />
