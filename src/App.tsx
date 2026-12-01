@@ -5053,14 +5053,16 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tl-block + .tl-block { margin-top: 5.5rem; }
 @media (min-width: 1024px) {
   .tl-block { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: start; }
-  .tl-head { position: sticky; top: 7rem; }
-  /* beside the rail the heading has under half the width: sized so HACKATHON still fits on one line */
-  .tl-big { font-size: clamp(3.2rem, 5.6vw, 6.25rem); }
+
 }
 .tl-num { font-family: ui-monospace, monospace; font-size: .75rem; font-weight: 700; color: #fbbf24; letter-spacing: .2em;
   padding-bottom: 2px; border-bottom: 2px solid rgba(251,191,36,.6); }
+/* The heading column scrolls with the page (it no longer sticks), and the big titles are sized from the column's own
+   width (cqi), not the screen's: the longest word (HACKATHON) always fits, at any screen size. */
+.tl-head, .sec-col { container-type: inline-size; }
+.sec-col .sec-title { font-size: clamp(2.4rem, 17.5cqi, 4.6rem); }
 .tl-big { margin-top: .9rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase;
-  font-size: clamp(3.4rem, 9vw, 6.25rem); line-height: .9; letter-spacing: .01em;
+  font-size: clamp(3.4rem, 9vw, 6.25rem); font-size: clamp(2.6rem, 20cqi, 6.25rem); line-height: .9; letter-spacing: .01em;
   background: linear-gradient(180deg, #fde68a 0%, #f59e0b 55%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 18px rgba(245,158,11,.25)); }
 .tl-sub { margin-top: 1.1rem; color: #94a3b8; font-size: .95rem; max-width: 24rem; }
@@ -7031,7 +7033,7 @@ function JoinSteps({ onRegister, onMyPass }: { onRegister: () => void; onMyPass:
   return (
     <section id="join" aria-labelledby="join-title" className="tl-sec relative scroll-mt-24">
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-14 items-start">
-        <div>
+        <div className="sec-col">
           <SectionLabel n="03">How to join</SectionLabel>
           <h2 id="join-title" className="sec-title">Register in<br />four steps</h2>
           <p className="mt-4 text-slate-300 text-sm sm:text-base max-w-md">
@@ -7065,7 +7067,7 @@ function ContactSection() {
   return (
     <section id="contact" aria-labelledby="contact-title" className="tl-sec relative scroll-mt-24">
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-14 items-start">
-        <div>
+        <div className="sec-col">
           <SectionLabel n="08">Contact</SectionLabel>
           <h2 id="contact-title" className="sec-title">Contact the<br />organisers</h2>
           <p className="mt-4 text-slate-300 text-sm sm:text-base max-w-md">Questions about registering, your pass or the events? Call the coordinators.</p>
