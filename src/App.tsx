@@ -7506,7 +7506,8 @@ function FactTape({ latest }: { latest?: string }) {
     '₹1,00,000+ prize pool',
     '24-hour hackathon',
     'Internships for hackathon winners',
-    `${HEROES.length} arenas · ${events} events`,
+    `${HEROES.length} arenas`,
+    `${events} events`,
     'KPRIET, Coimbatore',
     'Get your Optimus ID on My Pass'
   ];
@@ -7688,12 +7689,13 @@ function ContactSection() {
   return (
     <section id="contact" aria-labelledby="contact-title" className="tl-sec relative scroll-mt-24">
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24">
+        {/* the section label sits above the dossier, like every other section's */}
+        <div className="text-center mb-6 sm:mb-8"><SectionLabel n="08">Contact</SectionLabel></div>
         <div className="dossier">
-          {/* Header: section label, title and the department */}
+          {/* Header: title and the department */}
           <div>
             <div className="sec-col min-w-0">
-              <SectionLabel n="08">Contact</SectionLabel>
-              <h2 id="contact-title" className="sec-title">Contact the organisers</h2>
+              <h2 id="contact-title" className="sec-title !mt-0">Contact the organisers</h2>
               <p className="dos-sub">Department of Computer Science and Engineering · KPR Institute of Engineering and Technology</p>
             </div>
           </div>
@@ -9120,7 +9122,7 @@ export default function App() {
             </div>
           </button>
 
-          <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center whitespace-nowrap ml-2 2xl:ml-1.5 gap-[11px] 2xl:gap-[20px] text-[11px] 2xl:text-[13px] uppercase tracking-[0.08em] 2xl:tracking-[0.12em]">
+          <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center whitespace-nowrap ml-[58px] 2xl:ml-[54px] min-[1700px]:ml-1.5 gap-[22px] 2xl:gap-[24px] min-[1700px]:gap-[30px] text-[11px] 2xl:text-[13px] uppercase tracking-[0.08em] 2xl:tracking-[0.12em]">
             <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage && homePhase !== 'explored' ? t.text : 'text-white'}`}>HOME</button>
             {HEROES.map((h) => (
               <button
@@ -9146,7 +9148,7 @@ export default function App() {
             >
               <span className="tfb-in gap-2 px-3 2xl:px-4 py-2.5">
                 <span className="tfb-sweep" aria-hidden="true" />
-                <QrCode className="relative w-4 h-4" /> <span className="relative hidden lg:inline">{profile ? `MY PASS · ${profile.id}` : 'GET OPTIMUS ID'}</span>
+                <QrCode className="relative w-4 h-4" /> <span className="relative hidden lg:inline">{profile ? <>MY PASS<span className="hidden min-[1700px]:inline"> · {profile.id}</span></> : 'GET OPTIMUS ID'}</span>
                 {profile && <span className="relative w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-black/30" aria-label="Signed in" />}
               </span>
             </button>
