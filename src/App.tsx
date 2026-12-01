@@ -346,7 +346,8 @@ export const HEROES: Hero[] = [
           { label: 'Duration', value: '24 Hours · Non-stop' },
           { label: 'Dates', value: 'Feb 5 – 6, 2027' },
           { label: 'Format', value: 'Screening → Build → Demo' },
-          { label: 'Support', value: 'Mentors all night' }
+          { label: 'Support', value: 'Mentors all night' },
+          { label: 'Prize winners', value: 'Internship opportunities' }
         ],
         desc: 'The national-level flagship of OPTIMUS \'27. Pick a domain track and take an idea to a working product in 24 non-stop hours — mentors are on the floor through the night, checkpoints keep every team on course, and the best builds face the jury in a final live demo and pitch.',
         rules: [
@@ -5090,6 +5091,12 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 /* The heading column scrolls with the page (it no longer sticks), and the big titles are sized from the column's own
    width (cqi), not the screen's: the longest word (HACKATHON) always fits, at any screen size. */
 .tl-head, .sec-col { container-type: inline-size; }
+/* prize section: the internship note under the hackathon podium */
+.intern-title { font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase; letter-spacing: .02em;
+  font-size: clamp(1.6rem, 3.4vw, 2.3rem); line-height: 1; color: #f8fafc; }
+.intern-sub { margin-top: .3rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase; letter-spacing: .02em;
+  font-size: clamp(1.15rem, 2.4vw, 1.6rem); line-height: 1.05;
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 60%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .sec-col .sec-title { font-size: clamp(2.4rem, 17.5cqi, 4.6rem); }
 .tl-big { margin-top: .9rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase;
   font-size: clamp(3.4rem, 9vw, 6.25rem); font-size: clamp(2.6rem, 20cqi, 6.25rem); line-height: .9; letter-spacing: .01em;
@@ -7035,6 +7042,7 @@ function FactTape({ latest }: { latest?: string }) {
     'Feb 5 – 6, 2027',
     '₹1,00,000+ prize pool',
     '24-hour hackathon',
+    'Internships for hackathon winners',
     `${events} events · ${HEROES.length} arenas`,
     'KPRIET, Coimbatore',
     'Get your Optimus ID on My Pass'
@@ -7397,6 +7405,14 @@ function PrizePoolSection() {
                 </span>
               </div>
             ))}
+          </div>
+          {/* Career opportunity for the hackathon's prize winners, on top of the cash */}
+          <div className="mt-10 sm:mt-12 flex justify-center">
+            <HudBox label="Career opportunity" inner="px-5 sm:px-7 py-4 sm:py-5" className="w-full max-w-2xl text-left">
+              <p className="intern-title mt-2">Internship opportunities</p>
+              <p className="intern-sub">for the hackathon prize winners</p>
+              <p className="mt-2 text-xs sm:text-sm text-slate-400">On top of the cash prizes.</p>
+            </HudBox>
           </div>
         </div>
 
