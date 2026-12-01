@@ -4375,6 +4375,20 @@ const MOTION_CSS = `
 .hud-dia { width: 6px; height: 6px; flex-shrink: 0; transform: rotate(45deg); background: #22d3ee; box-shadow: 0 0 6px rgba(34,211,238,.8); }
 .hud-val { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; line-height: 1; color: #fff; text-transform: uppercase;
   letter-spacing: .01em; word-spacing: .12em; }
+/* Registration popup in the event boxes' HUD look: chamfered corners everywhere, cyan diamond labels, gold-lit picks */
+.reg-hud .reg-scroll { scrollbar-width: thin; scrollbar-color: rgba(250,204,21,.6) transparent; }
+.reg-hud .rounded, .reg-hud .rounded-lg, .reg-hud .rounded-xl, .reg-hud .rounded-2xl, .reg-hud .rounded-3xl {
+  border-radius: 0 !important; clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px); }
+.reg-hud input, .reg-hud select, .reg-hud textarea { border-radius: 0 !important; background: #050913 !important; }
+.reg-hud input:focus, .reg-hud select:focus, .reg-hud textarea:focus { border-color: rgba(250,204,21,.75) !important; }
+.reg-hud .reg-lbl { display: flex; align-items: center; gap: .5rem; margin-bottom: .55rem; font-family: 'Archivo', sans-serif; font-stretch: 112%;
+  font-weight: 800; text-transform: uppercase; letter-spacing: .16em; font-size: .7rem; color: #a5f3fc; text-shadow: 0 0 12px rgba(34,211,238,.45); }
+.reg-hud .reg-lbl::before { content: ''; width: 6px; height: 6px; flex-shrink: 0; transform: rotate(45deg); background: #22d3ee; box-shadow: 0 0 6px rgba(34,211,238,.8); }
+.reg-hud button[aria-pressed="true"] { background: linear-gradient(180deg, rgba(250,204,21,.12), rgba(3,7,18,.95)) !important; box-shadow: inset 0 2px 0 rgba(250,204,21,.85); }
+.reg-hud button[aria-pressed="false"] { background: rgba(3,7,18,.85); }
+.reg-hud .reg-tile { padding-top: .7rem; padding-bottom: .7rem; }
+.reg-hud .reg-close { background: linear-gradient(180deg, rgba(148,163,184,.14) 0 1px, transparent 1px), #111a2c;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); z-index: 2; }
 /* the venue line under the time in the Time & venue box */
 .hud-place { margin-top: .55rem; display: flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 600; color: #cbd5e1; }
 .hud-place svg { color: #67e8f9; }
@@ -9636,9 +9650,10 @@ export default function App() {
             aria-modal="true"
             aria-label="Registration"
             onClick={(e) => e.stopPropagation()}
-            className={`max-w-lg w-full rounded-3xl tf-plate bg-slate-900 border ${idT.ring} ${idT.glow} p-6 sm:p-8 space-y-6 relative max-h-[90vh] overflow-y-auto`}
+            className="reg-hud hud-box hud-box-xl max-w-lg w-full"
           >
-            <button onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }} className="absolute top-6 right-6 p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+          <div className="hud-box-in reg-scroll p-6 sm:p-8 space-y-6 relative max-h-[90vh] overflow-y-auto">
+            <button onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }} aria-label="Close" className="reg-close absolute top-5 right-5 p-2 text-slate-300 hover:text-white">
               <X className="w-5 h-5" />
             </button>
 
@@ -9648,28 +9663,26 @@ export default function App() {
                   <QrCode className="w-7 h-7" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-2xl font-black uppercase">Get your Optimus ID first</h3>
+                  <h3 className="hud-title text-3xl sm:text-4xl">Get your Optimus ID first</h3>
                   <p className="text-sm text-slate-400">
                     Registration, team entry and certificates all use your Optimus ID. Get yours in a minute, then come back to register.
                   </p>
                 </div>
-                <button onClick={goMyPass} className={`w-full py-4 rounded-xl ${idT.btn} text-xs font-black tracking-widest`}>
+                <button onClick={goMyPass} className="tfb tfb-gold w-full py-4 text-xs tracking-[0.2em]">
                   GET OPTIMUS ID
                 </button>
               </div>
             ) : !registerSuccess ? (
               <form onSubmit={handleRegisterSubmit} className="space-y-4">
                 <div className="space-y-1">
-                  <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded text-[10px] font-mono border ${pt.chip}`}>
-                    <Ticket className="w-3 h-3" /> FEST PASS REGISTRATION
-                  </div>
-                  <h3 className="text-2xl font-black uppercase">GET YOUR FEST PASS</h3>
+                  <HudLabel>Fest pass registration</HudLabel>
+                  <h3 className="hud-title text-4xl sm:text-5xl pt-1">Get your fest pass</h3>
                   <p className="text-xs text-slate-400">OPTIMUS '27 · KPR Institute of Engineering and Technology · Feb 5 – 6, 2027</p>
                 </div>
 
                 <div className="space-y-3 pt-2">
                   <div>
-                    <label className="text-xs font-mono text-slate-400 block mb-1">SELECT PASS</label>
+                    <label className="reg-lbl">SELECT PASS</label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {PASSES.map((p) => {
                         const on = p.id === formData.pass;
@@ -9680,11 +9693,11 @@ export default function App() {
                             type="button"
                             aria-pressed={on}
                             onClick={() => setFormData((f) => ({ ...f, pass: p.id, events: [] }))}
-                            className={`text-left px-3 py-2.5 rounded-xl border transition-colors ${on ? `${ptk.ring} bg-slate-950` : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'}`}
+                            className={`reg-tile text-left px-3 py-2.5 rounded-xl border transition-colors ${on ? `${ptk.ring} bg-slate-950` : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'}`}
                           >
                             <span className={`block text-[10px] font-mono font-bold tracking-widest ${on ? ptk.text : 'text-slate-400'}`}>{p.name}</span>
-                            <span className="block text-sm font-black text-slate-100">
-                              {inr(p.price)}<span className="text-[10px] font-mono font-normal text-slate-500"> / {p.team ? 'member' : 'person'}</span>
+                            <span className="block mt-1 hud-val text-2xl">
+                              {inr(p.price)}<span className="text-[10px] font-mono font-normal normal-case tracking-normal text-slate-500"> / {p.team ? 'member' : 'person'}</span>
                             </span>
                           </button>
                         );
@@ -9695,7 +9708,7 @@ export default function App() {
 
                   {pass.pickDay && (
                     <div>
-                      <label className="text-xs font-mono text-slate-400 block mb-1">CHOOSE YOUR DAY</label>
+                      <label className="reg-lbl">CHOOSE YOUR DAY</label>
                       <div className="grid grid-cols-2 gap-2">
                         {FEST_DAYS.map((d, i) => (
                           <button
@@ -9730,7 +9743,7 @@ export default function App() {
 
                   {pass.team && (
                     <div>
-                      <label className="text-xs font-mono text-slate-400 block mb-1">TEAM NAME</label>
+                      <label className="reg-lbl">TEAM NAME</label>
                       <input
                         type="text" required placeholder="e.g., Cyber Knights"
                         value={formData.teamName}
@@ -9742,7 +9755,7 @@ export default function App() {
 
                   {pass.team && (
                     <div>
-                      <label className="text-xs font-mono text-slate-400 block mb-1">TEAM SIZE</label>
+                      <label className="reg-lbl">TEAM SIZE</label>
                       <div className="grid grid-cols-3 gap-2">
                         {Array.from({ length: pass.team.max - pass.team.min + 1 }, (_, i) => pass.team!.min + i).map((n) => (
                           <button
@@ -9760,14 +9773,15 @@ export default function App() {
                   )}
 
                   {/* The signed-in participant: team leader on a team pass, the pass holder otherwise. */}
-                  <div className="p-4 rounded-2xl tf-plate tf-plate-sm bg-slate-950 border border-slate-800 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-mono tracking-widest text-slate-500">{pass.team ? 'TEAM LEADER' : 'PASS HOLDER'}</p>
-                      <p className="text-sm font-black tracking-wide text-white truncate">{profile?.name}</p>
-                      <p className="text-[11px] text-slate-400 truncate">{profile?.college}</p>
+                  <HudBox label={pass.team ? 'Team leader' : 'Pass holder'} inner="px-4 py-3.5">
+                    <div className="mt-2 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="hud-val text-2xl truncate">{profile?.name}</p>
+                        <p className="mt-1 text-[11px] text-slate-400 truncate">{profile?.college}</p>
+                      </div>
+                      <span className="shrink-0 hud-sub text-xs">{profile?.id}</span>
                     </div>
-                    <span className={`shrink-0 text-xs font-mono font-bold tracking-widest ${pt.text}`}>{profile?.id}</span>
-                  </div>
+                  </HudBox>
 
                   {pass.team && teamMembers.map((m, i) => {
                     const check = memberChecks[i];
@@ -9788,7 +9802,7 @@ export default function App() {
                     return (
                       <div key={i} className="space-y-1.5">
                         <div className="flex items-center justify-between gap-3">
-                          <label className="text-xs font-mono text-slate-400">MEMBER {i + 2}</label>
+                          <label className="reg-lbl !mb-0">MEMBER {i + 2}</label>
                           {check && <span className={`text-[10px] font-mono font-bold tracking-widest ${status[check][0]}`}>{status[check][1]}</span>}
                         </div>
                         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
@@ -9815,7 +9829,7 @@ export default function App() {
                   )}
 
                   {/* Order summary */}
-                  <div className="p-4 rounded-2xl tf-plate tf-plate-sm bg-slate-950 border border-slate-800 font-mono text-xs space-y-1.5">
+                  <HudBox label="Summary" inner="px-4 py-3.5"><div className="mt-2.5 font-mono text-xs space-y-1.5">
                     <div className="flex justify-between gap-3 text-slate-400">
                       <span>{pass.name}</span>
                       <span>{inr(pass.price)} × {passQty} {pass.team ? 'members' : 'person'}</span>
@@ -9827,14 +9841,14 @@ export default function App() {
                     <div className="flex justify-between gap-3 pt-2 mt-1 border-t border-slate-800 text-sm">
                       <span className="font-bold text-slate-200">TOTAL</span>
                       <span className="text-right leading-tight">
-                        <span className={`block font-black ${pt.text}`}>{inr(passTotal)}</span>
+                        <span className="block hud-val text-3xl text-amber-300">{inr(passTotal)}</span>
                         <span className="block text-[9px] font-normal tracking-wide text-slate-500">Excludes GST</span>
                       </span>
                     </div>
-                  </div>
+                  </div></HudBox>
                 </div>
 
-                <button type="submit" className={`w-full py-4 rounded-xl ${pt.btn} text-xs font-black tracking-widest uppercase shadow-lg mt-2`}>
+                <button type="submit" className="tfb tfb-gold w-full py-4 text-xs tracking-[0.2em] mt-2">
                   GENERATE PASS · {inr(passTotal)}
                 </button>
               </form>
@@ -9878,12 +9892,13 @@ export default function App() {
                 </p>
                 <button
                   onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}
-                  className={`w-full py-3 rounded-xl ${pt.btn} text-xs font-black tracking-widest uppercase`}
+                  className="tfb tfb-gold w-full py-3.5 text-xs tracking-[0.2em]"
                 >
                   DONE
                 </button>
               </div>
             )}
+          </div>
           </div>
         </div>
       )}
