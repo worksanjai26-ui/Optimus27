@@ -26,7 +26,13 @@ export const openSite = () => {
 /** Read by the site as it starts: true when it was opened from "← SITE". Reading does not clear it (React may run
  *  the start-up twice); the site calls clearSkipGate once it is up. */
 export const peekSkipGate = () => {
-  try { return sessionStorage.getItem(SKIP_GATE_KEY) === '1'; } catch { return false; }
+  try { if (sessionStorage.getItem(SKIP_GATE_KEY) === '1') return true; } catch { /* storage blocked */ }
+  // Back / Forward into the site as a new page load (the scanner or admin panel had been opened as a page of its own,
+  // e.g. from a bookmark or after Google sign-in): the visitor already came through ENTER, so it is skipped.
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return nav?.type === 'back_forward';
+  } catch { return false; }
 };
 export const clearSkipGate = () => {
   try { sessionStorage.removeItem(SKIP_GATE_KEY); } catch { /* storage blocked */ }
