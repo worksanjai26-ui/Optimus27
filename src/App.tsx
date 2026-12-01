@@ -641,14 +641,17 @@ const venueFact = (ev: EventItem): { label: string; value: string; sub?: string 
   const [value, ...rest] = v.split(' · ');
   return { label: 'Venue', value, ...(rest.length ? { sub: rest.join(' · ') } : {}) };
 };
-// The facts of an event, as label / value / sub: its day, time, team size and any extra facts (duration, format …).
-const eventFacts = (ev: EventItem) => {
+// The venue as one line, for the Time & venue box.
+const venueLine = (ev: EventItem) => (typeof ev.venue === 'string' && ev.venue.trim() ? ev.venue.trim() : 'Venue to be announced');
+type EventFact = { label: string; value: string; sub?: string; place?: string };
+// The facts of an event, as label / value / sub: its day, time and venue (one box), team size and any extra facts
+// (duration, format …).
+const eventFacts = (ev: EventItem): EventFact[] => {
   const day = DAY_LABEL(ev.id);
   const time = (ev.extra ?? []).some((f) => /^tim(e|ing)$/i.test(f.label)) ? null : TIME_LABEL(ev.id);
   return [
     ...(day ? [{ label: 'Day', ...day }] : []),
-    ...(time ? [{ label: 'Time', ...time }] : []),
-    venueFact(ev),
+    ...(time ? [{ label: 'Time & venue', ...time, place: venueLine(ev) }] : [venueFact(ev)]),
     { label: 'Team', ...splitFact(ev.team) },
     ...(ev.extra ?? []).filter((f) => f.label !== 'Dates' && f.label !== 'Day').map((f) => ({ label: f.label, ...splitFact(f.value) }))
   ];
@@ -723,7 +726,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
   const cash = ev.prize.startsWith('₹');
   // Workshops: the reward joins the fact row and the resource person takes its place on the right.
   const resource = ev.extra?.find((f) => f.label === 'Resource person');
-  const facts = [
+  const facts: EventFact[] = [
     ...eventFacts(ev).filter((f) => f.label !== 'Resource person'),
     ...(cash ? [] : [{ label: 'Reward', value: 'Certificate', sub: 'Of completion' }])
   ];
@@ -746,6 +749,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
               <span className={`hud-val ${f.value.length > 12 ? 'text-lg sm:text-xl' : 'text-2xl sm:text-[1.7rem]'}`}>{f.value}</span>
               {f.sub && <span className="hud-sub">{f.sub}</span>}
             </div>
+            {f.place && <div className="hud-place"><MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />{f.place}</div>}
             <HudBar on={k + 1} of={boxes} className="mt-auto pt-3" />
           </HudBox>
         ))}
@@ -789,11 +793,12 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
               ))}
             </div>
           </HudBox>
-          {!!ev.coordinators?.length && (
-            <HudBox label="Event coordinators" inner="px-5 py-4">
-              <div className="mt-3"><ContactList people={ev.coordinators} accent="text-amber-300" /></div>
-            </HudBox>
-          )}
+          {/* Event coordinators, set in the admin panel (Events tab); until then the box says they are coming */}
+          <HudBox label="Event coordinators" inner="px-5 py-4">
+            {ev.coordinators?.length
+              ? <div className="mt-3"><ContactList people={ev.coordinators} accent="text-amber-300" /></div>
+              : <div className="mt-2.5 flex items-center gap-2.5 text-sm text-slate-300"><Phone className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />Contact details will be updated soon.</div>}
+          </HudBox>
           <button onClick={onRegister} className={`w-full py-4 ${btn} font-black tracking-widest uppercase shadow-lg text-xs md:mt-auto`}>
             GET A PASS FOR THIS EVENT
           </button>
@@ -4368,6 +4373,9 @@ const MOTION_CSS = `
 .hud-dia { width: 6px; height: 6px; flex-shrink: 0; transform: rotate(45deg); background: #22d3ee; box-shadow: 0 0 6px rgba(34,211,238,.8); }
 .hud-val { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; line-height: 1; color: #fff; text-transform: uppercase;
   letter-spacing: .01em; word-spacing: .12em; }
+/* the venue line under the time in the Time & venue box */
+.hud-place { margin-top: .55rem; display: flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 600; color: #cbd5e1; }
+.hud-place svg { color: #67e8f9; }
 .hud-sub { font-family: 'IBM Plex Sans', ui-sans-serif, sans-serif; font-size: .68rem; font-weight: 700; letter-spacing: .14em;
   text-transform: uppercase; color: #fcd34d; }
 .hud-title { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; line-height: .95; text-transform: uppercase; letter-spacing: .01em; color: #fff; }
