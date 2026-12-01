@@ -8298,9 +8298,9 @@ export default function App() {
   const t = THEME[active ? active.theme : 'amber'];
 
   /* ---- which home section is on screen (drives the phone bar's lit tab) ---- */
-  const [navSection, setNavSection] = useState<'home' | 'leaders' | 'passes'>('home');
+  const [navSection, setNavSection] = useState<'home' | 'leaders' | 'passes' | 'contact'>('home');
   const navLockUntil = useRef(0);   // after a tap, the tapped tab stays lit while the page glides there
-  const markNav = useCallback((s: 'home' | 'leaders' | 'passes') => {
+  const markNav = useCallback((s: 'home' | 'leaders' | 'passes' | 'contact') => {
     navLockUntil.current = performance.now() + 1600;
     setNavSection(s);
   }, []);
@@ -8312,9 +8312,10 @@ export default function App() {
       if (page2.hidden || page2.restHidden) { setNavSection('home'); return; }
       const mid = window.innerHeight * 0.5;
       const rect = (id: string) => document.getElementById(id)?.getBoundingClientRect();
-      const ps = rect('passes'), rs = rect('roster');
-      // the passes while they fill the middle of the screen; past them (timeline, FAQ …) it is the home page again
-      setNavSection(ps && ps.top <= mid && ps.bottom > mid ? 'passes' : ps && ps.bottom <= mid ? 'home' : rs && rs.top <= mid ? 'leaders' : 'home');
+      const ps = rect('passes'), rs = rect('roster'), cs = rect('contact');
+      // the passes / contact while they fill the middle of the screen; elsewhere past the passes it is the home page
+      setNavSection(cs && cs.top <= mid && cs.bottom > mid ? 'contact'
+        : ps && ps.top <= mid && ps.bottom > mid ? 'passes' : ps && ps.bottom <= mid ? 'home' : rs && rs.top <= mid ? 'leaders' : 'home');
     };
     // at most once per frame (a transition scrolls every frame; several scroll events would each force a layout)
     let navRaf = 0;
@@ -8417,6 +8418,16 @@ export default function App() {
     toExplored();
     queueJump(() => jumpTo(document.getElementById('passes')));
   }, [toExplored, queueJump]);
+
+  // Contact sits on the home page (techno-fest part), so leave any hero / sub page first.
+  const goContact = useCallback(() => {
+    markNav('contact');
+    setActiveHero(null);
+    leaveSubPage();
+    setMobileMenuOpen(false);
+    toExplored();
+    queueJump(() => jumpTo(document.getElementById('contact')));
+  }, [toExplored, queueJump]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Leaders list sits on the home page too, so leave any hero page first (phone action bar).
   const goRoster = useCallback(() => {
@@ -9015,8 +9026,8 @@ export default function App() {
             </div>
           </button>
 
-          <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center whitespace-nowrap ml-8 2xl:ml-0 gap-[14px] 2xl:gap-[26px] text-[12px] 2xl:text-[13px] uppercase tracking-[0.12em] 2xl:tracking-[0.16em]">
-            <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage && navSection !== 'passes' ? t.text : 'text-white'}`}>HOME</button>
+          <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center whitespace-nowrap ml-2 2xl:ml-1.5 gap-[11px] 2xl:gap-[20px] text-[11px] 2xl:text-[13px] uppercase tracking-[0.08em] 2xl:tracking-[0.12em]">
+            <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage && navSection !== 'passes' && navSection !== 'contact' ? t.text : 'text-white'}`}>HOME</button>
             {HEROES.map((h) => (
               <button
                 key={h.key}
@@ -9029,6 +9040,7 @@ export default function App() {
             <button onClick={goPasses} className={`transition-colors hover:text-white ${!activeHero && !subPage && navSection === 'passes' ? t.text : 'text-white'}`}>PASSES</button>
             <button onClick={goFood} className={`transition-colors hover:text-white ${subPage === 'food' ? t.text : 'text-white'}`}>FOOD &amp; STAY</button>
             <button onClick={goCertificate} className={`transition-colors hover:text-white ${subPage === 'certificate' ? t.text : 'text-white'}`}>CERTIFICATE</button>
+            <button onClick={goContact} className={`transition-colors hover:text-white ${!activeHero && !subPage && navSection === 'contact' ? t.text : 'text-white'}`}>CONTACT</button>
           </nav>
 
           <div className="hidden sm:flex items-center gap-4">
@@ -9077,6 +9089,7 @@ export default function App() {
             <button onClick={goPasses} className="block w-full text-left py-2 text-slate-300 font-bold">PASSES <span className="text-slate-500">· Pricing &amp; access</span></button>
             <button onClick={goFood} className="block w-full text-left py-2 text-slate-300 font-bold">FOOD &amp; STAY <span className="text-slate-500">· Accommodation &amp; meals</span></button>
             <button onClick={goCertificate} className="block w-full text-left py-2 text-slate-300 font-bold">CERTIFICATE <span className="text-slate-500">· Download yours</span></button>
+            <button onClick={goContact} className="block w-full text-left py-2 text-slate-300 font-bold">CONTACT <span className="text-slate-500">· Call the coordinators</span></button>
             <button onClick={goMyPass} className="block w-full text-left py-2 text-amber-300 font-bold">MY PASS <span className="text-slate-500">· {profile ? profile.id : 'Get your Optimus ID'}</span></button>
             <button onClick={() => openRegister()} className={`mt-3 w-full px-4 py-2.5 text-xs rounded-lg ${t.btn} font-black`}>REGISTER</button>
           </div>
@@ -9969,7 +9982,7 @@ export default function App() {
           style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
         >
           {([
-            { label: 'HOME', icon: <Home className="w-5 h-5" />, on: goHome, current: !active && !subPage && navSection === 'home', tone: 'text-amber-400' },
+            { label: 'HOME', icon: <Home className="w-5 h-5" />, on: goHome, current: !active && !subPage && (navSection === 'home' || navSection === 'contact'), tone: 'text-amber-400' },
             { label: 'LEADERS', icon: <Users className="w-5 h-5" />, on: goRoster, current: !!active || (!subPage && navSection === 'leaders'), tone: active ? t.text : 'text-cyan-400' },
             { label: 'PASSES', icon: <Ticket className="w-5 h-5" />, on: goPasses, current: !active && !subPage && navSection === 'passes', tone: 'text-fuchsia-400' }
           ] as const).map((b) => (
