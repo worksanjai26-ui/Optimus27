@@ -7113,16 +7113,16 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
   };
 
   return (
-    <section className="fs-page relative min-h-[calc(100vh-5rem)] lg:h-[calc(100dvh-5rem)] lg:min-h-[34rem] px-4 sm:px-6 lg:px-8 pt-10 pb-28 sm:pt-12 lg:pt-3 lg:pb-3 flex flex-col">
+    <section className="fs-page relative min-h-[calc(100vh-5rem)] lg:min-h-[calc(100dvh-5rem)] lg:justify-center px-4 sm:px-6 lg:px-8 pt-10 pb-28 sm:pt-12 lg:pt-3 lg:pb-3 flex flex-col">
       <FoodStayBackdrop />
-      <div className="relative w-full max-w-6xl mx-auto flex-1 min-h-0 flex flex-col">
+      <div className="relative w-full max-w-6xl mx-auto flex flex-col">
         <div className="text-center max-w-3xl mx-auto mb-8 lg:mb-4 space-y-2 lg:space-y-1.5">
           <SectionLabel>Food &amp; stay</SectionLabel>
           <h1 className="sec-title">Refuel &amp; recharge</h1>
           <p className="fs-sub text-slate-300 text-sm">Base camp for the night and energon for the hackathon: tell us if you need a room, then see how food works.</p>
         </div>
 
-        <div className="grid lg:grid-cols-2 gap-5 lg:gap-6 items-stretch flex-1 min-h-0">
+        <div className="grid lg:grid-cols-2 gap-5 lg:gap-6 items-stretch">
           {/* 01 · Accommodation survey (left) */}
           <div className="fs-card fs-stay">
             <div className="fs-card-in">
