@@ -975,7 +975,7 @@ export const SPONSORS_KEY = 'site:sponsors';
 export type Guest = { id: string; name: string; role: string; tag: string; photo: string; revealed: boolean };
 export type Sponsor = { id: string; name: string; tier: string; logo: string; url: string };
 // Tiers in the order the site lists them; any other tier an admin types comes after these.
-export const SPONSOR_TIERS = ['Title Sponsor', 'Presented By', 'Co-Sponsor', 'Associate Sponsor', 'Prize Sponsor', 'Technical Partner',
+export const SPONSOR_TIERS = ['Title Sponsor', 'Presented By', 'Co-Presented By', 'Co-Sponsor', 'Associate Sponsor', 'Prize Sponsor', 'Technical Partner',
   'Knowledge Partner', 'Hospitality Partner', 'Media Partner', 'Merchandise Partner', 'Partner'];
 export const GUEST_TAGS = ['Chief Guest', 'Guest of Honour', 'Special Guest', 'Keynote Speaker'];
 // Until the organisers announce them: five encrypted slots, the chief guest and four more.
@@ -5418,14 +5418,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   radial-gradient(ellipse 90% 60% at 50% 75%, rgba(34,211,238,.05), transparent 70%), linear-gradient(180deg, #03050b, #060a14 35%, #03050b); }
 .pv2-grid { background-image: linear-gradient(rgba(148,163,184,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.06) 1px, transparent 1px);
   background-size: 56px 56px; -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 80%); mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 80%); }
-.pv2-scan i { position: absolute; left: 0; right: 0; top: 0; height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(34,211,238,.55) 30%, rgba(165,243,252,.8) 50%, rgba(34,211,238,.55) 70%, transparent);
-  box-shadow: 0 0 18px 2px rgba(34,211,238,.25); }
-.pv2-scan { animation: pv2Scan 7s cubic-bezier(.45,0,.55,1) infinite; }
-@keyframes pv2Scan { 0% { transform: translateY(0); opacity: 0; } 8% { opacity: .8; } 85% { opacity: .8; } 100% { transform: translateY(100%); opacity: 0; } }
-.tier-low .pv2-scan { animation: none; }
-.tier-low .pv2-scan { display: none; }
-@media (prefers-reduced-motion: reduce) { .pv2-scan { animation: none; } .pv2-scan { display: none; } .jump-in { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .jump-in { animation: none; } }
 
 /* FAQ ("Intel briefing"): dark steel with a faint hex grid; chamfered panels that open with a cyan edge */
 .faq-bg { background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
@@ -7011,13 +7004,19 @@ function SponsorPlate({ s }: { s: Sponsor }) {
 }
 function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
   const order = (t: string) => { const i = SPONSOR_TIERS.findIndex((x) => x.toLowerCase() === t.toLowerCase()); return i < 0 ? 99 : i; };
+  // The fest's presenters are always listed first; the sponsors an admin adds in the panel follow.
+  const presenters: Sponsor[] = [
+    { id: 'p-acmw', name: 'ACM-W', tier: 'Presented By', logo: BASE + 'assets/acmw.png', url: '' },
+    { id: 'p-nexora', name: 'NEXORA', tier: 'Co-Presented By', logo: BASE + 'assets/nexora.png', url: '' }
+  ];
+  const all = [...presenters, ...sponsors.filter((x) => !presenters.some((p) => p.name.toLowerCase() === x.name.trim().toLowerCase()))];
   const tiers: { tier: string; items: Sponsor[] }[] = [];
-  sponsors.forEach((s) => {
+  all.forEach((s) => {
     const g = tiers.find((x) => x.tier.toLowerCase() === s.tier.toLowerCase());
     if (g) g.items.push(s); else tiers.push({ tier: s.tier, items: [s] });
   });
   tiers.sort((a, b) => order(a.tier) - order(b.tier));
-  const convoy = sponsors.filter((s) => s.logo);
+  const convoy = all.filter((s) => s.logo);
   return (
     <section id="sponsors" aria-labelledby="sponsors-title" className="sponsors-sec relative scroll-mt-20 overflow-hidden">
       <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
@@ -7031,8 +7030,7 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
           <h2 id="sponsors-title" className="sec-title">Sponsors &amp; partners</h2>
         </div>
 
-        {tiers.length ? (
-          <div className="sp-tiers">
+        <div className="sp-tiers">
             {tiers.map((t, i) => (
               <div key={t.tier} className="sp-tier">
                 <div className="sp-tier-head">
@@ -7044,9 +7042,10 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
                 </div>
               </div>
             ))}
-          </div>
-        ) : (
-          <div className="grid sm:grid-cols-3 gap-4">
+        </div>
+        {/* until an admin adds sponsors, the open slots invite them */}
+        {!sponsors.length && (
+          <div className="grid sm:grid-cols-3 gap-4 mt-10">
             {['Title Sponsor', 'Associate Sponsor', 'Technical Partner'].map((t) => (
               <div key={t} className="sp-open">
                 <HudLabel>{t}</HudLabel>
@@ -9503,11 +9502,10 @@ export default function App() {
                 up out of the deck. Phones and tablets get a plain grid. */}
             <section id="passes" className="relative scroll-mt-20 overflow-hidden">
               {/* The pass rack: the passes' own backdrop (the 3D arena belongs to the home page only) is dark steel
-                  with a blueprint grid and a security scan line; the four passes hang from a steel bar on lanyards */}
+                  with a blueprint grid; the four passes hang from a steel bar on lanyards */}
               <div className="pv2-bg absolute inset-0 pointer-events-none" aria-hidden="true">
                 <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-[#03050b] to-transparent" />
                 <div className="pv2-grid absolute inset-0" />
-                <div className="pv2-scan absolute inset-0"><i /></div>
                 <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-[#03050b]" />
               </div>
               <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-20 sm:py-24" data-jump-in>
