@@ -4383,14 +4383,16 @@ const MOTION_CSS = `
     linear-gradient(180deg, #f8fafc 0%, #cbd5e1 40%, rgba(100,116,139,.35) 78%, rgba(15,23,42,0) 100%);
   background-size: 320% 100%, 100% 100%; background-repeat: no-repeat; background-position: 160% 0, 0 0;
   -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: ftTurn 6s cubic-bezier(.6,0,.25,1) infinite; }
+  animation: ftTurn 4s cubic-bezier(.55,0,.25,1) infinite; }
 @keyframes ftTurn {
-  0%, 68% { transform: perspective(700px) rotateY(0deg) scale(1); background-position: 160% 0, 0 0; filter: none; }
-  80% { transform: perspective(700px) rotateY(200deg) scale(1.06); filter: drop-shadow(0 0 18px rgba(250,204,21,.45)); }
-  88% { transform: perspective(700px) rotateY(360deg) scale(1); background-position: -60% 0, 0 0; filter: drop-shadow(0 0 8px rgba(250,204,21,.25)); }
-  100% { transform: perspective(700px) rotateY(360deg) scale(1); background-position: -60% 0, 0 0; filter: none; }
+  0%, 45% { transform: perspective(700px) rotateY(0deg) scale(1); background-position: 160% 0, 0 0; filter: none; }
+  60% { transform: perspective(700px) rotateY(180deg) scale(1.1); filter: drop-shadow(0 0 24px rgba(250,204,21,.6)); }
+  75% { transform: perspective(700px) rotateY(360deg) scale(1); background-position: -60% 0, 0 0; filter: drop-shadow(0 0 12px rgba(250,204,21,.35)); }
+  90%, 100% { transform: perspective(700px) rotateY(360deg) scale(1); background-position: -60% 0, 0 0; filter: none; }
 }
-@media (prefers-reduced-motion: reduce) { .ft-t { animation: none; } }
+/* Reduced motion (e.g. Windows "Animation effects" off): no spin, but the gold light still sweeps across the T */
+@keyframes ftSweep { 0%, 45% { background-position: 160% 0, 0 0; } 80%, 100% { background-position: -60% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .ft-t { animation: ftSweep 4s ease-in-out infinite; } }
 
 
 /* Chief guests: dark steel with a warm spotlight; portraits greyscale until pointed at, a scan line passing */
@@ -4943,7 +4945,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes prizeHeadSweep { 0% { background-position: 150% 0; opacity: 1; } 100% { background-position: -50% 0; opacity: 0; } }
 
 /* Transformers-style hero buttons: chamfered armour plates (top-left and bottom-right corners cut).
-   Gold = action (REGISTER, EXPLORE); energon cyan = the second action (MEET THE LEADERS).
+   Gold = action (REGISTER, EXPLORE); bronze = the second action (MEET THE LEADERS).
    All motion is transform / opacity, so nothing repaints over the 3D canvas. */
 .tfb { --cut: 12px; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   font-weight: 900; text-transform: uppercase; overflow: hidden; isolation: isolate;
@@ -4963,11 +4965,11 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background:
     linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px),
     linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b); }
-/* energon-cyan plate with a lit top edge: REGISTER NOW's twin for the second action, in the site's second accent */
-.tfb-cyan { color: #04121a;
+/* bronze plate with a lit top edge: REGISTER NOW's twin for the second action, a warm colour beside the gold */
+.tfb-bronze { color: #1c0a02;
   background:
-    linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px),
-    linear-gradient(180deg, #67e8f9, #22d3ee 55%, #0891b2); }
+    linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px),
+    linear-gradient(180deg, #fdba74, #f97316 55%, #c2410c); }
 /* Google's G on a small white chamfered badge inside a gold key */
 .g-badge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; background: #fff;
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); box-shadow: inset 0 -1px 0 rgba(0,0,0,.15); }
@@ -8581,7 +8583,7 @@ export default function App() {
                         toExplored();
                         queueJump(() => jumpTo(document.getElementById('roster')));   // the roster's heading, then Bumblebee first
                       }}
-                      className="tfb tfb-cyan group flex-1 min-w-0 sm:flex-none px-2 sm:px-10 py-3 sm:py-4 text-[11px] sm:text-xs tracking-wide sm:tracking-widest whitespace-nowrap"
+                      className="tfb tfb-bronze group flex-1 min-w-0 sm:flex-none px-2 sm:px-10 py-3 sm:py-4 text-[11px] sm:text-xs tracking-wide sm:tracking-widest whitespace-nowrap"
                     >
                       <span className="tfb-sweep" aria-hidden="true" />
                       <span className="relative">MEET THE LEADERS</span>
