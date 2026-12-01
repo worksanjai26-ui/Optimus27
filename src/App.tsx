@@ -1115,7 +1115,7 @@ function EventPicker({ pass, day, selected, onChange, ring, text }: {
   const count = (k: EventKind) => selected.filter((id) => EVENT_SCHEDULE[id]?.kind === k).length;
   const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:space-y-2.5">
       <p className="text-[11px] text-slate-400">
         Book your events now: you can only attend the events you pick, and your QR shows them at the door.
         {pass === 'oneday' ? ` Only events on ${FEST_DAYS[day]} are listed.` : ' Pick any days; attendance is recorded for each day.'}
@@ -1129,7 +1129,7 @@ function EventPicker({ pass, day, selected, onChange, ring, text }: {
               <span className="text-xs font-mono text-slate-400">{KIND_PLURAL[kind]}</span>
               <span className={`text-[10px] font-mono font-bold tracking-widest ${full ? text : 'text-slate-500'}`}>{count(kind)} / {quota[kind]} PICKED</span>
             </div>
-            <div className="space-y-1.5">
+            <div className="grid gap-1.5 lg:grid-cols-2">
               {options.map(([id, s]) => {
                 const on = selected.includes(id);
                 const locked = !on && full;
@@ -1140,7 +1140,7 @@ function EventPicker({ pass, day, selected, onChange, ring, text }: {
                     aria-pressed={on}
                     disabled={locked}
                     onClick={() => toggle(id)}
-                    className={`w-full flex items-center justify-between gap-3 text-left px-3 py-2.5 rounded-xl border transition-colors ${on ? `${ring} bg-slate-950` : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'} ${locked ? 'opacity-40 cursor-not-allowed' : ''}`}
+                    className={`w-full flex items-center justify-between gap-3 text-left px-3 py-2.5 lg:py-2 rounded-xl border transition-colors ${on ? `${ring} bg-slate-950` : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'} ${locked ? 'opacity-40 cursor-not-allowed' : ''}`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
                       <span className={`shrink-0 w-4 h-4 rounded border flex items-center justify-center ${on ? `${ring} ${text}` : 'border-slate-600'}`}>
@@ -4389,6 +4389,19 @@ const MOTION_CSS = `
 .reg-hud .reg-tile { padding-top: .7rem; padding-bottom: .7rem; }
 .reg-hud .reg-close { background: linear-gradient(180deg, rgba(148,163,184,.14) 0 1px, transparent 1px), #111a2c;
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); z-index: 2; }
+@media (min-width: 1024px) {
+  .reg-hud .hud-title { font-size: 2.6rem; }
+  .reg-hud input { padding-top: .55rem !important; padding-bottom: .55rem !important; }
+  .reg-hud .reg-tile { padding-top: .5rem; padding-bottom: .5rem; }
+  .reg-hud .reg-tile .hud-val { font-size: 1.35rem; }
+  .reg-hud .reg-tile > span:first-child { white-space: nowrap; letter-spacing: .06em; }
+  .reg-hud input { padding-left: .65rem !important; padding-right: .5rem !important; }
+  .reg-hud button[aria-pressed] { padding-top: .55rem; padding-bottom: .55rem; }
+  .reg-hud .reg-lbl { margin-bottom: .4rem; }
+  .reg-hud .hud-box-in.px-4 { padding-top: .6rem; padding-bottom: .65rem; }
+  .reg-hud .hud-box-in .hud-val.text-2xl { font-size: 1.3rem; }
+  .reg-hud .hud-box-in .hud-val.text-3xl { font-size: 1.6rem; }
+}
 /* the venue line under the time in the Time & venue box */
 .hud-place { margin-top: .55rem; display: flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 600; color: #cbd5e1; }
 .hud-place svg { color: #67e8f9; }
@@ -9652,9 +9665,9 @@ export default function App() {
             aria-modal="true"
             aria-label="Registration"
             onClick={(e) => e.stopPropagation()}
-            className="reg-hud hud-box hud-box-xl max-w-lg w-full"
+            className={`reg-hud hud-box hud-box-xl w-full ${profile && !registerSuccess ? 'max-w-lg lg:max-w-5xl' : 'max-w-lg'}`}
           >
-          <div className="hud-box-in reg-scroll p-6 sm:p-8 space-y-6 relative max-h-[90vh] overflow-y-auto">
+          <div className="hud-box-in reg-scroll p-6 sm:p-8 lg:px-9 lg:py-6 space-y-6 lg:space-y-4 relative max-h-[92vh] overflow-y-auto">
             <button onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }} aria-label="Close" className="reg-close absolute top-5 right-5 p-2 text-slate-300 hover:text-white">
               <X className="w-5 h-5" />
             </button>
@@ -9676,16 +9689,19 @@ export default function App() {
               </div>
             ) : !registerSuccess ? (
               <form onSubmit={handleRegisterSubmit} className="space-y-4">
-                <div className="space-y-1">
+                <div className="space-y-1 lg:pr-14">
                   <HudLabel>Fest pass registration</HudLabel>
-                  <h3 className="hud-title text-4xl sm:text-5xl pt-1">Get your fest pass</h3>
-                  <p className="text-xs text-slate-400">OPTIMUS '27 · KPR Institute of Engineering and Technology · Feb 5 – 6, 2027</p>
+                  <div className="lg:flex lg:items-end lg:justify-between lg:gap-6">
+                    <h3 className="hud-title text-4xl sm:text-5xl pt-1">Get your fest pass</h3>
+                    <p className="text-xs text-slate-400 lg:pb-1.5 lg:text-right">OPTIMUS '27 · KPR Institute of Engineering and Technology · Feb 5 – 6, 2027</p>
+                  </div>
                 </div>
 
-                <div className="space-y-3 pt-2">
+                <div className="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-x-7 gap-y-3 pt-1 items-start">
+                  <div className="space-y-3 lg:space-y-2.5 min-w-0">
                   <div>
                     <label className="reg-lbl">SELECT PASS</label>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {PASSES.map((p) => {
                         const on = p.id === formData.pass;
                         const ptk = THEME[p.theme];
@@ -9705,7 +9721,7 @@ export default function App() {
                         );
                       })}
                     </div>
-                    <p className="mt-2 text-[11px] text-slate-400">{pass.blurb} {pass.perks.join(' · ')}.</p>
+                    <p className="mt-2 text-[11px] text-slate-400 lg:line-clamp-2">{pass.blurb} {pass.perks.join(' · ')}.</p>
                   </div>
 
                   {pass.pickDay && (
@@ -9744,6 +9760,7 @@ export default function App() {
                   )}
 
                   {pass.team && (
+                    <div className="grid lg:grid-cols-2 gap-3">
                     <div>
                       <label className="reg-lbl">TEAM NAME</label>
                       <input
@@ -9753,12 +9770,9 @@ export default function App() {
                         className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm focus:outline-none focus:border-slate-500"
                       />
                     </div>
-                  )}
-
-                  {pass.team && (
                     <div>
                       <label className="reg-lbl">TEAM SIZE</label>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 gap-2">
                         {Array.from({ length: pass.team.max - pass.team.min + 1 }, (_, i) => pass.team!.min + i).map((n) => (
                           <button
                             key={n}
@@ -9772,8 +9786,12 @@ export default function App() {
                         ))}
                       </div>
                     </div>
+                    <p className="hidden lg:block lg:col-span-2 text-[11px] text-slate-500">Every teammate needs their own Optimus ID. Ask them to get one from MY PASS first.</p>
+                    </div>
                   )}
 
+                  </div>
+                  <div className="space-y-3 lg:space-y-2.5 min-w-0">
                   {/* The signed-in participant: team leader on a team pass, the pass holder otherwise. */}
                   <HudBox label={pass.team ? 'Team leader' : 'Pass holder'} inner="px-4 py-3.5">
                     <div className="mt-2 flex items-center justify-between gap-3">
@@ -9802,12 +9820,13 @@ export default function App() {
                       return { ...f, members };
                     });
                     return (
-                      <div key={i} className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-3">
-                          <label className="reg-lbl !mb-0">MEMBER {i + 2}</label>
-                          {check && <span className={`text-[10px] font-mono font-bold tracking-widest ${status[check][0]}`}>{status[check][1]}</span>}
+                      <div key={i} className="space-y-1.5 lg:space-y-1">
+                        <div className="lg:grid lg:grid-cols-[6.3rem_minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-2 lg:items-center">
+                        <div className="flex items-center justify-between gap-3 mb-1.5 lg:mb-0">
+                          <label className="reg-lbl !mb-0 whitespace-nowrap lg:!tracking-[0.1em]">MEMBER {i + 2}</label>
+                          {check && <span className={`lg:hidden text-[10px] font-mono font-bold tracking-widest ${status[check][0]}`}>{status[check][1]}</span>}
                         </div>
-                        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
+                        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2 lg:contents">
                           <input
                             type="text" required placeholder="OPT27-0000" spellCheck={false} autoCapitalize="characters"
                             aria-label={`Member ${i + 2} Optimus ID`}
@@ -9823,11 +9842,13 @@ export default function App() {
                             className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm focus:outline-none focus:border-slate-500"
                           />
                         </div>
+                        </div>
+                        {check && <p className={`hidden lg:block text-right text-[10px] font-mono font-bold tracking-widest ${status[check][0]}`}>{status[check][1]}</p>}
                       </div>
                     );
                   })}
                   {pass.team && (
-                    <p className="text-[11px] text-slate-500">Every teammate needs their own Optimus ID. Ask them to get one from MY PASS first.</p>
+                    <p className="lg:hidden text-[11px] text-slate-500">Every teammate needs their own Optimus ID. Ask them to get one from MY PASS first.</p>
                   )}
 
                   {/* Order summary */}
@@ -9848,11 +9869,12 @@ export default function App() {
                       </span>
                     </div>
                   </div></HudBox>
-                </div>
 
                 <button type="submit" className="tfb tfb-gold w-full py-4 text-xs tracking-[0.2em] mt-2">
                   GENERATE PASS · {inr(passTotal)}
                 </button>
+                  </div>
+                </div>
               </form>
             ) : (
               <div className="text-center space-y-6 py-2">
