@@ -747,32 +747,55 @@ begin
 end $$;
 
 /* --------------------------------- QR ------------------------------- */
--- One QR per person for the whole fest: gate entry on both days and every event they booked. It holds the
--- Optimus ID, the codes of the booked events, an expiry field and a signature. The signature covers all of
--- it, so nothing in it can be edited or forged. The expiry is 0, meaning it never expires: the QR does not
--- change, works offline and from a screenshot. (Older QRs with a real expiry time are still checked against
--- it.) The scanner always reads the person's current bookings from the database, so an older copy of the QR
--- still works after a booking changes. No phone number or e-mail is inside.
+-- One QR per person for the whole fest: gate entry on both days and every event of their pass. It never expires,
+-- so it does not change (only if their registration changes), works offline and from a screenshot. It is plain
+-- text a phone camera can read: the pass, Optimus ID, name, college, passes and events, then a signature over all
+-- of it, so nothing in it can be edited or forged. No phone number or e-mail is inside. The scanner always reads
+-- the person's current registration from the database. Older QRs ('OPTIMUS27|id|expiry|codes|signature') still
+-- scan; those with a real expiry time still expire.
 create or replace function public.qr_token() returns text
 language plpgsql security definer set search_path = public, extensions as $$
-declare v_id text; v_key text; v_codes text; v_exp bigint := 0;
+declare
+  v_p public.profiles;
+  v_key text;
+  v_passes text;
+  v_events text;
+  v_body text;
 begin
-  select optimus_id into v_id from public.profiles where user_id = auth.uid();
-  if v_id is null then raise exception 'Get your Optimus ID first.'; end if;
-  select coalesce(string_agg(e.code, ',' order by e.day, e.id), '') into v_codes
-    from public.bookings b join public.events e on e.id = b.event_id where b.user_id = auth.uid();
+  select * into v_p from public.profiles where user_id = auth.uid();
+  if v_p.user_id is null then raise exception 'Get your Optimus ID first.'; end if;
+  select string_agg(case r.pass when 'hackathon' then 'HACKATHON PASS' when 'exclusive' then 'EXCLUSIVE PASS'
+                                when 'twoday' then 'TWO-DAY PASS' else 'ONE-DAY PASS (' || case r.day when 1 then 'FEB 6' else 'FEB 5' end || ')' end,
+                    ', ' order by r.pass)
+    into v_passes
+    from public.registration_members m join public.registrations r on r.id = m.registration_id where m.user_id = v_p.user_id;
+  select string_agg(e.title, ', ' order by e.day, e.id) into v_events from public.cert_events(v_p.user_id) e;
   select value into v_key from public.app_secrets where name = 'qr_key';
-  return 'OPTIMUS27|' || v_id || '|' || v_exp || '|' || v_codes || '|' ||
-         substr(encode(extensions.hmac(v_id || '|' || v_exp || '|' || v_codes, v_key, 'sha256'), 'hex'), 1, 20);
+  v_body := 'OPTIMUS ''27 PASS' || chr(10) || 'ID: ' || v_p.optimus_id || chr(10) || 'NAME: ' || v_p.name || chr(10) ||
+            'COLLEGE: ' || v_p.college || chr(10) || 'PASS: ' || coalesce(v_passes, 'NOT REGISTERED YET') || chr(10) ||
+            'EVENTS: ' || coalesce(v_events, '-');
+  return v_body || chr(10) || 'SIG: ' || substr(encode(extensions.hmac(v_body, v_key, 'sha256'), 'hex'), 1, 20);
 end $$;
 
 -- Internal: turns a scanned QR (or a typed ID, the manual fallback) into a profile.
 create or replace function public._resolve(p_code text, out o_profile public.profiles, out o_manual boolean)
 language plpgsql security definer set search_path = public, extensions as $$
-declare v_parts text[]; v_key text; v_exp bigint; v_id text;
+declare v_parts text[]; v_key text; v_exp bigint; v_id text; v_at int; v_body text;
 begin
-  p_code := btrim(coalesce(p_code, ''));
-  if p_code like 'OPTIMUS27|%' then
+  p_code := btrim(replace(coalesce(p_code, ''), chr(13), ''));
+  if p_code like 'OPTIMUS ''27 PASS%' then
+    -- the readable pass: everything before the SIG line is signed
+    v_at := position(chr(10) || 'SIG: ' in p_code);
+    if v_at = 0 then raise exception 'Unreadable QR code.'; end if;
+    v_body := substr(p_code, 1, v_at - 1);
+    select value into v_key from public.app_secrets where name = 'qr_key';
+    if substr(encode(extensions.hmac(v_body, v_key, 'sha256'), 'hex'), 1, 20) <> btrim(substr(p_code, v_at + 6)) then
+      raise exception 'This QR code is not valid.';
+    end if;
+    v_id := substring(v_body from chr(10) || 'ID: (OPT27-[0-9]{4,5})');
+    if v_id is null then raise exception 'Unreadable QR code.'; end if;
+    o_manual := false;
+  elsif p_code like 'OPTIMUS27|%' then
     v_parts := string_to_array(p_code, '|');
     if array_length(v_parts, 1) <> 5 then raise exception 'Unreadable QR code.'; end if;
     select value into v_key from public.app_secrets where name = 'qr_key';
@@ -1028,8 +1051,8 @@ end $$;
 
 /* ------------------------- accommodation survey ------------------------ */
 -- The Food & Stay page asks every participant whether they need accommodation, with their Optimus ID and name
--- (no sign-in). One answer per participant; sending it again changes it. If yes: which nights and whether a
--- men's or women's room. Admins see the answers and the totals in the panel.
+-- (no sign-in). One answer per participant; sending it again changes it. Rooms are for one night only, Feb 5
+-- (between the fest days); if yes, a men's or women's room. Admins see the answers and the totals in the panel.
 create table if not exists public.stay_survey (
   user_id    uuid primary key references public.profiles (user_id) on delete cascade,
   need       boolean not null,
@@ -1049,9 +1072,7 @@ declare
 begin
   if p_need is null then raise exception 'Say whether you need accommodation.'; end if;
   if p_need then
-    select coalesce(array_agg(distinct n order by n), '{}') into v_nights from unnest(coalesce(p_nights, '{}')) n;
-    if cardinality(v_nights) = 0 then raise exception 'Pick the nights you need a room for.'; end if;
-    if not v_nights <@ array['feb4', 'feb5', 'feb6'] then raise exception 'Pick the nights from the list.'; end if;
+    v_nights := array['feb5'];   -- the only night with rooms (p_nights is no longer used)
     if coalesce(p_room, '') not in ('men', 'women') then raise exception 'Pick a men''s or women''s room.'; end if;
   end if;
   insert into public.stay_survey (user_id, need, nights, room, updated_at)

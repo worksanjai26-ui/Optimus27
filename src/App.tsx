@@ -39,7 +39,7 @@ import {
   BedDouble,
   UtensilsCrossed
 } from 'lucide-react';
-import { peekSkipGate, clearSkipGate } from './siteSwitch';
+import { peekSkipGate, clearSkipGate, openStaffPage } from './siteSwitch';
 import QRCode from 'qrcode';
 import { CertLayout, cleanLayout, loadImg, drawOnTemplate, certificatesPdf, certificatePage, type CertPage } from './certificate';
 import { listOverrides, listAnnouncements, addRegistration, recordVisit, Announcement, Overrides } from './adminData';
@@ -53,7 +53,7 @@ import {
   cachedProfile, cacheProfile, cachedQr, cacheQr, clearLocalSession, fetchMyStaff, type StaffInfo,
   claimCertificates, fetchCertificateTemplate, submitFeedback, type CertificateClaim, type FeedbackAnswers,
   fetchGallery, fetchGalleryPhoto, type GalleryItem,
-  stayAnswer, submitStaySurvey, type StayNight, type StayStatus
+  stayAnswer, submitStaySurvey, type StayStatus
 } from './backend';
 import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
@@ -6277,11 +6277,6 @@ function PassStatus({ data }: { data: MyPassData | null }) {
   );
 }
 
-// The scanner and admin panel are separate pages chosen when the site first loads, so switch with a reload.
-const openStaffPage = (hash: '#scan' | '#admin') => {
-  window.location.hash = hash;
-  window.location.reload();
-};
 
 // The Google "G" in its own colours, on a small white chamfered badge, for the sign-in key.
 const GoogleMark = () => (
@@ -6422,18 +6417,12 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
             <div className="rounded-2xl tf-plate tf-plate-sm border border-amber-500/30 bg-amber-500/5 p-4 space-y-3 text-left">
               <p className="text-[10px] font-mono font-bold tracking-widest text-amber-300">{staff.role === 'scanner' ? 'ATTENDANCE PORTAL ACCESS' : `STAFF TOOLS · ${staff.role.toUpperCase()}`}</p>
               <div className={`grid gap-3 ${staff.role === 'admin' ? 'sm:grid-cols-2' : ''}`}>
-                <button
-                  onClick={() => openStaffPage('#scan')}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-xs font-black tracking-widest"
-                >
+                <button onClick={() => openStaffPage('#scan')} className="tfb tfb-gold w-full px-4 py-3.5 text-xs tracking-[0.2em]">
                   <ScanLine className="w-4 h-4" /> {staff.role === 'scanner' ? 'OPEN ATTENDANCE PORTAL' : 'OPEN SCANNER'}
                 </button>
                 {staff.role === 'admin' && (
-                  <button
-                    onClick={() => openStaffPage('#admin')}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl border border-amber-500/50 text-amber-300 hover:bg-amber-500/10 text-xs font-black tracking-widest"
-                  >
-                    <Shield className="w-4 h-4" /> OPEN ADMIN PANEL
+                  <button onClick={() => openStaffPage('#admin')} className="tfb tfb-steel w-full text-xs tracking-[0.2em]">
+                    <span className="tfb-in gap-2 px-4 py-3.5 text-amber-300"><Shield className="w-4 h-4" /> OPEN ADMIN PANEL</span>
                   </button>
                 )}
               </div>
@@ -7042,21 +7031,15 @@ function SiteScrollbar({ hold }: { hold: boolean }) {
 }
 
 /* ============================ FOOD & STAY ============================ */
-// One page for staying over and eating: first the accommodation survey (Optimus ID + name, checked by the server
-// like certificates; the answer can be changed), then the hackathon food token. The backdrop joins the two:
+// One page for staying over and eating: first the accommodation survey for the night of Feb 5 (Optimus ID + name,
+// checked by the server like certificates; the answer can be changed), then the hackathon food token. The backdrop joins the two:
 // an Autobot base-camp blueprint on the left (cyan) and a stack of energon cubes on the right (gold).
-const STAY_NIGHTS: { id: StayNight; label: string; sub: string }[] = [
-  { id: 'feb4', label: 'Feb 4', sub: 'Night before Day 1' },
-  { id: 'feb5', label: 'Feb 5', sub: 'Between the fest days' },
-  { id: 'feb6', label: 'Feb 6', sub: 'After Day 2' }
-];
 const STAY_ROOMS = [{ id: 'men', label: "Men's room" }, { id: 'women', label: "Women's room" }] as const;
 const HACK_MEALS = [
   { meal: 'Lunch', when: 'Feb 5', time: '1:00 PM' },
   { meal: 'Dinner', when: 'Feb 5', time: '8:00 PM' },
   { meal: 'Breakfast', when: 'Feb 6', time: '7:00 AM' }
 ];
-const stayNightsText = (ids: StayNight[]) => STAY_NIGHTS.filter((n) => ids.includes(n.id)).map((n) => n.label).join(', ');
 
 function FoodStayBackdrop() {
   useEffect(() => {
@@ -7077,7 +7060,6 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
   const [oid, setOid] = useState(profile?.id ?? '');
   const [name, setName] = useState(profile?.name ?? '');
   const [need, setNeed] = useState<boolean | null>(null);
-  const [nights, setNights] = useState<StayNight[]>([]);
   const [room, setRoom] = useState<'men' | 'women' | null>(null);
   const [busy, setBusy] = useState<'' | 'check' | 'send'>('');
   const [err, setErr] = useState('');
@@ -7094,7 +7076,7 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
   };
   const show = (r: StayStatus) => {
     setSaved(r);
-    if (r.answer) { setNeed(r.answer.need); setNights(r.answer.nights); setRoom(r.answer.room); setEditing(false); }
+    if (r.answer) { setNeed(r.answer.need); setRoom(r.answer.room); setEditing(false); }
   };
   const lookUp = async () => {
     const bad = checkWho();
@@ -7111,15 +7093,13 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
     setInfo('');
     const bad = checkWho()
       || (need === null ? 'Say whether you need accommodation.' : '')
-      || (need && !nights.length ? 'Pick the nights you need a room for.' : '')
       || (need && !room ? "Pick a men's or women's room." : '');
     setErr(bad);
     if (bad) return;
     setBusy('send');
-    try { show(await submitStaySurvey(who().id, who().nm, !!need, need ? nights : [], need ? room : null)); }
+    try { show(await submitStaySurvey(who().id, who().nm, !!need, need ? ['feb5'] : [], need ? room : null)); }
     catch (e2) { setErr(backendError(e2)); } finally { setBusy(''); }
   };
-  const toggleNight = (id: StayNight) => setNights((n) => (n.includes(id) ? n.filter((x) => x !== id) : [...n, id]));
 
   return (
     <section className="fs-page relative min-h-[calc(100vh-5rem)] px-4 sm:px-6 lg:px-8 pt-10 pb-28 sm:pt-16 sm:pb-20">
@@ -7141,7 +7121,7 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                 <span className="flex-1 h-px bg-gradient-to-r from-cyan-400/50 to-transparent" />
               </div>
               <h2 className="fs-h">Accommodation survey</h2>
-              <p className="mt-2 text-sm text-slate-300 leading-relaxed">Coming from outside Coimbatore? Tell us if you need a place to stay so we can plan the rooms. The organisers contact everyone who needs one with the details.</p>
+              <p className="mt-2 text-sm text-slate-300 leading-relaxed">Coming from outside Coimbatore? Rooms are for one night only: Feb 5, between the two fest days. Tell us if you need one so we can plan the rooms; the organisers contact everyone who does with the details.</p>
 
               {!editing && saved?.answer ? (
                 <div className="mt-6 fs-done" role="status">
@@ -7150,7 +7130,7 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                   <p className="text-xs font-mono text-amber-300">{saved.optimus_id}</p>
                   <p className="mt-3 text-sm text-slate-200">
                     {saved.answer.need
-                      ? <>Needs accommodation · nights of <b className="text-white">{stayNightsText(saved.answer.nights)}</b> · <b className="text-white">{saved.answer.room === 'women' ? "Women's" : "Men's"} room</b></>
+                      ? <>Needs a room for the night of <b className="text-white">Feb 5</b> · <b className="text-white">{saved.answer.room === 'women' ? "Women's" : "Men's"} room</b></>
                       : <>Does not need accommodation.</>}
                   </p>
                   <button type="button" onClick={() => setEditing(true)} className="tfb tfb-steel mt-4 text-xs tracking-widest">
@@ -7170,7 +7150,7 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                     </div>
                   </div>
                   <fieldset>
-                    <legend className="fs-lbl">DO YOU NEED ACCOMMODATION?</legend>
+                    <legend className="fs-lbl">DO YOU NEED ACCOMMODATION ON THE NIGHT OF FEB 5?</legend>
                     <div className="grid grid-cols-2 gap-3">
                       {([true, false] as const).map((v) => (
                         <button key={String(v)} type="button" aria-pressed={need === v} onClick={() => setNeed(v)} className={`fs-choice fs-choice-lg ${need === v ? 'is-on' : ''}`}>
@@ -7181,17 +7161,6 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                   </fieldset>
                   {need && (
                     <>
-                      <fieldset>
-                        <legend className="fs-lbl">WHICH NIGHTS?</legend>
-                        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                          {STAY_NIGHTS.map((n) => (
-                            <button key={n.id} type="button" aria-pressed={nights.includes(n.id)} onClick={() => toggleNight(n.id)} className={`fs-choice ${nights.includes(n.id) ? 'is-on' : ''}`}>
-                              <span className="block text-sm font-black tracking-wider">{n.label}</span>
-                              <span className="block mt-0.5 text-[10px] sm:text-[11px] font-normal tracking-normal text-slate-400">{n.sub}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </fieldset>
                       <fieldset>
                         <legend className="fs-lbl">ROOM</legend>
                         <div className="grid grid-cols-2 gap-3">

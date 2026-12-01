@@ -184,12 +184,17 @@ test('admin delete frees the places again', async () => {
 
 test('QR tokens: one permanent signed code, and the scan rules hold', async () => {
   const token = await rpc('dev', 'qr_token');
-  assert.match(token, /^OPTIMUS27\|OPT27-\d{4}\|0\|[A-Z0-9,]*\|[0-9a-f]{20}$/);
+  const devId = await idOf('dev');
+  // readable text: the pass, ID, name, college, passes and events, then a signature
+  assert.match(token, new RegExp(`^OPTIMUS '27 PASS\\nID: ${devId}\\nNAME: DEV P\\nCOLLEGE: KPR\\nPASS: ONE-DAY PASS \\(FEB 5\\)\\nEVENTS: [^\\n]+\\nSIG: [0-9a-f]{20}$`));
   // the same QR every time: it never changes
   assert.equal(await rpc('dev', 'qr_token'), token);
-  // the QR itself carries the booked events (dev booked Poster, AugmentX Workshop, IPL Auction), in day order
-  assert.deepEqual(token.split('|')[3].split(',').sort(), ['IP', 'PO', 'W1']);
-  assert.equal((await rpc('ben', 'qr_token')).split('|')[3], 'HK');
+  // it lists the events of the pass (dev booked Poster, AugmentX Workshop, IPL Auction)
+  const evLine = token.split('\n').find((l) => l.startsWith('EVENTS: '));
+  for (const title of ['Poster Presentation', 'AugmentX Workshop', 'IPL Auction']) assert.ok(evLine.includes(title), evLine);
+  assert.match(await rpc('ben', 'qr_token'), /\nPASS: HACKATHON PASS\n/);
+  // a camera may add carriage returns: still reads
+  assert.equal((await rpc('gate', 'lookup_participant', token.replace(/\n/g, '\r\n'))).optimus_id, devId);
 
   // only staff can scan; coordinators only their own events
   await fails(rpc('rando', 'scan', token, 'entry', null, 0), /not on the staff list/);
@@ -197,7 +202,18 @@ test('QR tokens: one permanent signed code, and the scan rules hold', async () =
   await fails(rpc('quiz', 'scan', token, 'event', 'poster', 0), /not assigned/);
 
   // forged and expired codes are refused
-  const parts = token.split('|');
+  const swap = (from, to) => token.replace(from, to);
+  await fails(rpc('gate', 'scan', token.replace(/SIG: [0-9a-f]{20}$/, 'SIG: ' + '0'.repeat(20)), 'entry', null, 0), /not valid/);
+  await fails(rpc('gate', 'scan', swap(`ID: ${devId}`, 'ID: OPT27-1000'), 'entry', null, 0), /not valid/);
+  await fails(rpc('gate', 'scan', swap('NAME: DEV P', 'NAME: SOMEONE ELSE'), 'entry', null, 0), /not valid/);
+  await fails(rpc('gate', 'scan', swap('EVENTS: ', 'EVENTS: Gaming Arena, '), 'entry', null, 0), /not valid/);
+  await fails(rpc('gate', 'scan', token.replace(/\nSIG: .*$/, ''), 'entry', null, 0), /Unreadable/);
+  // QRs in the older format still scan (a saved copy on a phone)
+  const v1 = (await db.query(`select 'OPTIMUS27|' || $1 || '|0|IP|' ||
+      substr(encode(extensions.hmac($1 || '|0|IP', (select value from public.app_secrets where name = 'qr_key'), 'sha256'), 'hex'), 1, 20) as t`,
+    [devId])).rows[0].t;
+  assert.equal((await rpc('gate', 'lookup_participant', v1)).optimus_id, devId);
+  const parts = v1.split('|');
   await fails(rpc('gate', 'scan', `${parts[0]}|${parts[1]}|${parts[2]}|${parts[3]}|${'0'.repeat(20)}`, 'entry', null, 0), /not valid/);
   await fails(rpc('gate', 'scan', `${parts[0]}|OPT27-1000|${parts[2]}|${parts[3]}|${parts[4]}`, 'entry', null, 0), /not valid/);
   // adding an event to the QR by hand breaks the signature
@@ -598,22 +614,21 @@ test('accommodation survey: ID and name checked, one answer per person that can 
   assert.equal((await rpc(null, 'stay_answer', id, 'CARA S')).answer, null);
   await fails(send(true, ['feb5'], 'women', 'CARA X'), /do not belong to the same participant/);
   await fails(send(null, [], null), /need accommodation/);
-  await fails(send(true, [], 'women'), /nights/);
-  await fails(send(true, ['feb9'], 'women'), /from the list/);
   await fails(send(true, ['feb5'], 'mixed'), /men's or women's/);
-  let r = await send(true, ['feb5', 'feb4', 'feb5'], 'women');
-  assert.deepEqual(r.answer.nights, ['feb4', 'feb5']);
+  // rooms are for the night of Feb 5 only, whatever nights are sent
+  let r = await send(true, ['feb4', 'feb6'], 'women');
+  assert.deepEqual(r.answer.nights, ['feb5']);
   assert.equal(r.answer.room, 'women');
   // works before the fest (no certificate date gate) and the answer can be changed
   r = await send(false, ['feb5'], 'women');
   assert.equal(r.answer.need, false);
   assert.deepEqual(r.answer.nights, []);
   assert.equal(r.answer.room, null);
-  await send(true, ['feb6'], 'women');
+  await send(true, [], 'women');
   await fails(as(null, 'select * from public.stay_survey'), /permission denied/);
   await fails(rpc('asha', 'admin_list_stay'), /Not allowed/);
   const list = await rpc('admin', 'admin_list_stay');
   assert.equal(list.length, 1);
   assert.equal(list[0].optimus_id, id);
-  assert.deepEqual(list[0].nights, ['feb6']);
+  assert.deepEqual(list[0].nights, ['feb5']);
 });

@@ -77,14 +77,17 @@ export const createMock = () => {
       case 'my_pass':
         return ok({ events: [...s.events].sort((x, y) => x.day - y.day), entry_days: s.entry, passes: s.passes });
       case 'qr_token': {
-        // Same shape as the real one: the booked events travel inside the QR (two-letter codes).
-        const codes = s.events.map((e) => e.event_id.slice(0, 2).toUpperCase()).join(',');
-        return ok(`OPTIMUS27|OPT27-1001|0|${codes}|mockmockmockmockmock`);   // 0: never expires
+        // Same shape as the real one: readable lines (pass, ID, name, college, passes, events), then a signature.
+        const passName: Record<string, string> = { hackathon: 'HACKATHON PASS', exclusive: 'EXCLUSIVE PASS', twoday: 'TWO-DAY PASS', oneday: 'ONE-DAY PASS' };
+        const passes = s.passes.map((x) => passName[x.pass] + (x.pass === 'oneday' ? ` (${x.day === 1 ? 'FEB 6' : 'FEB 5'})` : '')).join(', ');
+        const events = [...s.events].sort((x, y) => x.day - y.day).map((e) => titleOf(e.event_id)).join(', ');
+        return ok([`OPTIMUS '27 PASS`, 'ID: OPT27-1001', `NAME: ${s.profile?.name ?? 'ASHA RAMAN'}`, `COLLEGE: ${s.profile?.college ?? 'KPR INSTITUTE'}`,
+          `PASS: ${passes || 'NOT REGISTERED YET'}`, `EVENTS: ${events || '-'}`, 'SIG: mockmockmockmockmock'].join('\n'));
       }
       case 'lookup_participant':
         return ok({
           optimus_id: 'OPT27-1001', name: s.profile?.name ?? 'ASHA RAMAN', college: s.profile?.college ?? 'KPR INSTITUTE',
-          manual: !String(a.p_code).startsWith('OPTIMUS27|'),
+          manual: !/^OPTIMUS(27\||\s'27 PASS)/.test(String(a.p_code)),
           events: [...s.events].sort((x, y) => x.day - y.day).map((e) => ({ event_id: e.event_id, title: titleOf(e.event_id), day: e.day, attended: e.attended })),
           entry_days: s.entry
         });
@@ -98,7 +101,7 @@ export const createMock = () => {
       }
       case 'scan': {
         const day = a.p_day as number;
-        const base = { optimus_id: 'OPT27-1001', name: s.profile?.name ?? 'ASHA R', college: s.profile?.college ?? 'KPR INSTITUTE', manual: (a.p_manual as boolean | null) ?? !String(a.p_code).startsWith('OPTIMUS27|'), day };
+        const base = { optimus_id: 'OPT27-1001', name: s.profile?.name ?? 'ASHA R', college: s.profile?.college ?? 'KPR INSTITUTE', manual: (a.p_manual as boolean | null) ?? !/^OPTIMUS(27\||\s'27 PASS)/.test(String(a.p_code)), day };
         if (a.p_mode === 'entry') {
           if (s.entry.includes(day)) return ok({ ...base, status: 'already', at: new Date().toISOString() });
           s.entry.push(day); save();

@@ -14,9 +14,9 @@ import {
   fetchCertificateTemplate, adminSaveCertificateTemplate, adminDeleteCertificateTemplate, adminCertificateTemplates,
   adminListFeedback, FeedbackRow,
   fetchGallery, adminGalleryAdd, adminGalleryUpdate, adminGalleryReorder, adminGalleryDelete, GalleryItem,
-  adminListStay, StayRow, StayNight
+  adminListStay, StayRow
 } from './backend';
-import { openSite } from './siteSwitch';
+import { openSite, openStaffPage } from './siteSwitch';
 import {
   CertLayout, TextSpot, DEFAULT_LAYOUT, LAYOUT_FIELDS, cleanLayout, loadImg, drawOnTemplate, prepareTemplateImage
 } from './certificate';
@@ -1633,8 +1633,7 @@ function FeedbackTab() {
 }
 
 /* ========================= ACCOMMODATION ========================= */
-// Answers to the Food & Stay page's accommodation survey: who needs a room, for which nights, men's or women's.
-const NIGHT_LABEL: Record<StayNight, string> = { feb4: 'Feb 4', feb5: 'Feb 5', feb6: 'Feb 6' };
+// Answers to the Food & Stay page's accommodation survey: who needs a room for the night of Feb 5, men's or women's.
 function StayTab() {
   const [rows, setRows] = useState<StayRow[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -1649,13 +1648,12 @@ function StayTab() {
   const q = query.trim().toLowerCase();
   const shown = rows.filter((r) => (!onlyNeed || r.need) && (!q || [r.optimus_id, r.name, r.phone, r.email, r.college].some((v) => v?.toLowerCase().includes(q))));
   const need = rows.filter((r) => r.need);
-  const nightCount = (n: StayNight, room: 'men' | 'women') => need.filter((r) => r.nights.includes(n) && r.room === room).length;
 
   const exportCsv = () => {
-    const head = ['Answered at', 'Optimus ID', 'Name', 'Phone', 'Email', 'College', 'Passes', 'Needs accommodation', 'Nights', 'Room'];
+    const head = ['Answered at', 'Optimus ID', 'Name', 'Phone', 'Email', 'College', 'Passes', 'Needs a room (Feb 5 night)', 'Room'];
     const lines = shown.map((r) => [
       new Date(r.updated_at).toLocaleString('en-IN'), r.optimus_id, r.name, r.phone, r.email, r.college, r.passes.map(passName).join('; '),
-      r.need ? 'Yes' : 'No', r.nights.map((n) => NIGHT_LABEL[n]).join('; '), r.room === 'women' ? "Women's" : r.room === 'men' ? "Men's" : ''
+      r.need ? 'Yes' : 'No', r.room === 'women' ? "Women's" : r.room === 'men' ? "Men's" : ''
     ].map(csvCell).join(','));
     const blob = new Blob([[head.map(csvCell).join(','), ...lines].join('\n')], { type: 'text/csv' });
     const a = document.createElement('a');
@@ -1667,14 +1665,14 @@ function StayTab() {
 
   return (
     <div className="space-y-5">
-      <p className="text-xs text-slate-400">Answers to the accommodation survey on the site's Food &amp; Stay page. Participants answer with their Optimus ID and name, and can change their answer; this list shows the latest one.</p>
+      <p className="text-xs text-slate-400">Answers to the accommodation survey on the site's Food &amp; Stay page (rooms for the night of Feb 5 only). Participants answer with their Optimus ID and name, and can change their answer; this list shows the latest one.</p>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
           <div className={label}>ANSWERS</div>
           <div className="text-2xl font-black">{rows.length}</div>
         </div>
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-          <div className={label}>NEED A ROOM</div>
+          <div className={label}>NEED A ROOM · FEB 5</div>
           <div className="text-2xl font-black text-amber-400">{need.length}</div>
         </div>
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
@@ -1685,23 +1683,6 @@ function StayTab() {
           <div className={label}>WOMEN'S ROOMS</div>
           <div className="text-2xl font-black">{need.filter((r) => r.room === 'women').length}</div>
         </div>
-      </div>
-      <div className="rounded-xl bg-slate-900 border border-slate-800 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-[10px] font-mono tracking-widest">
-            <th className="px-4 py-2.5">NIGHT</th><th className="px-4 py-2.5">MEN</th><th className="px-4 py-2.5">WOMEN</th><th className="px-4 py-2.5">TOTAL</th>
-          </tr></thead>
-          <tbody>
-            {(Object.keys(NIGHT_LABEL) as StayNight[]).map((n) => (
-              <tr key={n} className="border-t border-slate-800">
-                <td className="px-4 py-2.5 font-mono text-slate-200">{NIGHT_LABEL[n]}</td>
-                <td className="px-4 py-2.5">{nightCount(n, 'men')}</td>
-                <td className="px-4 py-2.5">{nightCount(n, 'women')}</td>
-                <td className="px-4 py-2.5 font-bold text-amber-300">{nightCount(n, 'men') + nightCount(n, 'women')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[14rem]">
@@ -1719,7 +1700,7 @@ function StayTab() {
           <table className="w-full text-sm">
             <thead><tr className="text-left text-[10px] font-mono tracking-widest">
               <th className="px-4 py-2.5">OPTIMUS ID</th><th className="px-4 py-2.5">NAME</th><th className="px-4 py-2.5">PHONE</th><th className="px-4 py-2.5">COLLEGE</th>
-              <th className="px-4 py-2.5">ROOM?</th><th className="px-4 py-2.5">NIGHTS</th><th className="px-4 py-2.5">TYPE</th><th className="px-4 py-2.5">ANSWERED</th>
+              <th className="px-4 py-2.5">ROOM?</th><th className="px-4 py-2.5">TYPE</th><th className="px-4 py-2.5">ANSWERED</th>
             </tr></thead>
             <tbody>
               {shown.map((r) => (
@@ -1729,12 +1710,11 @@ function StayTab() {
                   <td className="px-4 py-2.5 font-mono whitespace-nowrap">{r.phone}</td>
                   <td className="px-4 py-2.5 text-slate-300">{r.college}</td>
                   <td className={`px-4 py-2.5 font-bold ${r.need ? 'text-emerald-400' : 'text-slate-500'}`}>{r.need ? 'YES' : 'NO'}</td>
-                  <td className="px-4 py-2.5 whitespace-nowrap">{r.nights.map((n) => NIGHT_LABEL[n]).join(', ') || '—'}</td>
                   <td className="px-4 py-2.5 whitespace-nowrap">{r.room === 'women' ? "Women's" : r.room === 'men' ? "Men's" : '—'}</td>
                   <td className="px-4 py-2.5 text-xs text-slate-400 whitespace-nowrap">{new Date(r.updated_at).toLocaleString('en-IN')}</td>
                 </tr>
               ))}
-              {!shown.length && <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500 text-sm">{rows.length ? 'No answer matches.' : 'No answers yet.'}</td></tr>}
+              {!shown.length && <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500 text-sm">{rows.length ? 'No answer matches.' : 'No answers yet.'}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -1814,7 +1794,7 @@ export default function AdminPage() {
           {scanner
             ? <p><span className="font-mono">{user.email}</span> has attendance-portal access, which cannot be combined with the admin panel. Use the <a
                 href={`${import.meta.env.BASE_URL}#scan`}
-                onClick={(e) => { e.preventDefault(); history.replaceState(null, '', `${import.meta.env.BASE_URL}#scan`); window.location.reload(); }}
+                onClick={(e) => { e.preventDefault(); openStaffPage('#scan'); }}
                 className="text-amber-400 underline"
               >attendance portal</a> instead.</p>
             : <p><span className="font-mono">{user.email}</span> is not on the organisers' list. Sign out and use an admin Google account.</p>}

@@ -5,6 +5,15 @@
  * ------------------------------------------------------------------ */
 export const SKIP_GATE_KEY = 'optimus27.skipGate';
 export const SITE_EVENT = 'optimus27:site';
+export const PAGE_EVENT = 'optimus27:page';
+
+/** Opens the scanner or the admin panel in this page, as a new history entry: the browser's Back button returns to
+ *  where it was opened from (My Pass), and Forward opens it again. main.tsx shows the page for the address. */
+export const openStaffPage = (hash: '#scan' | '#admin') => {
+  history.pushState(null, '', import.meta.env.BASE_URL + hash);
+  window.scrollTo(0, 0);
+  window.dispatchEvent(new Event(PAGE_EVENT));
+};
 
 export const openSite = () => {
   try { sessionStorage.setItem(SKIP_GATE_KEY, '1'); } catch { /* storage blocked: the site just shows ENTER */ }

@@ -60,3 +60,10 @@
 .adm table th { color: #fbbf24 !important; }
 /* the scrollbar's space is always reserved, so switching between short and long tabs never shifts the panel sideways */
 html:has(.adm) { scrollbar-gutter: stable; }
+
+/* Scanner: today's fest day as a fixed readout (no choice on Feb 5 / 6), and the type-the-ID panel beside the camera */
+.scan-today { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1rem;
+  border: 1px solid rgba(250,204,21,.45); background: linear-gradient(90deg, rgba(250,204,21,.12), rgba(250,204,21,.02));
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.scan-today-day { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; font-size: 1.35rem; letter-spacing: .08em; color: #fde047; }
+.scan-type { padding: 1rem; border: 1px dashed rgba(148,163,184,.3); border-radius: .75rem; background: #050913; }
