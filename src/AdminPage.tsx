@@ -35,13 +35,22 @@ const label = 'text-[10px] font-mono tracking-widest text-slate-400 block mb-1';
 const passName = (id: string) => PASSES.find((p) => p.id === id)?.name ?? id;
 
 function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?: () => void }) {
+  // Room for the scrollbar is always kept, so switching between a short and a long tab never shifts the panel sideways.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.scrollbarGutter = 'stable';
+    return () => { root.style.scrollbarGutter = ''; };
+  }, []);
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
-      <header className="border-b border-slate-800 bg-slate-950/90 sticky top-0 z-10">
+    <div className="adm min-h-screen text-slate-100 font-sans">
+      <header className="adm-head sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Shield className="w-5 h-5 text-amber-400" />
-            <span className="font-black tracking-[0.2em] text-sm">OPTIMUS '27 <span className="text-amber-400">ADMIN</span></span>
+          <div className="flex items-center gap-3">
+            <img src={import.meta.env.BASE_URL + 'assets/logo-hd.webp'} alt="" className="w-8 h-8 object-contain" />
+            <span className="adm-brand">OPTIMUS <span className="text-amber-400">'27</span></span>
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 border border-amber-400/50 text-[10px] font-mono font-bold tracking-[0.25em] text-amber-300">
+              <Shield className="w-3 h-3" /> ADMIN
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <a
@@ -993,7 +1002,7 @@ function AdminsSection() {
           <tbody>
             {rows.map((a) => (
               <tr key={a.email} className="border-b border-slate-800/70 last:border-0">
-                <td className="px-4 py-2.5 text-slate-200 truncate max-w-[16rem]">{a.email}{a.super && <span className="ml-2 px-1.5 py-0.5 rounded border border-amber-400/60 text-[10px] font-mono font-bold text-amber-300">SUPER ADMIN</span>}{a.me && <span className="ml-2 text-[10px] font-mono text-cyan-400">YOU</span>}</td>
+                <td className="px-4 py-2.5 text-slate-200 max-w-[16rem] break-all">{a.email}{(a.super || a.me) && <span className="inline-flex flex-wrap gap-2 sm:ml-2 mt-1 sm:mt-0 align-middle">{a.super && <span className="px-1.5 py-0.5 rounded border border-amber-400/60 text-[10px] font-mono font-bold text-amber-300 break-normal">SUPER ADMIN</span>}{a.me && <span className="text-[10px] font-mono text-cyan-400">YOU</span>}</span>}</td>
                 <td className="px-4 py-2.5 font-bold text-slate-100">{a.name ?? <span className="text-slate-600 font-normal">—</span>}</td>
                 <td className="px-4 py-2.5 font-mono text-amber-300 whitespace-nowrap">{a.optimus_id ?? <span className="text-slate-600">—</span>}</td>
                 <td className="px-4 py-2.5">
@@ -1588,7 +1597,7 @@ export default function AdminPage() {
   return (
     <Shell onSignOut={() => signOutUser()}>
       <VisitorStats />
-      <nav className="flex gap-2 mb-6 overflow-x-auto">
+      <nav className="adm-tabs flex gap-2 mb-6 overflow-x-auto">
         {TABS.map(({ id, label: l, icon: Icon }) => (
           <button
             key={id}

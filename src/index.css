@@ -1,3 +1,57 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* ------------------------------------------------------------------ *
+ *  Admin panel and scanner in the site's theme (scoped to .adm).
+ *  The panel's markup keeps its utility classes; this layer turns its rounded grey cards into the site's
+ *  chamfered dark-steel plates, its amber buttons into gold keys, its headings into the condensed gold type,
+ *  and its tabs and inputs into the same family, so the control room looks like the rest of OPTIMUS '27.
+ * ------------------------------------------------------------------ */
+.adm { background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(250,204,21,.07), transparent 60%),
+    linear-gradient(180deg, #060a14, #03050b 40%);
+  background-attachment: fixed; }
+.adm-head { background: rgba(3,5,11,.92); border-bottom: 1px solid rgba(250,204,21,.25);
+  box-shadow: 0 1px 0 rgba(250,204,21,.08), 0 10px 30px -18px rgba(250,204,21,.35); }
+.adm-brand { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; letter-spacing: .14em; font-size: 1.35rem; text-transform: uppercase; }
+
+/* cards and panels: chamfered dark steel with a thin edge */
+.adm main .rounded-2xl, .adm main .rounded-xl, .adm main .rounded-3xl {
+  border-radius: 0 !important;
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+.adm main .rounded-2xl.bg-slate-900, .adm main .rounded-xl.bg-slate-900 {
+  background: linear-gradient(180deg, rgba(148,163,184,.08) 0 1px, transparent 1px), linear-gradient(180deg, #0d1422, #090e19) !important; }
+.adm main .rounded-xl.bg-slate-950, .adm main .rounded-2xl.bg-slate-950 { background: #060a14 !important; }
+
+/* small controls: crisp corners, a smaller chamfer */
+.adm .rounded-lg { border-radius: 0 !important;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
+.adm input.rounded-lg, .adm select.rounded-lg, .adm textarea.rounded-lg { clip-path: none; }
+.adm input, .adm select, .adm textarea { border-radius: 0 !important; }
+.adm input:focus, .adm select:focus, .adm textarea:focus { border-color: rgba(250,204,21,.7) !important; box-shadow: 0 0 0 1px rgba(250,204,21,.25); }
+
+/* the gold action buttons: the site's gold key with a lit top edge */
+.adm .bg-amber-400 { color: #1a1200 !important;
+  background: linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px), linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b) !important;
+  transition: filter .2s ease, transform .2s ease; }
+.adm button.bg-amber-400:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+/* the grey secondary buttons: steel */
+.adm .bg-slate-800 { background: linear-gradient(180deg, rgba(148,163,184,.14) 0 1px, transparent 1px), linear-gradient(180deg, #1e293b, #111a2c) !important; }
+
+/* section titles inside panels: the condensed gold type of the site's headings */
+.adm main h2.text-2xl, .adm main h1.text-lg { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; letter-spacing: .03em;
+  font-size: 1.85rem; line-height: 1;
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 60%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+
+/* tabs: chamfered keys; the open one lit gold */
+.adm-tabs button { border-radius: 0 !important; clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  background: linear-gradient(180deg, rgba(148,163,184,.1) 0 1px, transparent 1px), #0a101c; }
+.adm-tabs button[aria-pressed="true"] { color: #1a1200 !important; border-color: transparent !important;
+  background: linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px), linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b) !important; }
+
+/* tables: gold header rule */
+.adm thead { box-shadow: inset 0 -1px 0 rgba(250,204,21,.3); }
+.adm table th { color: #fbbf24 !important; }
+/* the scrollbar's space is always reserved, so switching between short and long tabs never shifts the panel sideways */
+html:has(.adm) { scrollbar-gutter: stable; }
