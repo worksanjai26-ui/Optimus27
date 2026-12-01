@@ -4397,8 +4397,10 @@ const MOTION_CSS = `
 
 /* Chief guests: dark steel with a warm spotlight; portraits greyscale until pointed at, a scan line passing */
 .guests-sec { background: #03050b; }
-.guests-glow { background: radial-gradient(50rem 26rem at 70% 30%, rgba(250,204,21,.08), transparent 70%),
-  linear-gradient(180deg, #03050b 0, transparent 8rem, transparent calc(100% - 8rem), #03050b 100%); }
+/* The edge fade is the top layer, over the glow and the grid: the section melts into the ones above and below
+   instead of starting on a hard line (the glow used to be drawn over the fade and was cut off at the edge). */
+.guests-glow { background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
+  radial-gradient(50rem 26rem at 70% 38%, rgba(250,204,21,.08), transparent 70%); }
 .guest-name { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; text-transform: uppercase; line-height: .86;
   font-size: clamp(3.2rem, 9vw, 7.5rem); letter-spacing: .005em;
   background: linear-gradient(180deg, #fff7d6 0%, #fde047 35%, #f59e0b 70%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -4455,8 +4457,8 @@ const MOTION_CSS = `
 
 /* Sponsors: tier name huge on the left, logos on chamfered white plates on the right; a convoy of logos below */
 .sponsors-sec { background: #03050b; }
-.sponsors-glow { background: radial-gradient(46rem 24rem at 30% 20%, rgba(34,211,238,.07), transparent 70%),
-  linear-gradient(180deg, #03050b 0, transparent 8rem, transparent calc(100% - 8rem), #03050b 100%); }
+.sponsors-glow { background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
+  radial-gradient(46rem 24rem at 30% 28%, rgba(34,211,238,.07), transparent 70%); }
 .sp-tier { display: grid; gap: 1.25rem; padding: 2rem 0; border-top: 1px solid rgba(51,65,85,.6); }
 .sp-tier:last-child { border-bottom: 1px solid rgba(51,65,85,.6); }
 @media (min-width: 1024px) { .sp-tier { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem; align-items: center; } }
@@ -5055,7 +5057,9 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 /* Timeline: sticky title on the left, a rail on the right that fills as it scrolls past */
 .tl-sec { background: #03050b; }
 .tl-sec::before { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(60rem 30rem at 85% 0%, rgba(245,158,11,.07), transparent 70%); }
+  /* the warm glow sits inside the section, under an edge fade, so the section has no visible top or bottom line */
+  background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
+    radial-gradient(60rem 30rem at 85% 22rem, rgba(245,158,11,.07), transparent 70%); }
 .tl-block { display: grid; gap: 2.25rem; }
 .tl-block + .tl-block { margin-top: 5.5rem; }
 @media (min-width: 1024px) {
@@ -5144,7 +5148,8 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) { .pv2-dial-outer, .pv2-scan { animation: none; } .pv2-scan { display: none; } .jump-in { animation: none; } }
 
 /* FAQ ("Intel briefing"): dark steel with a faint hex grid; chamfered panels that open with a cyan edge */
-.faq-bg { background: radial-gradient(ellipse 60% 40% at 50% 0%, rgba(34,211,238,.08), transparent 70%), linear-gradient(180deg, #03050b, #050913 40%, #03050b); }
+.faq-bg { background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
+  radial-gradient(ellipse 60% 40% at 50% 18rem, rgba(34,211,238,.08), transparent 70%), linear-gradient(180deg, #03050b, #050913 40%, #03050b); }
 .faq-label { background: linear-gradient(90deg, #cffafe, #67e8f9 50%, #22d3ee); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 10px rgba(34,211,238,.35)); }
 .faq-item { --cut: 14px; position: relative; background: linear-gradient(180deg, rgba(148,163,184,.10) 0 1px, transparent 1px), linear-gradient(180deg, #0d1422, #090e19);
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
