@@ -4393,6 +4393,25 @@ const MOTION_CSS = `
 /* Reduced motion (e.g. Windows "Animation effects" off): no spin, but the gold light still sweeps across the T */
 @keyframes ftSweep { 0%, 45% { background-position: 160% 0, 0 0; } 80%, 100% { background-position: -60% 0, 0 0; } }
 @media (prefers-reduced-motion: reduce) { .ft-t { animation: ftSweep 4s ease-in-out infinite; } }
+/* The footer's apostrophe is an idea bulb: every 5 s it flickers twice like a bulb catching, then glows bright gold
+   with a soft halo behind it, holds, and fades back (out of step with the T's turn). */
+.ft-bulb { position: relative; display: inline-block; isolation: isolate; animation: ftBulb 5s ease-in-out infinite; animation-delay: 1.2s; }
+.ft-bulb::after { content: ''; position: absolute; z-index: -1; left: 50%; top: 22%; width: 1.1em; height: 1.1em; transform: translate(-50%, -50%) scale(.4);
+  border-radius: 50%; background: radial-gradient(circle, rgba(253,224,71,.55) 0%, rgba(250,204,21,.22) 35%, transparent 70%);
+  opacity: 0; animation: ftHalo 5s ease-in-out infinite; animation-delay: 1.2s; pointer-events: none; }
+@keyframes ftBulb {
+  0%, 52%, 100% { filter: none; }
+  55% { filter: brightness(1.9) drop-shadow(0 0 14px rgba(253,224,71,.9)); }
+  57% { filter: none; }
+  60% { filter: brightness(2) drop-shadow(0 0 18px rgba(253,224,71,.95)); }
+  62% { filter: brightness(1.1); }
+  66%, 84% { filter: brightness(1.9) drop-shadow(0 0 16px rgba(253,224,71,.95)) drop-shadow(0 0 44px rgba(250,204,21,.55)); }
+}
+@keyframes ftHalo {
+  0%, 62%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(.4); }
+  66%, 84% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .ft-bulb, .ft-bulb::after { animation: none; } }
 
 
 /* Chief guests: dark steel with a warm spotlight; portraits greyscale until pointed at, a scan line passing */
@@ -9351,7 +9370,7 @@ export default function App() {
 
           {/* The name, as big as the page is wide: brushed silver fading into the dark, '27 in gold */}
           <div className="ft-mark mt-14 sm:mt-16 select-none" aria-hidden="true">
-            <span className="ft-mark-a">OP</span><span className="ft-t">T</span><span className="ft-mark-a">IMUS</span> <span className="ft-mark-b">'27</span>
+            <span className="ft-mark-a">OP</span><span className="ft-t">T</span><span className="ft-mark-a">IMUS</span> <span className="ft-mark-b ft-bulb">'</span><span className="ft-mark-b">27</span>
           </div>
 
           <div className="h-px bg-slate-800/80" />
