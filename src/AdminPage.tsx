@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound, Upload, Award, MessageSquare,
-  Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images
+  Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images, BedDouble, ArrowLeft
 } from 'lucide-react';
 import { Registration, Announcement, Overrides, VisitStats, getVisitStats } from './adminData';
 import {
@@ -13,7 +13,8 @@ import {
   adminListAdmins, adminAddAdmin, adminRemoveAdmin, AdminEntry,
   fetchCertificateTemplate, adminSaveCertificateTemplate, adminDeleteCertificateTemplate, adminCertificateTemplates,
   adminListFeedback, FeedbackRow,
-  fetchGallery, adminGalleryAdd, adminGalleryUpdate, adminGalleryReorder, adminGalleryDelete, GalleryItem
+  fetchGallery, adminGalleryAdd, adminGalleryUpdate, adminGalleryReorder, adminGalleryDelete, GalleryItem,
+  adminListStay, StayRow, StayNight
 } from './backend';
 import { openSite } from './siteSwitch';
 import {
@@ -50,17 +51,17 @@ function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?:
           <div className="flex items-center gap-3">
             <img src={import.meta.env.BASE_URL + 'assets/logo-hd.webp'} alt="" className="w-8 h-8 object-contain" />
             <span className="adm-brand">OPTIMUS <span className="text-amber-400">'27</span></span>
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 border border-amber-400/50 text-[10px] font-mono font-bold tracking-[0.25em] text-amber-300">
-              <Shield className="w-3 h-3" /> ADMIN
+            <span className="adm-badge hidden sm:inline-flex">
+              <Shield className="w-3.5 h-3.5" aria-hidden="true" /> CONTROL ROOM
             </span>
           </div>
           <div className="flex items-center gap-2">
             <a
               href={import.meta.env.BASE_URL}
               onClick={(e) => { e.preventDefault(); openSite(); }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 text-slate-300 hover:text-white text-xs font-mono"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono"
             >
-              ← SITE
+              <ArrowLeft className="w-3.5 h-3.5" /> SITE
             </a>
             {onSignOut && (
               <button onClick={onSignOut} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono">
@@ -1631,6 +1632,117 @@ function FeedbackTab() {
   );
 }
 
+/* ========================= ACCOMMODATION ========================= */
+// Answers to the Food & Stay page's accommodation survey: who needs a room, for which nights, men's or women's.
+const NIGHT_LABEL: Record<StayNight, string> = { feb4: 'Feb 4', feb5: 'Feb 5', feb6: 'Feb 6' };
+function StayTab() {
+  const [rows, setRows] = useState<StayRow[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [query, setQuery] = useState('');
+  const [onlyNeed, setOnlyNeed] = useState(false);
+  const load = () => {
+    setStatus('loading');
+    adminListStay().then((r) => { setRows(r); setStatus('ready'); }, () => setStatus('error'));
+  };
+  useEffect(load, []);
+
+  const q = query.trim().toLowerCase();
+  const shown = rows.filter((r) => (!onlyNeed || r.need) && (!q || [r.optimus_id, r.name, r.phone, r.email, r.college].some((v) => v?.toLowerCase().includes(q))));
+  const need = rows.filter((r) => r.need);
+  const nightCount = (n: StayNight, room: 'men' | 'women') => need.filter((r) => r.nights.includes(n) && r.room === room).length;
+
+  const exportCsv = () => {
+    const head = ['Answered at', 'Optimus ID', 'Name', 'Phone', 'Email', 'College', 'Passes', 'Needs accommodation', 'Nights', 'Room'];
+    const lines = shown.map((r) => [
+      new Date(r.updated_at).toLocaleString('en-IN'), r.optimus_id, r.name, r.phone, r.email, r.college, r.passes.map(passName).join('; '),
+      r.need ? 'Yes' : 'No', r.nights.map((n) => NIGHT_LABEL[n]).join('; '), r.room === 'women' ? "Women's" : r.room === 'men' ? "Men's" : ''
+    ].map(csvCell).join(','));
+    const blob = new Blob([[head.map(csvCell).join(','), ...lines].join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `optimus27-accommodation-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  return (
+    <div className="space-y-5">
+      <p className="text-xs text-slate-400">Answers to the accommodation survey on the site's Food &amp; Stay page. Participants answer with their Optimus ID and name, and can change their answer; this list shows the latest one.</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
+          <div className={label}>ANSWERS</div>
+          <div className="text-2xl font-black">{rows.length}</div>
+        </div>
+        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
+          <div className={label}>NEED A ROOM</div>
+          <div className="text-2xl font-black text-amber-400">{need.length}</div>
+        </div>
+        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
+          <div className={label}>MEN'S ROOMS</div>
+          <div className="text-2xl font-black">{need.filter((r) => r.room === 'men').length}</div>
+        </div>
+        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
+          <div className={label}>WOMEN'S ROOMS</div>
+          <div className="text-2xl font-black">{need.filter((r) => r.room === 'women').length}</div>
+        </div>
+      </div>
+      <div className="rounded-xl bg-slate-900 border border-slate-800 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-[10px] font-mono tracking-widest">
+            <th className="px-4 py-2.5">NIGHT</th><th className="px-4 py-2.5">MEN</th><th className="px-4 py-2.5">WOMEN</th><th className="px-4 py-2.5">TOTAL</th>
+          </tr></thead>
+          <tbody>
+            {(Object.keys(NIGHT_LABEL) as StayNight[]).map((n) => (
+              <tr key={n} className="border-t border-slate-800">
+                <td className="px-4 py-2.5 font-mono text-slate-200">{NIGHT_LABEL[n]}</td>
+                <td className="px-4 py-2.5">{nightCount(n, 'men')}</td>
+                <td className="px-4 py-2.5">{nightCount(n, 'women')}</td>
+                <td className="px-4 py-2.5 font-bold text-amber-300">{nightCount(n, 'men') + nightCount(n, 'women')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[14rem]">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search ID, name, phone, college" className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-slate-950 border border-slate-800 text-sm" />
+        </div>
+        <label className="inline-flex items-center gap-2 text-xs text-slate-300 px-2"><input type="checkbox" checked={onlyNeed} onChange={(e) => setOnlyNeed(e.target.checked)} /> Only those who need a room</label>
+        <button onClick={load} className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono"><RotateCcw className="w-3.5 h-3.5" /> REFRESH</button>
+        <button onClick={exportCsv} disabled={!shown.length} className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50"><Download className="w-3.5 h-3.5" /> CSV</button>
+      </div>
+      {status === 'loading' && <p className="text-sm font-mono text-slate-500">Loading…</p>}
+      {status === 'error' && <p role="alert" className="text-sm font-mono text-rose-400">Could not load the answers.</p>}
+      {status === 'ready' && (
+        <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-[10px] font-mono tracking-widest">
+              <th className="px-4 py-2.5">OPTIMUS ID</th><th className="px-4 py-2.5">NAME</th><th className="px-4 py-2.5">PHONE</th><th className="px-4 py-2.5">COLLEGE</th>
+              <th className="px-4 py-2.5">ROOM?</th><th className="px-4 py-2.5">NIGHTS</th><th className="px-4 py-2.5">TYPE</th><th className="px-4 py-2.5">ANSWERED</th>
+            </tr></thead>
+            <tbody>
+              {shown.map((r) => (
+                <tr key={r.optimus_id} className="border-t border-slate-800 align-top">
+                  <td className="px-4 py-2.5 font-mono text-amber-300 whitespace-nowrap">{r.optimus_id}</td>
+                  <td className="px-4 py-2.5 text-slate-100">{r.name}</td>
+                  <td className="px-4 py-2.5 font-mono whitespace-nowrap">{r.phone}</td>
+                  <td className="px-4 py-2.5 text-slate-300">{r.college}</td>
+                  <td className={`px-4 py-2.5 font-bold ${r.need ? 'text-emerald-400' : 'text-slate-500'}`}>{r.need ? 'YES' : 'NO'}</td>
+                  <td className="px-4 py-2.5 whitespace-nowrap">{r.nights.map((n) => NIGHT_LABEL[n]).join(', ') || '—'}</td>
+                  <td className="px-4 py-2.5 whitespace-nowrap">{r.room === 'women' ? "Women's" : r.room === 'men' ? "Men's" : '—'}</td>
+                  <td className="px-4 py-2.5 text-xs text-slate-400 whitespace-nowrap">{new Date(r.updated_at).toLocaleString('en-IN')}</td>
+                </tr>
+              ))}
+              {!shown.length && <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500 text-sm">{rows.length ? 'No answer matches.' : 'No answers yet.'}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const TABS = [
   { id: 'registrations', label: 'REGISTRATIONS', icon: Users },
   { id: 'attendance', label: 'ATTENDANCE', icon: UserCheck },
@@ -1640,6 +1752,7 @@ const TABS = [
   { id: 'feedback', label: 'FEEDBACK', icon: MessageSquare },
   { id: 'guests', label: 'GUESTS & SPONSORS', icon: Star },
   { id: 'gallery', label: 'GALLERY', icon: Images },
+  { id: 'stay', label: 'ACCOMMODATION', icon: BedDouble },
   { id: 'announcements', label: 'ANNOUNCEMENTS', icon: Megaphone }
 ] as const;
 
@@ -1713,13 +1826,13 @@ export default function AdminPage() {
   return (
     <Shell onSignOut={() => signOutUser()}>
       <VisitorStats />
-      <nav className="adm-tabs flex gap-2 mb-6 overflow-x-auto">
+      <nav className="adm-tabs flex flex-wrap gap-2 mb-6">
         {TABS.map(({ id, label: l, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setTab(id)}
             aria-pressed={tab === id}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono font-bold tracking-widest border whitespace-nowrap ${tab === id ? 'border-amber-500/50 text-amber-400 bg-slate-900' : 'border-slate-800 text-slate-400 hover:text-white'}`}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-mono font-bold tracking-widest border whitespace-nowrap ${tab === id ? 'border-transparent' : 'border-slate-800 text-slate-400 hover:text-white'}`}
           >
             <Icon className="w-4 h-4" /> {l}
           </button>
@@ -1733,6 +1846,7 @@ export default function AdminPage() {
       {tab === 'feedback' && <FeedbackTab />}
       {tab === 'guests' && <GuestsSponsorsTab />}
       {tab === 'gallery' && <GalleryTab />}
+      {tab === 'stay' && <StayTab />}
       {tab === 'announcements' && <AnnouncementsTab />}
     </Shell>
   );

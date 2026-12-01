@@ -35,7 +35,9 @@ import {
   Youtube,
   Instagram,
   Linkedin,
-  Phone
+  Phone,
+  BedDouble,
+  UtensilsCrossed
 } from 'lucide-react';
 import { peekSkipGate, clearSkipGate } from './siteSwitch';
 import QRCode from 'qrcode';
@@ -50,7 +52,8 @@ import {
   checkTeamMembers, submitRegistration, backendError, remoteOverrides, remoteAnnouncements, fetchMyPass, fetchQrToken,
   cachedProfile, cacheProfile, cachedQr, cacheQr, clearLocalSession, fetchMyStaff, type StaffInfo,
   claimCertificates, fetchCertificateTemplate, submitFeedback, type CertificateClaim, type FeedbackAnswers,
-  fetchGallery, fetchGalleryPhoto, type GalleryItem
+  fetchGallery, fetchGalleryPhoto, type GalleryItem,
+  stayAnswer, submitStaySurvey, type StayNight, type StayStatus
 } from './backend';
 import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
@@ -350,7 +353,7 @@ export const HEROES: Hero[] = [
           { label: 'Dates', value: 'Feb 5 – 6, 2027' },
           { label: 'Format', value: 'Screening → Build → Demo' },
           { label: 'Support', value: 'Mentors all night' },
-          { label: 'Meals', value: '3 meals · Lunch, dinner, breakfast' },
+          { label: 'Meals', value: '₹100 · Lunch, dinner & breakfast' },
           { label: 'Refreshments', value: 'Day & night' },
           { label: 'Wi-Fi', value: 'Provided' },
           { label: 'Prize winners', value: 'Internship opportunities' }
@@ -1064,7 +1067,7 @@ export const PASSES: FestPass[] = [   // listed by price: ₹499 · ₹499 · �
   {
     id: 'hackathon', name: 'HACKATHON PASS', price: 499, theme: 'amber', badge: 'FLAGSHIP',
     blurb: 'Entry to the 24-hour Bumblebee Hackathon for your whole team.',
-    perks: ['24-hour hackathon · teams of 3 – 4 with a mentor', 'Lunch, dinner & breakfast', 'Refreshments day & night · Wi-Fi', '₹499 for each team member'],
+    perks: ['24-hour hackathon · teams of 3 – 4 with a mentor', 'Lunch, dinner & breakfast: ₹100 food token', 'Refreshments day & night · Wi-Fi', '₹499 for each team member'],
     valid: 'FEB 5 – 6 · 24 HOURS', team: { min: 3, max: 4 }, hackathon: true
   },
   {
@@ -4900,8 +4903,8 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   .pass-deck.is-rest .pass-card { filter: none; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .pass-card { transition: none; } }
-.pv-vault-wrap { -webkit-mask-image: linear-gradient(180deg, #000 0, #000 15rem, transparent 25rem); mask-image: linear-gradient(180deg, #000 0, #000 15rem, transparent 25rem); }
-@media (min-width: 640px) { .pv-vault-wrap { -webkit-mask-image: linear-gradient(180deg, #000 0, #000 18rem, transparent 29rem); mask-image: linear-gradient(180deg, #000 0, #000 18rem, transparent 29rem); } }
+.pv-vault-wrap { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 8rem, #000 15rem, transparent 25rem); mask-image: linear-gradient(180deg, transparent 0, #000 8rem, #000 15rem, transparent 25rem); }
+@media (min-width: 640px) { .pv-vault-wrap { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 18rem, transparent 29rem); mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 18rem, transparent 29rem); } }
 .pv-vault { transform: translate(-50%, -50%); animation: pvTurn 90s linear infinite; will-change: transform; }
 .pv-vault-in { animation-duration: 60s; animation-direction: reverse; }
 @keyframes pvTurn { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
@@ -5085,6 +5088,10 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 
 /* Announcements: plain dark steel between the techno-fest page and the prizes (both meet it on #03050b) */
 .ann-sec { background: #03050b; }
+/* comms panel: cyan glow and scan lines, faded out at the top and bottom so the section has no hard edge */
+.ann-bg { background: radial-gradient(ellipse 55% 60% at 50% 45%, rgba(34,211,238,.08), transparent 72%),
+    repeating-linear-gradient(180deg, rgba(63,224,255,.045) 0 1px, transparent 1px 5px);
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 25%, #000 70%, transparent); mask-image: linear-gradient(180deg, transparent, #000 25%, #000 70%, transparent); }
 /* announcement date tile: dark steel, gold top edge, chamfered like the rest of the site */
 .ann-date { flex: none; display: flex; flex-direction: column; align-items: center; width: 3.6rem; padding: .5rem 0 .45rem;
   background: linear-gradient(180deg, #141d30, #0a111e); box-shadow: inset 0 2px 0 #facc15, inset 0 0 0 1px rgba(148,163,184,.22);
@@ -5256,6 +5263,53 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   box-shadow: 0 0 6px rgba(250,204,21,.7); }
 .tl-note { margin-top: .3rem; color: #94a3b8; font-size: .85rem; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .tl-rail::after, .tl-node, .tl-when, .tl-title { transition: none; } }
+
+/* Food & Stay: base-camp blueprint (cyan, left) meets an energon-cube stack (gold, right) */
+.fs-bg { background: radial-gradient(ellipse 60% 55% at 18% 30%, rgba(34,211,238,.10), transparent 70%),
+  radial-gradient(ellipse 60% 55% at 85% 60%, rgba(245,158,11,.10), transparent 70%), linear-gradient(180deg, #03050b, #060a14 45%, #03050b); }
+.fs-blueprint { background-image: linear-gradient(rgba(63,224,255,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(63,224,255,.08) 1px, transparent 1px),
+    linear-gradient(rgba(63,224,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(63,224,255,.035) 1px, transparent 1px);
+  background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,.6) 40%, transparent 62%); mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,.6) 40%, transparent 62%); }
+.fs-cubes { opacity: .16;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='96' viewBox='0 0 84 96' fill='none' stroke='%23facc15' stroke-width='1.3'%3E%3Cpath d='M42 8 70 24v32L42 72 14 56V24z'/%3E%3Cpath d='M14 24l28 16 28-16M42 40v32'/%3E%3Cpath d='M42 40 56 32M42 40 28 32' stroke-opacity='.5'/%3E%3C/svg%3E");
+  background-size: 84px 96px;
+  -webkit-mask-image: linear-gradient(270deg, #000 0%, rgba(0,0,0,.55) 40%, transparent 62%); mask-image: linear-gradient(270deg, #000 0%, rgba(0,0,0,.55) 40%, transparent 62%); }
+.fs-seam { width: 1px; background: linear-gradient(180deg, transparent, rgba(63,224,255,.35) 30%, rgba(250,204,21,.35) 70%, transparent); }
+.fs-card { --cut: 22px; position: relative; padding: 1px;
+  background: linear-gradient(140deg, var(--a), rgba(51,65,85,.45) 35%, rgba(51,65,85,.3) 70%, var(--a2));
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.fs-card-in { padding: 1.5rem; background: linear-gradient(180deg, rgba(11,18,32,.96), rgba(6,10,20,.96));
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+@media (min-width: 640px) { .fs-card-in { padding: 2rem; } }
+.fs-stay { --a: rgba(63,224,255,.75); --a2: rgba(250,204,21,.3); --acc: #3fe0ff; }
+.fs-food { --a: rgba(250,204,21,.85); --a2: rgba(251,146,60,.4); --acc: #facc15; }
+.fs-step { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; font-size: 1.6rem; line-height: 1; color: var(--acc); }
+.fs-kicker { display: inline-flex; align-items: center; gap: .45rem; font-size: 11px; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; color: var(--acc); }
+.fs-h { margin-top: 1rem; font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; text-transform: uppercase; line-height: .95;
+  font-size: clamp(1.9rem, 4.2vw, 2.6rem); color: #f8fafc; letter-spacing: .01em; }
+.fs-lbl { display: block; margin-bottom: .45rem; font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; letter-spacing: .2em; color: #94a3b8; }
+.fs-input { width: 100%; padding: .8rem 1rem; font-size: .9rem; color: #f8fafc; background: #050913; border: 1px solid rgba(51,65,85,.9);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); outline: none; transition: border-color .2s; }
+.fs-input:focus { border-color: var(--acc); }
+.fs-input::placeholder { color: #475569; }
+.fs-choice { position: relative; padding: .8rem .6rem; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: .14em; color: #cbd5e1;
+  background: #050913; border: 1px solid rgba(51,65,85,.9); transition: color .2s, border-color .2s, background-color .2s;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.fs-choice:hover { color: #fff; border-color: rgba(148,163,184,.8); }
+.fs-choice.is-on { color: #e0fbff; border-color: var(--acc); background: rgba(63,224,255,.12); box-shadow: inset 0 0 0 1px rgba(63,224,255,.35); }
+.fs-choice-lg { padding: 1rem .6rem; }
+.fs-done { padding: 1.1rem 1.25rem; border: 1px solid rgba(16,185,129,.45); background: rgba(16,185,129,.06);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+.fs-only { margin-top: 1.1rem; padding: .3rem .6rem; font-size: 10px; font-weight: 900; letter-spacing: .2em; color: #0b0b0b; background: #facc15; white-space: nowrap;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+.fs-price { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; line-height: .85; font-size: clamp(4rem, 9vw, 5.5rem);
+  background: linear-gradient(180deg, #fff7d6 0%, #fde047 35%, #f59e0b 75%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 18px rgba(245,158,11,.25)); }
+.fs-meals { border-top: 1px solid rgba(51,65,85,.6); }
+.fs-meals li { display: flex; align-items: baseline; gap: .75rem; padding: .7rem 0; border-bottom: 1px solid rgba(51,65,85,.6); }
+.fs-meal { font-family: 'Archivo', sans-serif; font-stretch: 80%; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #f8fafc; }
+.fs-dots { flex: 1; border-bottom: 1px dashed rgba(148,163,184,.25); transform: translateY(-3px); }
 
 /* Passes: access-vault backdrop */
 .pv2-bg { background: radial-gradient(ellipse 65% 45% at 50% 30%, rgba(250,204,21,.07), transparent 70%),
@@ -5585,10 +5639,11 @@ function Countdown() {
 
 /* ===================== SUB-PAGES (certificate, my pass) ===================== */
 // Each lives at its own hash so Back/Forward and shared links work.
-type SubPage = 'certificate' | 'mypass' | null;
+type SubPage = 'certificate' | 'mypass' | 'food' | null;
 const subPageFromHash = (): SubPage => {
   const h = window.location.hash;
   if (h.startsWith('#certificate')) return 'certificate';
+  if (h === '#food') return 'food';
   if (h === '#mypass') return 'mypass';
   return null;
 };
@@ -6986,6 +7041,225 @@ function SiteScrollbar({ hold }: { hold: boolean }) {
   );
 }
 
+/* ============================ FOOD & STAY ============================ */
+// One page for staying over and eating: first the accommodation survey (Optimus ID + name, checked by the server
+// like certificates; the answer can be changed), then the hackathon food token. The backdrop joins the two:
+// an Autobot base-camp blueprint on the left (cyan) and a stack of energon cubes on the right (gold).
+const STAY_NIGHTS: { id: StayNight; label: string; sub: string }[] = [
+  { id: 'feb4', label: 'Feb 4', sub: 'Night before Day 1' },
+  { id: 'feb5', label: 'Feb 5', sub: 'Between the fest days' },
+  { id: 'feb6', label: 'Feb 6', sub: 'After Day 2' }
+];
+const STAY_ROOMS = [{ id: 'men', label: "Men's room" }, { id: 'women', label: "Women's room" }] as const;
+const HACK_MEALS = [
+  { meal: 'Lunch', when: 'Feb 5', time: '1:00 PM' },
+  { meal: 'Dinner', when: 'Feb 5', time: '8:00 PM' },
+  { meal: 'Breakfast', when: 'Feb 6', time: '7:00 AM' }
+];
+const stayNightsText = (ids: StayNight[]) => STAY_NIGHTS.filter((n) => ids.includes(n.id)).map((n) => n.label).join(', ');
+
+function FoodStayBackdrop() {
+  useEffect(() => {
+    sceneGate.page = true;
+    return () => { sceneGate.page = false; };
+  }, []);
+  return (
+    <div className="fs-bg fixed inset-0 -z-10 pointer-events-none overflow-hidden" aria-hidden="true">
+      <div className="fs-blueprint absolute inset-0" />
+      <div className="fs-cubes absolute inset-0" />
+      <div className="fs-seam absolute top-0 bottom-0 left-1/2" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_85%_75%_at_50%_45%,transparent_45%,rgba(3,5,11,.8)_100%)]" />
+    </div>
+  );
+}
+
+function FoodStayPage({ profile }: { profile: Profile | null }) {
+  const [oid, setOid] = useState(profile?.id ?? '');
+  const [name, setName] = useState(profile?.name ?? '');
+  const [need, setNeed] = useState<boolean | null>(null);
+  const [nights, setNights] = useState<StayNight[]>([]);
+  const [room, setRoom] = useState<'men' | 'women' | null>(null);
+  const [busy, setBusy] = useState<'' | 'check' | 'send'>('');
+  const [err, setErr] = useState('');
+  const [info, setInfo] = useState('');
+  const [saved, setSaved] = useState<StayStatus | null>(null);
+  const [editing, setEditing] = useState(true);
+
+  const who = () => ({ id: oid.trim().toUpperCase(), nm: name.trim().replace(/\s+/g, ' ').toUpperCase() });
+  const checkWho = () => {
+    const { id, nm } = who();
+    if (!/^OPT27-\d{4,5}$/.test(id)) return 'Enter your Optimus ID (for example OPT27-4821).';
+    if (!nm) return 'Enter your full name in capital letters, exactly as registered.';
+    return '';
+  };
+  const show = (r: StayStatus) => {
+    setSaved(r);
+    if (r.answer) { setNeed(r.answer.need); setNights(r.answer.nights); setRoom(r.answer.room); setEditing(false); }
+  };
+  const lookUp = async () => {
+    const bad = checkWho();
+    setErr(bad); setInfo('');
+    if (bad) return;
+    setBusy('check');
+    try {
+      const r = await stayAnswer(who().id, who().nm);
+      if (r.answer) show(r); else setInfo('No answer saved for this Optimus ID yet. Answer the question below.');
+    } catch (e) { setErr(backendError(e)); } finally { setBusy(''); }
+  };
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setInfo('');
+    const bad = checkWho()
+      || (need === null ? 'Say whether you need accommodation.' : '')
+      || (need && !nights.length ? 'Pick the nights you need a room for.' : '')
+      || (need && !room ? "Pick a men's or women's room." : '');
+    setErr(bad);
+    if (bad) return;
+    setBusy('send');
+    try { show(await submitStaySurvey(who().id, who().nm, !!need, need ? nights : [], need ? room : null)); }
+    catch (e2) { setErr(backendError(e2)); } finally { setBusy(''); }
+  };
+  const toggleNight = (id: StayNight) => setNights((n) => (n.includes(id) ? n.filter((x) => x !== id) : [...n, id]));
+
+  return (
+    <section className="fs-page relative min-h-[calc(100vh-5rem)] px-4 sm:px-6 lg:px-8 pt-10 pb-28 sm:pt-16 sm:pb-20">
+      <FoodStayBackdrop />
+      <div className="relative max-w-6xl mx-auto">
+        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-14 space-y-3">
+          <SectionLabel>Food &amp; stay</SectionLabel>
+          <h1 className="sec-title">Refuel &amp; recharge</h1>
+          <p className="text-slate-300 text-sm sm:text-base">Base camp for the night and energon for the hackathon: tell us if you need a room, then see how food works.</p>
+        </div>
+
+        <div className="grid lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+          {/* 01 · Accommodation survey */}
+          <div className="fs-card fs-stay lg:col-span-7">
+            <div className="fs-card-in">
+              <div className="flex items-center gap-3">
+                <span className="fs-step">01</span>
+                <span className="fs-kicker"><BedDouble className="w-4 h-4" aria-hidden="true" /> Base camp</span>
+                <span className="flex-1 h-px bg-gradient-to-r from-cyan-400/50 to-transparent" />
+              </div>
+              <h2 className="fs-h">Accommodation survey</h2>
+              <p className="mt-2 text-sm text-slate-300 leading-relaxed">Coming from outside Coimbatore? Tell us if you need a place to stay so we can plan the rooms. The organisers contact everyone who needs one with the details.</p>
+
+              {!editing && saved?.answer ? (
+                <div className="mt-6 fs-done" role="status">
+                  <p className="text-[10px] font-mono font-bold tracking-[0.3em] text-emerald-400">ANSWER SAVED</p>
+                  <p className="mt-1 text-lg font-black tracking-wide text-white">{saved.name}</p>
+                  <p className="text-xs font-mono text-amber-300">{saved.optimus_id}</p>
+                  <p className="mt-3 text-sm text-slate-200">
+                    {saved.answer.need
+                      ? <>Needs accommodation · nights of <b className="text-white">{stayNightsText(saved.answer.nights)}</b> · <b className="text-white">{saved.answer.room === 'women' ? "Women's" : "Men's"} room</b></>
+                      : <>Does not need accommodation.</>}
+                  </p>
+                  <button type="button" onClick={() => setEditing(true)} className="tfb tfb-steel mt-4 text-xs tracking-widest">
+                    <span className="tfb-in px-4 py-2.5">CHANGE ANSWER</span>
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={send} noValidate className="mt-6 space-y-5">
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="fs-id" className="fs-lbl">OPTIMUS ID</label>
+                      <input id="fs-id" value={oid} onChange={(e) => setOid(e.target.value.toUpperCase())} placeholder="OPT27-4821" autoComplete="off" maxLength={11} className="fs-input font-mono" />
+                    </div>
+                    <div>
+                      <label htmlFor="fs-name" className="fs-lbl">FULL NAME (CAPITALS)</label>
+                      <input id="fs-name" value={name} onChange={(e) => setName(e.target.value.toUpperCase())} placeholder="AS REGISTERED" autoComplete="name" maxLength={60} className="fs-input" />
+                    </div>
+                  </div>
+                  <fieldset>
+                    <legend className="fs-lbl">DO YOU NEED ACCOMMODATION?</legend>
+                    <div className="grid grid-cols-2 gap-3">
+                      {([true, false] as const).map((v) => (
+                        <button key={String(v)} type="button" aria-pressed={need === v} onClick={() => setNeed(v)} className={`fs-choice fs-choice-lg ${need === v ? 'is-on' : ''}`}>
+                          {v ? 'YES, I NEED A ROOM' : 'NO, NOT NEEDED'}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  {need && (
+                    <>
+                      <fieldset>
+                        <legend className="fs-lbl">WHICH NIGHTS?</legend>
+                        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                          {STAY_NIGHTS.map((n) => (
+                            <button key={n.id} type="button" aria-pressed={nights.includes(n.id)} onClick={() => toggleNight(n.id)} className={`fs-choice ${nights.includes(n.id) ? 'is-on' : ''}`}>
+                              <span className="block text-sm font-black tracking-wider">{n.label}</span>
+                              <span className="block mt-0.5 text-[10px] sm:text-[11px] font-normal tracking-normal text-slate-400">{n.sub}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </fieldset>
+                      <fieldset>
+                        <legend className="fs-lbl">ROOM</legend>
+                        <div className="grid grid-cols-2 gap-3">
+                          {STAY_ROOMS.map((r) => (
+                            <button key={r.id} type="button" aria-pressed={room === r.id} onClick={() => setRoom(r.id)} className={`fs-choice ${room === r.id ? 'is-on' : ''}`}>{r.label.toUpperCase()}</button>
+                          ))}
+                        </div>
+                      </fieldset>
+                    </>
+                  )}
+                  {err && <p role="alert" className="text-sm text-rose-300">{err}</p>}
+                  {info && <p role="status" className="text-sm text-cyan-200">{info}</p>}
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                    <button type="submit" disabled={!!busy} className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em] disabled:opacity-60">
+                      {busy === 'send' ? 'SAVING…' : saved?.answer ? 'SAVE CHANGES' : 'SEND ANSWER'}
+                    </button>
+                    <button type="button" onClick={lookUp} disabled={!!busy} className="text-xs font-mono font-bold tracking-widest text-cyan-300 hover:text-white underline-offset-4 hover:underline disabled:opacity-60">
+                      {busy === 'check' ? 'CHECKING…' : 'ANSWERED ALREADY? SEE MY ANSWER'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+
+          {/* 02 · Food for the hackathon */}
+          <div className="fs-card fs-food lg:col-span-5">
+            <div className="fs-card-in">
+              <div className="flex items-center gap-3">
+                <span className="fs-step">02</span>
+                <span className="fs-kicker"><UtensilsCrossed className="w-4 h-4" aria-hidden="true" /> Energon depot</span>
+                <span className="flex-1 h-px bg-gradient-to-r from-amber-400/50 to-transparent" />
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="fs-h">Food</h2>
+                <span className="fs-only">HACKATHON ONLY</span>
+              </div>
+              <div className="mt-4 flex items-end gap-3">
+                <span className="fs-price">₹100</span>
+                <span className="pb-2 text-xs font-mono tracking-widest text-amber-200/80 leading-relaxed">FOOD TOKEN<br />LUNCH · DINNER · BREAKFAST</span>
+              </div>
+              <ul className="mt-5 fs-meals">
+                {HACK_MEALS.map((m) => (
+                  <li key={m.meal}>
+                    <span className="fs-meal">{m.meal}</span>
+                    <span className="fs-dots" aria-hidden="true" />
+                    <span className="text-xs font-mono text-slate-300 whitespace-nowrap">{m.when} · <b className="text-amber-300">{m.time}</b></span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-6 fs-lbl">HOW IT WORKS</p>
+              <ol className="space-y-3">
+                {['Pay ₹100 at the food counter at the venue.', 'Collect your food token.', 'Show the token at lunch, dinner and breakfast.'].map((t, i) => (
+                  <li key={t} className="flex items-start gap-3 text-sm text-slate-200">
+                    <span className="hud-num">{String(i + 1).padStart(2, '0')}</span>
+                    <span className="leading-snug pt-px">{t}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-5 text-xs text-slate-400 leading-relaxed">Food tokens are only for hackathon participants and are paid at the venue, not online. Only those who pay ₹100 get a token.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ============================ TIMELINE ============================ */
 // Two timelines: the key dates (registration, then what runs on each day) and the hour-by-hour schedule, with
 // the event days and the 24-hour hackathon on two tabs. Each has a big sticky title on the left and a rail on the
@@ -7429,7 +7703,7 @@ function FaqSection() {
     },
     {
       q: 'Are food and Wi-Fi provided during the hackathon?',
-      a: <>Yes: lunch, dinner and breakfast are part of the 24-hour hackathon schedule, with refreshments through the day and night, and Wi-Fi is provided. The full hour-by-hour plan is in the Timeline section.</>
+      a: <>Lunch, dinner and breakfast are served during the 24-hour hackathon for ₹100: pay at the venue and collect your food token. Refreshments through the day and night and Wi-Fi are provided. Food tokens and the accommodation survey are on the Food &amp; Stay page; the hour-by-hour plan is in the Timeline section.</>
     },
     {
       q: 'When and where is it, and how do I get there?',
@@ -7533,8 +7807,9 @@ function PrizePoolSection() {
   return (
     <section
       ref={ref}
+      id="prize-pool"
       aria-label="Overall prize pool: one lakh rupees and above"
-      className={`prize-sec relative z-10 overflow-hidden pt-16 pb-10 sm:pt-24 sm:pb-12 px-4 ${shown ? 'prize-in' : 'prize-pre'}`}
+      className={`prize-sec relative z-10 overflow-hidden scroll-mt-20 pt-16 pb-10 sm:pt-24 sm:pb-12 px-4 ${shown ? 'prize-in' : 'prize-pre'}`}
     >
       {/* Backdrop — "the AllSpark vault": dark Cybertron steel lit gold from the centre, a giant
           vault-door mechanism turning slowly behind the trophy, energon light pillars, a faint
@@ -7579,6 +7854,10 @@ function PrizePoolSection() {
       ))}
 
       <div className="relative max-w-4xl mx-auto flex flex-col items-center text-center">
+        <div className="mt-8 sm:mt-6 mb-6 sm:mb-8 space-y-3">
+          <SectionLabel>Rewards</SectionLabel>
+          <h2 className="sec-title">Prize pool</h2>
+        </div>
         {/* Trophy — assembles transformer-style on reveal, then a mechanical 3D idle */}
         <div className="prize-trophy" aria-hidden="true">
           <div className="tr-3d">
@@ -8123,7 +8402,7 @@ export default function App() {
     pendingJump.current = null;
     fn();
   });
-  const goSubPage = useCallback((page: 'certificate' | 'mypass') => {
+  const goSubPage = useCallback((page: 'certificate' | 'mypass' | 'food') => {
     stopSwitch();
     setActiveHero(null);
     setMobileMenuOpen(false);
@@ -8134,6 +8413,7 @@ export default function App() {
   }, []);
   const goCertificate = useCallback(() => goSubPage('certificate'), [goSubPage]);
   const goMyPass = useCallback(() => goSubPage('mypass'), [goSubPage]);
+  const goFood = useCallback(() => goSubPage('food'), [goSubPage]);
   // The passes section lives on the home page, so leave any hero page first.
   const goPasses = useCallback(() => {
     markNav('passes');
@@ -8740,7 +9020,7 @@ export default function App() {
             </div>
           </button>
 
-          <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center gap-[18px] 2xl:gap-9 text-[12px] 2xl:text-[13px] uppercase tracking-[0.12em] 2xl:tracking-[0.16em]">
+          <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center whitespace-nowrap ml-8 2xl:ml-0 gap-[14px] 2xl:gap-9 text-[12px] 2xl:text-[13px] uppercase tracking-[0.12em] 2xl:tracking-[0.16em]">
             <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage ? t.text : 'text-white'}`}>HOME</button>
             {HEROES.map((h) => (
               <button
@@ -8752,6 +9032,7 @@ export default function App() {
               </button>
             ))}
             <button onClick={goPasses} className="transition-colors hover:text-white text-white">PASSES</button>
+            <button onClick={goFood} className={`transition-colors hover:text-white ${subPage === 'food' ? t.text : 'text-white'}`}>FOOD &amp; STAY</button>
             <button onClick={goCertificate} className={`transition-colors hover:text-white ${subPage === 'certificate' ? t.text : 'text-white'}`}>CERTIFICATE</button>
           </nav>
 
@@ -8799,6 +9080,7 @@ export default function App() {
               </button>
             ))}
             <button onClick={goPasses} className="block w-full text-left py-2 text-slate-300 font-bold">PASSES <span className="text-slate-500">· Pricing &amp; access</span></button>
+            <button onClick={goFood} className="block w-full text-left py-2 text-slate-300 font-bold">FOOD &amp; STAY <span className="text-slate-500">· Accommodation &amp; meals</span></button>
             <button onClick={goCertificate} className="block w-full text-left py-2 text-slate-300 font-bold">CERTIFICATE <span className="text-slate-500">· Download yours</span></button>
             <button onClick={goMyPass} className="block w-full text-left py-2 text-amber-300 font-bold">MY PASS <span className="text-slate-500">· {profile ? profile.id : 'Get your Optimus ID'}</span></button>
             <button onClick={() => openRegister()} className={`mt-3 w-full px-4 py-2.5 text-xs rounded-lg ${t.btn} font-black`}>REGISTER</button>
@@ -8811,6 +9093,8 @@ export default function App() {
 
         {subPage === 'certificate' ? (
           <CertificatePage profile={profile} onMyPass={goMyPass} />
+        ) : subPage === 'food' ? (
+          <FoodStayPage profile={profile} />
         ) : subPage === 'mypass' ? (
           <MyPassPage profile={profile} onProfile={setProfile} authUser={authUser} authReady={authReady} />
         ) : !active ? (
@@ -8938,7 +9222,8 @@ export default function App() {
               /* Opaque dark steel like the sections around it (the 3D scene idles under this page), with the
                  same label style as "Choose your leader"; each update is a small armour plate. */
               <section id="announcements" aria-labelledby="announcements-title" className="ann-sec relative scroll-mt-24">
-                <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto py-16 sm:py-20">
+                <div className="ann-bg absolute inset-0 pointer-events-none" aria-hidden="true" />
+                <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto pt-16 pb-20 sm:pt-20 sm:pb-28">
                   <div className="text-center mb-8 space-y-3">
                     <SectionLabel>Latest updates</SectionLabel>
                     <h2 id="announcements-title" className="sec-title">Announcements</h2>
@@ -9577,6 +9862,7 @@ export default function App() {
                   { label: 'PASSES & TICKETS', on: goPasses },
                   { label: 'REGISTER', on: () => openRegister() },
                   { label: 'MY PASS', on: goMyPass },
+                  { label: 'FOOD & STAY', on: goFood },
                   { label: 'CERTIFICATE', on: goCertificate }
                 ]
               }

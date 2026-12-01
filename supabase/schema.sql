@@ -616,20 +616,15 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
--- Checks a certificate / feedback request: open yet, a valid ID, a capital-letter name, and both belonging to
--- the same participant. Returns that participant.
-create or replace function public.cert_participant(p_optimus_id text, p_name text) returns public.profiles
+-- A valid Optimus ID and a capital-letter name that belong to the same participant. Returns that participant.
+-- Used by certificates / feedback (cert_participant, below) and the accommodation survey.
+create or replace function public.match_participant(p_optimus_id text, p_name text) returns public.profiles
 language plpgsql stable security definer set search_path = public as $$
 declare
   v_id text := upper(btrim(coalesce(p_optimus_id, '')));
   v_nm text := public.norm_name(p_name);
   v_p public.profiles;
 begin
-  -- Closed until the fest is over (settings 'certificates_open_at'); admins may try it any time.
-  if now() < coalesce((select value::timestamptz from public.settings where key = 'certificates_open_at'), '2027-02-07 00:00:00+05:30')
-     and not public.is_admin() then
-    raise exception 'Certificates open after the fest, on Feb 7, 2027.';
-  end if;
   if v_id !~ '^OPT27-[0-9]{4,5}$' then raise exception 'Enter a valid Optimus ID (for example OPT27-4821).'; end if;
   if v_nm = '' then raise exception 'Enter your full name in capital letters.'; end if;
   if v_nm !~ '^[A-Z][A-Z .''-]*$' then raise exception 'Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).'; end if;
@@ -638,6 +633,18 @@ begin
     raise exception 'This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.';
   end if;
   return v_p;
+end $$;
+
+-- Checks a certificate / feedback request: open yet, then the ID and name (match_participant).
+create or replace function public.cert_participant(p_optimus_id text, p_name text) returns public.profiles
+language plpgsql stable security definer set search_path = public as $$
+begin
+  -- Closed until the fest is over (settings 'certificates_open_at'); admins may try it any time.
+  if now() < coalesce((select value::timestamptz from public.settings where key = 'certificates_open_at'), '2027-02-07 00:00:00+05:30')
+     and not public.is_admin() then
+    raise exception 'Certificates open after the fest, on Feb 7, 2027.';
+  end if;
+  return public.match_participant(p_optimus_id, p_name);
 end $$;
 
 -- The passes a participant holds, and the events those passes give a certificate for:
@@ -1019,6 +1026,66 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+/* ------------------------- accommodation survey ------------------------ */
+-- The Food & Stay page asks every participant whether they need accommodation, with their Optimus ID and name
+-- (no sign-in). One answer per participant; sending it again changes it. If yes: which nights and whether a
+-- men's or women's room. Admins see the answers and the totals in the panel.
+create table if not exists public.stay_survey (
+  user_id    uuid primary key references public.profiles (user_id) on delete cascade,
+  need       boolean not null,
+  nights     text[] not null default '{}',
+  room       text check (room in ('men', 'women')),
+  updated_at timestamptz not null default now()
+);
+alter table public.stay_survey enable row level security;
+revoke all on public.stay_survey from anon, authenticated;
+
+create or replace function public.submit_stay_survey(p_optimus_id text, p_name text, p_need boolean, p_nights text[], p_room text)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_p public.profiles := public.match_participant(p_optimus_id, p_name);
+  v_nights text[];
+begin
+  if p_need is null then raise exception 'Say whether you need accommodation.'; end if;
+  if p_need then
+    select coalesce(array_agg(distinct n order by n), '{}') into v_nights from unnest(coalesce(p_nights, '{}')) n;
+    if cardinality(v_nights) = 0 then raise exception 'Pick the nights you need a room for.'; end if;
+    if not v_nights <@ array['feb4', 'feb5', 'feb6'] then raise exception 'Pick the nights from the list.'; end if;
+    if coalesce(p_room, '') not in ('men', 'women') then raise exception 'Pick a men''s or women''s room.'; end if;
+  end if;
+  insert into public.stay_survey (user_id, need, nights, room, updated_at)
+  values (v_p.user_id, p_need, case when p_need then v_nights else '{}' end, case when p_need then p_room end, now())
+  on conflict (user_id) do update set need = excluded.need, nights = excluded.nights, room = excluded.room, updated_at = now();
+  return public.stay_answer(p_optimus_id, p_name);
+end $$;
+
+-- A participant's saved answer (null when they have not answered yet), to show it again on the page.
+create or replace function public.stay_answer(p_optimus_id text, p_name text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_p public.profiles := public.match_participant(p_optimus_id, p_name);
+  v_s public.stay_survey;
+begin
+  select * into v_s from public.stay_survey where user_id = v_p.user_id;
+  return jsonb_build_object('optimus_id', v_p.optimus_id, 'name', v_p.name,
+    'answer', case when v_s.user_id is null then null
+                   else jsonb_build_object('need', v_s.need, 'nights', to_jsonb(v_s.nights), 'room', v_s.room, 'updated_at', v_s.updated_at) end);
+end $$;
+
+create or replace function public.admin_list_stay() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'optimus_id', p.optimus_id, 'name', p.name, 'phone', p.phone, 'email', p.email, 'college', p.college,
+      'need', s.need, 'nights', to_jsonb(s.nights), 'room', s.room, 'passes', to_jsonb(public.cert_passes(p.user_id)),
+      'updated_at', s.updated_at
+    ) order by s.need desc, s.updated_at desc)
+    from public.stay_survey s join public.profiles p on p.user_id = s.user_id), '[]'::jsonb);
+end $$;
+
 /* ------------------------------ permissions ------------------------- */
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function
@@ -1056,7 +1123,10 @@ grant execute on function
   public.admin_gallery_add(text, text, text, text),
   public.admin_gallery_update(uuid, text, text),
   public.admin_gallery_reorder(uuid[]),
-  public.admin_gallery_delete(uuid)
+  public.admin_gallery_delete(uuid),
+  public.submit_stay_survey(text, text, boolean, text[], text),
+  public.stay_answer(text, text),
+  public.admin_list_stay()
 to authenticated;
 -- The gallery is public.
 grant execute on function public.gallery_list(), public.gallery_photo(uuid) to anon;
@@ -1064,5 +1134,7 @@ grant execute on function public.gallery_list(), public.gallery_photo(uuid) to a
 grant execute on function
   public.certificate_template(text),
   public.claim_certificates(text, text),
-  public.submit_feedback(text, text, int, text, text, text, text)
+  public.submit_feedback(text, text, int, text, text, text, text),
+  public.submit_stay_survey(text, text, boolean, text[], text),
+  public.stay_answer(text, text)
 to anon;

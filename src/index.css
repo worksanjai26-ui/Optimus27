@@ -15,6 +15,11 @@
 .adm-head { background: rgba(3,5,11,.92); border-bottom: 1px solid rgba(250,204,21,.25);
   box-shadow: 0 1px 0 rgba(250,204,21,.08), 0 10px 30px -18px rgba(250,204,21,.35); }
 .adm-brand { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; letter-spacing: .14em; font-size: 1.35rem; text-transform: uppercase; }
+/* the header's badge: a gold key plate with hazard stripes on its cut end */
+.adm-badge { align-items: center; gap: .45rem; padding: .32rem 1.6rem .32rem .65rem; font-size: 10px; font-weight: 900; letter-spacing: .26em; color: #1a1200;
+  background: repeating-linear-gradient(-45deg, rgba(26,18,0,.85) 0 3px, transparent 3px 6px) right .35rem center / 14px 62% no-repeat,
+    linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px), linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b);
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
 
 /* cards and panels: chamfered dark steel with a thin edge */
 .adm main .rounded-2xl, .adm main .rounded-xl, .adm main .rounded-3xl {
@@ -47,7 +52,7 @@
 /* tabs: chamfered keys; the open one lit gold */
 .adm-tabs button { border-radius: 0 !important; clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
   background: linear-gradient(180deg, rgba(148,163,184,.1) 0 1px, transparent 1px), #0a101c; }
-.adm-tabs button[aria-pressed="true"] { color: #1a1200 !important; border-color: transparent !important;
+.adm-tabs button[aria-pressed="true"], .adm-tabs button[aria-pressed="true"] svg { color: #1a1200 !important; border-color: transparent !important;
   background: linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px), linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b) !important; }
 
 /* tables: gold header rule */

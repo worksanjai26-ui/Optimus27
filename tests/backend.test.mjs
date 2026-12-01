@@ -591,3 +591,29 @@ test('gallery: everyone can see it, only admins change it; the grid never carrie
   await rpc('admin', 'admin_gallery_delete', b);
   assert.deepEqual(await rpc(null, 'gallery_list'), []);      // empty again: the site hides the section
 });
+
+test('accommodation survey: ID and name checked, one answer per person that can change, admins see it', async () => {
+  const id = await idOf('cara');
+  const send = (need, nights, room, name = 'CARA S') => rpc(null, 'submit_stay_survey', id, name, need, nights, room);
+  assert.equal((await rpc(null, 'stay_answer', id, 'CARA S')).answer, null);
+  await fails(send(true, ['feb5'], 'women', 'CARA X'), /do not belong to the same participant/);
+  await fails(send(null, [], null), /need accommodation/);
+  await fails(send(true, [], 'women'), /nights/);
+  await fails(send(true, ['feb9'], 'women'), /from the list/);
+  await fails(send(true, ['feb5'], 'mixed'), /men's or women's/);
+  let r = await send(true, ['feb5', 'feb4', 'feb5'], 'women');
+  assert.deepEqual(r.answer.nights, ['feb4', 'feb5']);
+  assert.equal(r.answer.room, 'women');
+  // works before the fest (no certificate date gate) and the answer can be changed
+  r = await send(false, ['feb5'], 'women');
+  assert.equal(r.answer.need, false);
+  assert.deepEqual(r.answer.nights, []);
+  assert.equal(r.answer.room, null);
+  await send(true, ['feb6'], 'women');
+  await fails(as(null, 'select * from public.stay_survey'), /permission denied/);
+  await fails(rpc('asha', 'admin_list_stay'), /Not allowed/);
+  const list = await rpc('admin', 'admin_list_stay');
+  assert.equal(list.length, 1);
+  assert.equal(list[0].optimus_id, id);
+  assert.deepEqual(list[0].nights, ['feb6']);
+});

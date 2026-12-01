@@ -194,6 +194,22 @@ export type FeedbackRow = {
 };
 export const adminListFeedback = () => rpc<FeedbackRow[]>('admin_list_feedback');
 
+/* -------------------------- accommodation survey ------------------------ */
+// No sign-in: the Optimus ID and name are checked like for certificates. One answer per participant; sending it
+// again changes it.
+export type StayNight = 'feb4' | 'feb5' | 'feb6';
+export type StayAnswer = { need: boolean; nights: StayNight[]; room: 'men' | 'women' | null; updated_at: string };
+export type StayStatus = { optimus_id: string; name: string; answer: StayAnswer | null };
+export const stayAnswer = (optimusId: string, name: string) =>
+  rpc<StayStatus>('stay_answer', { p_optimus_id: optimusId, p_name: name });
+export const submitStaySurvey = (optimusId: string, name: string, need: boolean, nights: StayNight[], room: 'men' | 'women' | null) =>
+  rpc<StayStatus>('submit_stay_survey', { p_optimus_id: optimusId, p_name: name, p_need: need, p_nights: nights, p_room: room });
+export type StayRow = {
+  optimus_id: string; name: string; phone: string; email: string; college: string;
+  need: boolean; nights: StayNight[]; room: 'men' | 'women' | null; passes: string[]; updated_at: string;
+};
+export const adminListStay = () => rpc<StayRow[]>('admin_list_stay');
+
 /* ------------------------------ gallery -------------------------------- */
 // The grid loads small previews only; a photo's large version is fetched when a visitor opens it.
 export type GalleryItem = { id: string; thumb: string; caption: string; tag: string };

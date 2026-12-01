@@ -40,6 +40,7 @@ const TESTERS: Tester[] = [
 const TPL_KEY = 'optimus27.mock.certTemplates';
 const FB_KEY = 'optimus27.mock.feedback';
 const GAL_KEY = 'optimus27.mock.gallery';
+const STAY_KEY = 'optimus27.mock.stay';
 const readJson = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
 const titleOf = (id: string) => (id === 'quiz-fun' ? 'IPL Auction' : id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
 
@@ -159,6 +160,31 @@ export const createMock = () => {
         const done = readJson<Record<string, unknown>[]>(FB_KEY, []).some((f) => f.optimus_id === id && f.name === nm);
         return ok({ optimus_id: id, name: nm, passes, feedback_done: done, events: done ? events : [] });
       }
+      // Accommodation survey: the same test participants as certificates; answers kept in this browser.
+      case 'stay_answer':
+      case 'submit_stay_survey': {
+        const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
+        const nm = String(a.p_name ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+        if (!/^OPT27-\d{4,5}$/.test(id)) return fail('Enter a valid Optimus ID (for example OPT27-4821).');
+        const who = TESTERS.find((t) => t.profile.optimus_id === id && t.profile.name === nm)?.profile
+          ?? (s.profile && id === 'OPT27-1001' && nm === s.profile.name ? s.profile : null);
+        if (!who) return fail('This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
+        const all = readJson<Record<string, unknown>[]>(STAY_KEY, []);
+        if (fn === 'submit_stay_survey') {
+          const need = a.p_need as boolean | null;
+          if (need == null) return fail('Say whether you need accommodation.');
+          const nights = [...new Set((a.p_nights as string[] | null) ?? [])].sort();
+          if (need && !nights.length) return fail('Pick the nights you need a room for.');
+          if (need && !['men', 'women'].includes(String(a.p_room))) return fail("Pick a men's or women's room.");
+          const row = { optimus_id: id, name: nm, phone: who.phone, email: who.email, college: who.college, need,
+            nights: need ? nights : [], room: need ? a.p_room : null, passes: [], updated_at: new Date().toISOString() };
+          localStorage.setItem(STAY_KEY, JSON.stringify([row, ...all.filter((r) => r.optimus_id !== id)]));
+        }
+        const mine = readJson<Record<string, unknown>[]>(STAY_KEY, []).find((r) => r.optimus_id === id);
+        return ok({ optimus_id: id, name: nm, answer: mine ? { need: mine.need, nights: mine.nights, room: mine.room, updated_at: mine.updated_at } : null });
+      }
+      case 'admin_list_stay':
+        return ok(readJson(STAY_KEY, []));
       // Gallery: kept in this browser (previews and large versions), like the certificate designs.
       case 'gallery_list':
         return ok(readJson<Record<string, unknown>[]>(GAL_KEY, []).map(({ image: _image, ...rest }) => rest));
