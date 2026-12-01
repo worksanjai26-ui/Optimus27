@@ -4740,6 +4740,8 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background: linear-gradient(90deg, #fde68a, #facc15 50%, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 10px rgba(250,204,21,.35)); }
 .lead-hatch-r { transform: scaleX(-1); }
+/* header navigation: the bold wide Archivo of the section labels and the hero date line */
+.nav-type { font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 115%; }
 /* section number in front of a section's label (01 · THE LEADERS) */
 .sec-n { margin-right: .9em; padding-right: .9em; border-right: 1px solid rgba(250,204,21,.45); }
 /* section titles: the fest's condensed gold type, the same on every section (the timeline's .tl-big is its larger sibling) */
@@ -8452,7 +8454,7 @@ export default function App() {
             </div>
           </button>
 
-          <nav className="hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center gap-[18px] 2xl:gap-9 font-plex font-bold text-[12px] 2xl:text-[13px] uppercase tracking-[0.12em] 2xl:tracking-[0.16em]">
+          <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center gap-[18px] 2xl:gap-9 text-[12px] 2xl:text-[13px] uppercase tracking-[0.12em] 2xl:tracking-[0.16em]">
             <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage ? t.text : 'text-white'}`}>HOME</button>
             {HEROES.map((h) => (
               <button
