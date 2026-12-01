@@ -298,17 +298,25 @@ const contactError = (rows: Contact[], what: string) => {
 };
 
 // Name + phone rows.
-function ContactRows({ rows, onChange, prefix, idBase }: { rows: Contact[]; onChange: (rows: Contact[]) => void; prefix: string; idBase: string }) {
+function ContactRows({ rows, onChange, prefix, idBase, withRole = false, rolePlaceholder = '' }: {
+  rows: Contact[]; onChange: (rows: Contact[]) => void; prefix: string; idBase: string; withRole?: boolean; rolePlaceholder?: string;
+}) {
   const set = (i: number, k: keyof Contact, v: string) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   return (
     <div className="space-y-2">
       {rows.map((r, i) => (
-        <div key={i} className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2">
+        <div key={i} className={`grid gap-2 ${withRole ? 'grid-cols-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'}`}>
           <div>
             <label htmlFor={`${idBase}-n${i}`} className={label}>{prefix} {i + 1} · NAME</label>
             <input id={`${idBase}-n${i}`} value={r.name} onChange={(e) => set(i, 'name', e.target.value)} maxLength={60} className={input} />
           </div>
-          <div>
+          {withRole && (
+            <div>
+              <label htmlFor={`${idBase}-r${i}`} className={label}>ROLE (OPTIONAL)</label>
+              <input id={`${idBase}-r${i}`} value={r.role ?? ''} onChange={(e) => set(i, 'role', e.target.value)} maxLength={40} placeholder={rolePlaceholder} className={input} />
+            </div>
+          )}
+          <div className={withRole ? 'col-span-2 sm:col-span-1' : ''}>
             <label htmlFor={`${idBase}-p${i}`} className={label}>PHONE</label>
             <input id={`${idBase}-p${i}`} type="tel" inputMode="tel" value={r.phone} onChange={(e) => set(i, 'phone', e.target.value)} maxLength={20} placeholder="98765 43210" className={input} />
           </div>
@@ -430,11 +438,11 @@ function OverallCoordinatorsEditor({ override, onSaved, canEdit }: { override?: 
       <fieldset disabled={!canEdit} className="grid lg:grid-cols-2 gap-4 disabled:opacity-70">
         <fieldset className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
           <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-amber-300">STUDENT COORDINATORS (3)</legend>
-          <ContactRows rows={students} onChange={setStudents} prefix="STUDENT" idBase="overall-student" />
+          <ContactRows rows={students} onChange={setStudents} prefix="STUDENT" idBase="overall-student" withRole rolePlaceholder="Student coordinator" />
         </fieldset>
         <fieldset className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 self-start">
           <legend className="px-1 text-[10px] font-mono font-bold tracking-widest text-cyan-300">FACULTY COORDINATORS (2)</legend>
-          <ContactRows rows={faculty} onChange={setFaculty} prefix="FACULTY" idBase="overall-faculty" />
+          <ContactRows rows={faculty} onChange={setFaculty} prefix="FACULTY" idBase="overall-faculty" withRole rolePlaceholder="Faculty coordinator" />
         </fieldset>
       </fieldset>
       {canEdit && (

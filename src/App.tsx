@@ -904,7 +904,7 @@ export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', '
 /* Coordinators: student coordinators per event (4 for the hackathon, 2 for the others) (stored with the event's edits), and the overall
    student (3) and faculty (2) coordinators for the whole fest, shown on the main page. Set from the admin
    panel, Events tab. */
-export type Contact = { name: string; phone: string };
+export type Contact = { name: string; phone: string; role?: string };
 export const COORDINATORS_KEY = 'site:coordinators';
 /** Student coordinators an event has: 4 for the hackathon, 2 for every other event. */
 export const eventCoordinatorLimit = (eventId: string) => (eventId === 'hackathon' ? 4 : 2);
@@ -915,10 +915,14 @@ export const isPhone = (p: string) => /^\+?[0-9][0-9 -]*$/.test(p) && (p.match(/
 /** Contacts from storage: trimmed, empty rows dropped, at most `max`. */
 export const cleanContacts = (raw: unknown, max: number): Contact[] =>
   (Array.isArray(raw) ? raw : [])
-    .map((c) => ({
-      name: typeof c?.name === 'string' ? c.name.trim().replace(/\s+/g, ' ').slice(0, 60) : '',
-      phone: typeof c?.phone === 'string' ? c.phone.trim().slice(0, 20) : ''
-    }))
+    .map((c) => {
+      const role = typeof c?.role === 'string' ? c.role.trim().replace(/\s+/g, ' ').slice(0, 40) : '';
+      return {
+        name: typeof c?.name === 'string' ? c.name.trim().replace(/\s+/g, ' ').slice(0, 60) : '',
+        phone: typeof c?.phone === 'string' ? c.phone.trim().slice(0, 20) : '',
+        ...(role ? { role } : {})   // only when set, so stored event coordinators keep their shape
+      };
+    })
     .filter((c) => c.name)
     .slice(0, max);
 const OVERALL: { students: Contact[]; faculty: Contact[] } = { students: [], faculty: [] };
@@ -5100,6 +5104,49 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .intern-sub { margin-top: .3rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase; letter-spacing: .02em;
   font-size: clamp(1.15rem, 2.4vw, 1.6rem); line-height: 1.05;
   background: linear-gradient(180deg, #fde68a 0%, #f59e0b 60%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Contact dossier: a chamfered dark-steel panel with a gold edge and corner brackets; person cards with a call key */
+.dossier { --cut: 22px; position: relative; padding: 2rem 1.25rem 1.5rem; background: linear-gradient(180deg, rgba(250,204,21,.07) 0 1px, transparent 1px), linear-gradient(180deg, #0c1322, #070b14);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  box-shadow: inset 0 0 0 1px rgba(250,204,21,.28); }
+@media (min-width: 640px) { .dossier { padding: 2.5rem 2.5rem 1.75rem; } }
+.dos-corner { position: absolute; width: 26px; height: 26px; border-color: rgba(250,204,21,.75); pointer-events: none; }
+.dos-tl { top: 10px; left: 26px; border-top: 2px solid; }
+.dos-tr { top: 10px; right: 10px; border-top: 2px solid; border-right: 2px solid; }
+.dos-bl { bottom: 10px; left: 10px; border-bottom: 2px solid; border-left: 2px solid; }
+.dos-br { bottom: 10px; right: 26px; border-bottom: 2px solid; }
+.dossier .sec-title { margin-top: .5rem; }
+.dos-sub { margin-top: .7rem; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: #94a3b8; }
+.dos-stamp { flex: none; align-self: flex-start; transform: rotate(-3deg); padding: .55rem .9rem .5rem; border: 2px solid rgba(250,204,21,.7);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .62rem; letter-spacing: .26em; text-transform: uppercase; color: #fbbf24; text-align: center; line-height: 1.5;
+  background: repeating-linear-gradient(-45deg, rgba(250,204,21,.09) 0 6px, transparent 6px 12px); }
+.dos-stamp b { display: block; font-family: 'Archivo', sans-serif; font-stretch: 115%; font-weight: 900; font-size: .9rem; letter-spacing: .18em; color: #fde68a; }
+.dos-rule { height: 1px; margin: 1.6rem 0; background: linear-gradient(90deg, rgba(250,204,21,.55), rgba(34,211,238,.25) 50%, transparent); }
+.dos-group { display: flex; align-items: center; gap: .6rem; margin-bottom: .9rem; font-family: 'Archivo', sans-serif; font-stretch: 125%; font-weight: 800;
+  font-size: .78rem; letter-spacing: .3em; text-transform: uppercase; }
+.dos-group i { width: 8px; height: 8px; transform: rotate(45deg); }
+.dos-group.dos-gold { color: #fbbf24; } .dos-group.dos-gold i { background: #facc15; box-shadow: 0 0 8px rgba(250,204,21,.8); }
+.dos-group.dos-cyan { color: #67e8f9; } .dos-group.dos-cyan i { background: #22d3ee; box-shadow: 0 0 8px rgba(34,211,238,.8); }
+.dos-grid { display: grid; gap: .85rem; }
+@media (min-width: 768px) {
+  .dos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dos-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - .43rem); }
+}
+.dos-card { --cut: 12px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.05rem 1.15rem;
+  background: linear-gradient(180deg, rgba(148,163,184,.08) 0 1px, transparent 1px), linear-gradient(180deg, #111a2b, #0a101c);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  box-shadow: inset 0 0 0 1px rgba(71,85,105,.55), inset 3px 0 0 var(--edge); }
+.dos-card.dos-gold { --edge: #facc15; } .dos-card.dos-cyan { --edge: #22d3ee; }
+.dos-name { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; font-size: 1.3rem; line-height: 1.05; text-transform: uppercase; color: #f8fafc;
+  overflow-wrap: anywhere; }
+.dos-role { margin-top: .3rem; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; color: #94a3b8; }
+.dos-call { --cut: 8px; flex: none; display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .8rem; white-space: nowrap;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace; font-weight: 700; font-size: .85rem; letter-spacing: .04em; color: #fde68a;
+  background: rgba(250,204,21,.1); box-shadow: inset 0 0 0 1px rgba(250,204,21,.55);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); transition: background .2s ease, color .2s ease; }
+.dos-card.dos-cyan .dos-call { color: #a5f3fc; background: rgba(34,211,238,.1); box-shadow: inset 0 0 0 1px rgba(34,211,238,.55); }
+.dos-call:hover { background: rgba(250,204,21,.22); color: #fff; }
+.dos-card.dos-cyan .dos-call:hover { background: rgba(34,211,238,.22); }
+@media (max-width: 420px) { .dos-card { flex-direction: column; align-items: flex-start; } }
 .sec-col .sec-title { font-size: clamp(2.4rem, 17.5cqi, 4.6rem); }
 .tl-big { margin-top: .9rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase;
   font-size: clamp(3.4rem, 9vw, 6.25rem); font-size: clamp(2.6rem, 20cqi, 6.25rem); line-height: .9; letter-spacing: .01em;
@@ -7101,36 +7148,66 @@ function JoinSteps({ onRegister, onMyPass }: { onRegister: () => void; onMyPass:
   );
 }
 
-// Contact the organisers: the overall coordinators (set in the admin panel, Events tab) and the venue. Home page only.
+// Contact the organisers, as an Autobot command dossier: the overall coordinators (set by the super admin in the admin
+// panel, Events tab) as cards with a call key, then the venue. Home page only.
+function ContactPerson({ c, fallbackRole, accent }: { c: Contact | null; fallbackRole: string; accent: 'gold' | 'cyan' }) {
+  return (
+    <div className={`dos-card dos-${accent}`}>
+      <div className="min-w-0">
+        <p className="dos-name">{c ? c.name : 'To be announced'}</p>
+        <p className="dos-role">{c ? (c.role || fallbackRole) : fallbackRole}</p>
+      </div>
+      {c?.phone && (
+        <a href={telHref(c.phone)} className="dos-call" aria-label={`Call ${c.name}, ${c.phone}`}>
+          <Phone className="w-3.5 h-3.5" /> {c.phone}
+        </a>
+      )}
+    </div>
+  );
+}
+
 function ContactSection() {
-  // Both boxes always show; until the super admin fills them in (admin panel, Events tab) they say so.
-  const groups = [['Student coordinators', OVERALL.students, 'text-amber-300'], ['Faculty coordinators', OVERALL.faculty, 'text-cyan-300']] as const;
+  const groups = [
+    { title: 'Faculty coordinators', people: OVERALL.faculty, size: OVERALL_FACULTY, role: 'Faculty coordinator', accent: 'cyan' as const },
+    { title: 'Student coordinators', people: OVERALL.students, size: OVERALL_STUDENTS, role: 'Student coordinator', accent: 'gold' as const }
+  ];
   return (
     <section id="contact" aria-labelledby="contact-title" className="tl-sec relative scroll-mt-24">
-      <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-14 items-start">
-        <div className="sec-col">
-          <SectionLabel n="08">Contact</SectionLabel>
-          <h2 id="contact-title" className="sec-title">Contact the<br />organisers</h2>
-          <p className="mt-4 text-slate-300 text-sm sm:text-base max-w-md">Questions about registering, your pass or the events? Call the coordinators.</p>
-        </div>
-        <div className="grid xl:grid-cols-2 gap-4">
-          {groups.map(([title, people, accent]) => (
-            <HudBox key={title} label={title} inner="px-5 py-4">
-              <div className="mt-3">
-                {people.length
-                  ? <ContactList people={people} accent={accent} />
-                  : <p className="text-sm text-slate-400">Names and numbers will be announced soon.</p>}
-              </div>
-            </HudBox>
-          ))}
-          <HudBox label="Venue" inner="px-5 py-4" className="xl:col-span-2">
-            <p className="mt-3 text-sm font-bold text-slate-100">KPR Institute of Engineering and Technology</p>
-            <p className="text-xs text-slate-400">Coimbatore · Feb 5 – 6, 2027</p>
-            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs font-mono font-bold tracking-widest">
-              <a href={VENUE_MAP} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-amber-300 hover:underline"><MapPin className="w-3.5 h-3.5" /> GET DIRECTIONS</a>
-              <a href={FEST_ICS} download="optimus27.ics" className="inline-flex items-center gap-1.5 text-cyan-300 hover:underline"><CalendarPlus className="w-3.5 h-3.5" /> ADD TO CALENDAR</a>
+      <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24">
+        <div className="dossier">
+          {['tl', 'tr', 'bl', 'br'].map((k) => <span key={k} className={`dos-corner dos-${k}`} aria-hidden="true" />)}
+          {/* Header: section label, title and the department; a hazard-striped stamp on the right */}
+          <div className="flex flex-col-reverse gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="sec-col min-w-0 flex-1">
+              <SectionLabel n="08">Contact</SectionLabel>
+              <h2 id="contact-title" className="sec-title">Contact the organisers</h2>
+              <p className="dos-sub">Department of Computer Science and Engineering · KPR Institute of Engineering and Technology</p>
             </div>
-          </HudBox>
+            <div className="dos-stamp" aria-hidden="true">Autobot command<b>Dept of CSE // KPRIET</b></div>
+          </div>
+          <div className="dos-rule" aria-hidden="true" />
+          {groups.map((g) => {
+            // Until the super admin fills them in, the cards say so (one per slot).
+            const cards: (Contact | null)[] = g.people.length ? g.people : Array.from({ length: g.size }, () => null);
+            return (
+              <div key={g.title} className="mt-7 first-of-type:mt-0">
+                <p className={`dos-group dos-${g.accent}`}><i aria-hidden="true" />{g.title}</p>
+                <div className="dos-grid">
+                  {cards.map((c, i) => <ContactPerson key={c ? c.name + i : i} c={c} fallbackRole={g.role} accent={g.accent} />)}
+                </div>
+              </div>
+            );
+          })}
+          <div className="dos-rule mt-8" aria-hidden="true" />
+          {/* Venue strip */}
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 text-xs font-mono font-bold tracking-[0.18em] uppercase">
+            <span className="inline-flex items-center gap-2 text-slate-200"><MapPin className="w-4 h-4 text-amber-400 shrink-0" /> KPR Institute of Engineering and Technology</span>
+            <span className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <span className="text-slate-500">Coimbatore, Tamil Nadu</span>
+              <a href={VENUE_MAP} target="_blank" rel="noopener noreferrer" className="text-amber-300 hover:underline">Get directions</a>
+              <a href={FEST_ICS} download="optimus27.ics" className="inline-flex items-center gap-1.5 text-cyan-300 hover:underline"><CalendarPlus className="w-3.5 h-3.5" /> Add to calendar</a>
+            </span>
+          </div>
         </div>
       </div>
     </section>
