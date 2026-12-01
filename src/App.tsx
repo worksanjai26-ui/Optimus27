@@ -659,8 +659,16 @@ const eventFacts = (ev: EventItem): EventFact[] => {
 
 // A prize amount that counts up from ₹0 when it scrolls into view (and rises into place as it does), like a
 // scoreboard settling on the final figure. Writes the text directly each frame, so nothing else re-renders.
-// Each amount (named by `id`) counts up only the first time it is seen on a visit; after that it just shows.
-const countedUp = new Set<string>();
+// Each amount (named by `id`) counts up only the first time it is seen in this browser session (kept across reloads
+// and coming back from the admin panel / scanner); after that it just shows the final figure.
+const COUNTED_KEY = 'optimus27.counted';
+const countedUp: Set<string> = (() => {
+  try { return new Set<string>(JSON.parse(sessionStorage.getItem(COUNTED_KEY) ?? '[]')); } catch { return new Set<string>(); }
+})();
+const markCounted = (id: string) => {
+  countedUp.add(id);
+  try { sessionStorage.setItem(COUNTED_KEY, JSON.stringify([...countedUp])); } catch { /* storage blocked: once per page load */ }
+};
 function CountUp({ id, value, delay = 0, dur = 1600 }: { id: string; value: number; delay?: number; dur?: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -670,7 +678,7 @@ function CountUp({ id, value, delay = 0, dur = 1600 }: { id: string; value: numb
     let raf = 0, timer = 0;
     el.textContent = inr(0);
     const run = () => {
-      countedUp.add(id);
+      markCounted(id);
       el.classList.add('cu-on');
       const t0 = performance.now();
       const tick = (now: number) => {
@@ -7742,22 +7750,24 @@ function FaqSection() {
 function PrizePoolSection() {
   const ref = useRef<HTMLElement>(null);
   const [shown, setShown] = useState(false);
-  const [count, setCount] = useState(0);
   const TARGET = 100000;
+  // counts up once per browser session; after that the final figure just shows
+  const [count, setCount] = useState(() => (countedUp.has('pool:overall') ? TARGET : 0));
 
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // The count runs every time the section comes into view (from ₹0 up to ₹1,00,000) and resets once it has
-    // left the screen, so scrolling back to it plays it again.
+    // The count runs the first time the section comes into view (from ₹0 up to ₹1,00,000), once per browser
+    // session; after that the section shows the final figure.
     let raf = 0, safety = 0, running = false;
     const run = () => {
       if (running || page2.hidden || page2.restHidden) return;
       running = true;
       setShown(true);
       cancelAnimationFrame(raf);
-      if (reduce) { setCount(TARGET); return; }
+      if (reduce || countedUp.has('pool:overall')) { setCount(TARGET); return; }
+      markCounted('pool:overall');
       const DUR = 1800, t0 = performance.now();
       const tick = (now: number) => {
         const p = Math.min((now - t0) / DUR, 1);
@@ -7769,18 +7779,10 @@ function PrizePoolSection() {
       clearTimeout(safety);
       safety = window.setTimeout(() => setCount(TARGET), DUR + 400);
     };
-    const reset = () => {
-      if (!running) return;
-      running = false;
-      cancelAnimationFrame(raf);
-      clearTimeout(safety);
-      setCount(0);   // off screen: ready to count up again next time
-    };
-    // in view: 30% of the section showing; out of view: none of it showing
+    // in view: 30% of the section showing (it runs once; scrolling away and back does not replay it)
     const io = new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
       if (e.intersectionRatio >= 0.3) run();
-      else if (!e.isIntersecting) reset();
     }, { threshold: [0, 0.3] });
     io.observe(node);
     return () => { io.disconnect(); cancelAnimationFrame(raf); clearTimeout(safety); };
