@@ -44,6 +44,31 @@ const STAY_KEY = 'optimus27.mock.stay';
 const readJson = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
 const titleOf = (id: string) => (id === 'quiz-fun' ? 'IPL Auction' : id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
 
+// The dev server's stand-in for Google's "Choose an account" page: the super admin, a participant, or any e-mail.
+const chooseAccount = () => new Promise<string | null>((resolve) => {
+  const wrap = document.createElement('div');
+  wrap.setAttribute('role', 'dialog');
+  wrap.setAttribute('aria-label', 'Choose an account');
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,.75);font-family:Inter,system-ui,sans-serif';
+  const row = (title: string, sub: string) =>
+    `<button data-email="${sub}" style="display:flex;width:100%;gap:12px;align-items:center;padding:12px 16px;border:0;border-top:1px solid #e2e8f0;background:#fff;text-align:left;cursor:pointer">` +
+    `<span style="width:32px;height:32px;border-radius:50%;background:#1d4ed8;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">${title[0]}</span>` +
+    `<span><span style="display:block;font-size:14px;color:#0f172a;font-weight:600">${title}</span><span style="display:block;font-size:12px;color:#475569">${sub}</span></span></button>`;
+  wrap.innerHTML =
+    '<div style="width:min(92vw,380px);background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4)">' +
+    '<div style="padding:18px 16px 12px"><div style="font-size:18px;color:#0f172a;font-weight:600">Choose an account</div>' +
+    '<div style="font-size:12px;color:#64748b;margin-top:4px">Dev preview: stands in for Google, which only the live site uses.</div></div>' +
+    row('Super admin', SUPER) + row('Test participant', 'participant@preview.test') +
+    '<form style="display:flex;gap:8px;padding:12px 16px;border-top:1px solid #e2e8f0"><input type="email" required placeholder="Use another account" style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;color:#0f172a"/>' +
+    '<button style="padding:8px 12px;border:0;border-radius:6px;background:#1d4ed8;color:#fff;font-size:13px;cursor:pointer">Next</button></form>' +
+    '<button data-cancel style="width:100%;padding:10px;border:0;border-top:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;cursor:pointer">Cancel</button></div>';
+  const done = (v: string | null) => { wrap.remove(); resolve(v); };
+  wrap.querySelectorAll<HTMLButtonElement>('button[data-email]').forEach((b) => b.addEventListener('click', () => done(b.dataset.email!)));
+  wrap.querySelector('[data-cancel]')!.addEventListener('click', () => done(null));
+  wrap.querySelector('form')!.addEventListener('submit', (e) => { e.preventDefault(); const v = (wrap.querySelector('input') as HTMLInputElement).value.trim().toLowerCase(); if (v) done(v); });
+  document.body.appendChild(wrap);
+});
+
 export const createMock = () => {
   let s = load();
   const save = () => localStorage.setItem(KEY, JSON.stringify(s));
@@ -231,8 +256,11 @@ export const createMock = () => {
         localStorage.setItem(TPL_KEY, JSON.stringify(all));
         return ok({ ok: true });
       }
-      case 'my_access':
-        return ok({ admin: true, super: s.user?.email === SUPER, scanner: false, role: 'admin', event_ids: [] });
+      case 'my_access': {
+        // the admins on the preview's list are staff; any other account is an ordinary participant
+        const isAdmin = !!s.user && admins.includes(s.user.email);
+        return ok({ admin: isAdmin, super: s.user?.email === SUPER, scanner: false, role: isAdmin ? 'admin' : null, event_ids: [] });
+      }
       case 'admin_list_scanners':
         return ok(scanners);
       case 'admin_grant_scanner': {
@@ -341,7 +369,10 @@ export const createMock = () => {
     },
     getSession: async () => ({ data: { session: s.user ? { user: s.user } : null }, error: null }),
     signInWithOAuth: async () => {
-      s.user = { id: 'mock-user', email: SUPER };   // the preview signs in as the super admin
+      // No Google on the dev server: a stand-in for Google's account chooser, so you pick who signs in.
+      const email = await chooseAccount();
+      if (!email) return { error: { message: 'Sign-in cancelled.' } };
+      s.user = { id: 'mock-' + email, email };
       save(); emit();
       return { error: null };
     },

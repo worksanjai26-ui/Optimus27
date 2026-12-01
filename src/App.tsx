@@ -4784,6 +4784,12 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background: linear-gradient(90deg, #fde68a, #facc15 50%, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 10px rgba(250,204,21,.35)); }
 .lead-hatch-r { transform: scaleX(-1); }
+/* My Pass sits on the live arena: a soft dark pool behind its heading, and the label on a dark chamfered plate */
+.mp-head::before { content: ''; position: absolute; inset: -2.5rem -3rem; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 60% 62% at 50% 50%, rgba(3,5,11,.82), rgba(3,5,11,.55) 55%, transparent 78%); }
+.mp-plate { padding: .55rem 1.1rem; background: rgba(3,5,11,.88); box-shadow: inset 0 0 0 1px rgba(250,204,21,.28);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 /* header navigation: the bold wide Archivo of the section labels and the hero date line */
 .nav-type { font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 115%; }
 /* section number in front of a section's label (01 · THE LEADERS) */
@@ -4871,7 +4877,18 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes certScan { 0% { transform: translateY(-100%); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateY(460%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cert-plate, .cert-in, .cert-scan { animation: none; } }
 .cert-corner::after { content: ''; position: absolute; inset: 7px; border: inherit; border-color: rgba(34,211,238,.18); }
-.pass-deck { display: grid; grid-template-columns: 1fr; grid-auto-rows: 1fr; gap: 1.25rem; }   /* every pass the same height */
+.pass-deck { position: relative; display: grid; grid-template-columns: 1fr; grid-auto-rows: 1fr; gap: 1.25rem; }   /* every pass the same height */
+/* Each pass hangs on a lanyard (in its colour) with a steel clip; on phones / tablets from its own short bar */
+.pass-slot { --strap: 3rem; position: relative; min-width: 0; display: flex; flex-direction: column; padding-top: var(--strap); }
+.pass-slot > .pass-card { flex: 1; }
+.pass-slot::before { content: ''; position: absolute; top: 0; left: 18%; right: 18%; height: 9px; border-radius: 5px;
+  background: linear-gradient(180deg, #cbd5e1, #64748b 45%, #1e293b); box-shadow: 0 3px 8px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.5); }
+.pass-strap { position: absolute; z-index: 1; top: 2px; left: 50%; width: 16px; height: calc(var(--strap) + 4px); transform: translateX(-50%);
+  background: repeating-linear-gradient(180deg, var(--c) 0 6px, color-mix(in srgb, var(--c) 55%, #000) 6px 8px);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), 50% 100%, 0 calc(100% - 12px)); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 40%, transparent); }
+.pass-strap b { position: absolute; left: 50%; bottom: 10px; width: 22px; height: 12px; transform: translateX(-50%); border-radius: 3px;
+  background: linear-gradient(180deg, #f1f5f9, #94a3b8 60%, #475569); box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.pass-rail { display: none; }
 @media (min-width: 768px) { .pass-deck { grid-template-columns: 1fr 1fr; } }
 .pass-card { --c: #f5c518; position: relative; min-width: 0; cursor: pointer; padding: 1px;
   background: linear-gradient(160deg, var(--c), color-mix(in srgb, var(--c) 18%, transparent) 45%, color-mix(in srgb, var(--c) 45%, transparent));
@@ -4895,14 +4912,26 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .pass-card:hover .pass-book { text-decoration: underline; text-underline-offset: 5px; }
 @media (min-width: 1024px) {
   .pass-deck { display: flex; justify-content: center; align-items: stretch; perspective: 1400px; padding: 1.75rem 0; }
-  .pass-card { flex: 0 0 min(25.5rem, 33vw); filter: brightness(.62) saturate(.8);
-    transform: translateY(14px) rotateY(-9deg) scale(.93); }
-  .pass-card + .pass-card { margin-left: -9.5rem; }
-  .pass-card.pass-on { filter: none; transform: translateY(-14px) rotateY(0) scale(1.03); }
-  .pass-card.pass-on ~ .pass-card { transform: translateY(14px) rotateY(9deg) scale(.93); }
-  .pass-deck.is-rest .pass-card { filter: none; transform: none; }
+  /* one long bar across the rack, held up by two rods; every pass hangs from it on a longer strap */
+  .pass-rail { display: block; position: absolute; z-index: 30; left: 6%; right: 6%; top: 1.75rem; height: 14px; border-radius: 7px; pointer-events: none;
+    background: linear-gradient(180deg, #e2e8f0, #94a3b8 35%, #334155 70%, #1e293b); box-shadow: 0 6px 18px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.6); }
+  .pass-rail::before, .pass-rail::after { content: ''; position: absolute; top: 2px; width: 22px; height: 10px; border-radius: 5px;
+    background: repeating-linear-gradient(115deg, #facc15 0 4px, #0b0b0b 4px 8px); }
+  .pass-rail::before { left: -4px; } .pass-rail::after { right: -4px; }
+  .pass-rail i { position: absolute; bottom: 100%; width: 6px; height: 12rem;
+    background: linear-gradient(0deg, #64748b, rgba(100,116,139,0)); }
+  .pass-rail i:first-child { left: 7%; } .pass-rail i:last-child { right: 7%; }
+  .pass-slot { --strap: 4.25rem; flex: 0 0 min(25.5rem, 33vw); filter: brightness(.62) saturate(.8);
+    transform: translateY(14px) rotateY(-9deg) scale(.93); transform-origin: 50% 0;
+    transition: transform .45s cubic-bezier(.2,.8,.2,1), filter .35s ease; }
+  .pass-slot::before { display: none; }
+  .pass-strap { top: -1.5rem; height: calc(var(--strap) + 1.5rem + 4px); }
+  .pass-slot + .pass-slot { margin-left: -9.5rem; }
+  .pass-slot.pass-on { filter: none; transform: translateY(-6px) rotateY(0) scale(1.03); }
+  .pass-slot.pass-on ~ .pass-slot { transform: translateY(14px) rotateY(9deg) scale(.93); }
+  .pass-deck.is-rest .pass-slot { filter: none; transform: none; }
 }
-@media (prefers-reduced-motion: reduce) { .pass-card { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pass-card, .pass-slot { transition: none; } }
 .pv-vault-wrap { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 8rem, #000 15rem, transparent 25rem); mask-image: linear-gradient(180deg, transparent 0, #000 8rem, #000 15rem, transparent 25rem); }
 @media (min-width: 640px) { .pv-vault-wrap { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 18rem, transparent 29rem); mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 18rem, transparent 29rem); } }
 .pv-vault { transform: translate(-50%, -50%); animation: pvTurn 90s linear infinite; will-change: transform; }
@@ -5167,17 +5196,8 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
   box-shadow: inset 0 0 0 1px rgba(250,204,21,.28); }
 @media (min-width: 640px) { .dossier { padding: 2.5rem 2.5rem 1.75rem; } }
-.dos-corner { position: absolute; width: 26px; height: 26px; border-color: rgba(250,204,21,.75); pointer-events: none; }
-.dos-tl { top: 10px; left: 26px; border-top: 2px solid; }
-.dos-tr { top: 10px; right: 10px; border-top: 2px solid; border-right: 2px solid; }
-.dos-bl { bottom: 10px; left: 10px; border-bottom: 2px solid; border-left: 2px solid; }
-.dos-br { bottom: 10px; right: 26px; border-bottom: 2px solid; }
 .dossier .sec-title { margin-top: .5rem; }
-.dos-sub { margin-top: .7rem; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: #94a3b8; }
-.dos-stamp { flex: none; align-self: flex-start; transform: rotate(-3deg); padding: .55rem .9rem .5rem; border: 2px solid rgba(250,204,21,.7);
-  font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .62rem; letter-spacing: .26em; text-transform: uppercase; color: #fbbf24; text-align: center; line-height: 1.5;
-  background: repeating-linear-gradient(-45deg, rgba(250,204,21,.09) 0 6px, transparent 6px 12px); }
-.dos-stamp b { display: block; font-family: 'Archivo', sans-serif; font-stretch: 115%; font-weight: 900; font-size: .9rem; letter-spacing: .18em; color: #fde68a; }
+.dos-sub { margin-top: .7rem; font-family: 'Archivo', sans-serif; font-stretch: 112%; font-weight: 600; font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: #94a3b8; line-height: 1.7; }
 .dos-rule { height: 1px; margin: 1.6rem 0; background: linear-gradient(90deg, rgba(250,204,21,.55), rgba(34,211,238,.25) 50%, transparent); }
 .dos-group { display: flex; align-items: center; gap: .6rem; margin-bottom: .9rem; font-family: 'Archivo', sans-serif; font-stretch: 125%; font-weight: 800;
   font-size: .78rem; letter-spacing: .3em; text-transform: uppercase; }
@@ -5316,32 +5336,14 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   radial-gradient(ellipse 90% 60% at 50% 75%, rgba(34,211,238,.05), transparent 70%), linear-gradient(180deg, #03050b, #060a14 35%, #03050b); }
 .pv2-grid { background-image: linear-gradient(rgba(148,163,184,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.06) 1px, transparent 1px);
   background-size: 56px 56px; -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 80%); mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 80%); }
-.pv2-door { top: 0; bottom: 18%; width: clamp(70px, 17vw, 300px);
-  background: repeating-linear-gradient(180deg, rgba(148,163,184,.07) 0 1px, transparent 1px 64px),
-    linear-gradient(90deg, rgba(30,41,59,.55), rgba(15,23,42,.35));
-  -webkit-mask-image: linear-gradient(180deg, transparent, #000 22%, #000 70%, transparent); mask-image: linear-gradient(180deg, transparent, #000 22%, #000 70%, transparent); }
-.pv2-door::after { content: ''; position: absolute; top: 0; bottom: 0; width: 14px;
-  background: repeating-linear-gradient(-45deg, rgba(250,204,21,.28) 0 8px, rgba(0,0,0,.0) 8px 16px); }
-.pv2-door-l { left: 0; clip-path: polygon(0 0, 100% 0, 100% 38%, 82% 46%, 82% 100%, 0 100%); }
-.pv2-door-l::after { right: 0; clip-path: polygon(0 0, 100% 0, 100% 38%, 0 46%); }
-.pv2-door-r { right: 0; transform: scaleX(-1); clip-path: polygon(0 0, 100% 0, 100% 38%, 82% 46%, 82% 100%, 0 100%); }
-.pv2-door-r::after { right: 0; clip-path: polygon(0 0, 100% 0, 100% 38%, 0 46%); }
-.pv2-lasers { top: 96px; height: 250px; }
-.pv2-lasers i { position: absolute; left: clamp(70px, 17vw, 300px); right: clamp(70px, 17vw, 300px); height: 1px;
-  top: calc(var(--k) * 32%); background: linear-gradient(90deg, rgba(251,146,60,.55), rgba(251,146,60,.12) 20%, rgba(251,146,60,.12) 80%, rgba(251,146,60,.55));
-  box-shadow: 0 0 6px rgba(251,146,60,.25); animation: pv2Wire 4.8s ease-in-out infinite; animation-delay: calc(var(--k) * -1.2s); }
-@keyframes pv2Wire { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
-.pv2-code { top: 70px; width: min(84vw, 720px); height: clamp(120px, 22vw, 210px); opacity: .07;
-  background: repeating-linear-gradient(90deg, #facc15 0 3px, transparent 3px 7px, #facc15 7px 8px, transparent 8px 13px, #facc15 13px 18px, transparent 18px 21px, #facc15 21px 22px, transparent 22px 29px);
-  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 35%, transparent 100%); mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 35%, transparent 100%); }
 .pv2-scan i { position: absolute; left: 0; right: 0; top: 0; height: 2px;
   background: linear-gradient(90deg, transparent, rgba(34,211,238,.55) 30%, rgba(165,243,252,.8) 50%, rgba(34,211,238,.55) 70%, transparent);
   box-shadow: 0 0 18px 2px rgba(34,211,238,.25); }
 .pv2-scan { animation: pv2Scan 7s cubic-bezier(.45,0,.55,1) infinite; }
 @keyframes pv2Scan { 0% { transform: translateY(0); opacity: 0; } 8% { opacity: .8; } 85% { opacity: .8; } 100% { transform: translateY(100%); opacity: 0; } }
-.tier-low .pv2-lasers i, .tier-low .pv2-scan { animation: none; }
+.tier-low .pv2-scan { animation: none; }
 .tier-low .pv2-scan { display: none; }
-@media (prefers-reduced-motion: reduce) { .pv2-lasers i, .pv2-scan { animation: none; } .pv2-scan { display: none; } .jump-in { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pv2-scan { animation: none; } .pv2-scan { display: none; } .jump-in { animation: none; } }
 
 /* FAQ ("Intel briefing"): dark steel with a faint hex grid; chamfered panels that open with a cyan edge */
 .faq-bg { background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
@@ -5560,7 +5562,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tier-low .tf-hz-line { filter: none; stroke-width: 2.6; }
 .tier-low .tf-hz-core { box-shadow: 0 0 10px 3px rgba(250,204,21,.7); }
 .tier-low .pass-card { filter: none !important; transition: transform .4s cubic-bezier(.2,.8,.2,1), opacity .3s ease; }
-.tier-low .pass-deck:not(.is-rest) .pass-card:not(.pass-on) { opacity: .72; }
+.tier-low .pass-deck:not(.is-rest) .pass-slot:not(.pass-on) { opacity: .72; }
 .tier-low .cert-plate { animation-name: certUnfoldLite; }
 @keyframes certUnfoldLite { 0% { transform: scale(.02, .006); opacity: 0; } 12% { opacity: 1; } 48% { transform: scale(1, .006); } 100% { transform: scale(1, 1); } }
 .tier-low .backdrop-blur-sm { -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -6374,9 +6376,10 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
   return (
     <section className="min-h-[calc(100vh-5rem)] px-4 sm:px-6 lg:px-8 pt-8 pb-28 sm:py-14 max-w-5xl mx-auto">
 
-      <div className="text-center max-w-2xl mx-auto mt-8 mb-10 space-y-3">
-        {/* Label: wide display type between energon hazard stripes (same as "Fest passes") */}
-        <div className="inline-flex items-center gap-3 sm:gap-4">
+      <div className="mp-head relative text-center max-w-2xl mx-auto mt-8 mb-10 space-y-3">
+        {/* Label: wide display type between energon hazard stripes (same as "Fest passes"), on a dark plate so the
+            arena behind it (rings, lights) never runs through the letters */}
+        <div className="mp-plate inline-flex items-center gap-3 sm:gap-4">
           <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
           <span className="lead-label text-xs sm:text-sm">My pass</span>
           <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
@@ -7402,7 +7405,7 @@ function FactTape({ latest }: { latest?: string }) {
     '₹1,00,000+ prize pool',
     '24-hour hackathon',
     'Internships for hackathon winners',
-    `${events} events · ${HEROES.length} arenas`,
+    `${HEROES.length} arenas · ${events} events`,
     'KPRIET, Coimbatore',
     'Get your Optimus ID on My Pass'
   ];
@@ -7585,15 +7588,13 @@ function ContactSection() {
     <section id="contact" aria-labelledby="contact-title" className="tl-sec relative scroll-mt-24">
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24">
         <div className="dossier">
-          {['tl', 'tr', 'bl', 'br'].map((k) => <span key={k} className={`dos-corner dos-${k}`} aria-hidden="true" />)}
-          {/* Header: section label, title and the department; a hazard-striped stamp on the right */}
-          <div className="flex flex-col-reverse gap-5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="sec-col min-w-0 flex-1">
+          {/* Header: section label, title and the department */}
+          <div>
+            <div className="sec-col min-w-0">
               <SectionLabel n="08">Contact</SectionLabel>
               <h2 id="contact-title" className="sec-title">Contact the organisers</h2>
               <p className="dos-sub">Department of Computer Science and Engineering · KPR Institute of Engineering and Technology</p>
             </div>
-            <div className="dos-stamp" aria-hidden="true">Autobot command<b>Dept of CSE // KPRIET</b></div>
           </div>
           <div className="dos-rule" aria-hidden="true" />
           {groups.map((g) => {
@@ -7906,7 +7907,6 @@ function PrizePoolSection() {
             <HudBox label="Career opportunity" inner="px-5 sm:px-7 py-4 sm:py-5" className="w-full max-w-2xl text-left">
               <p className="intern-title mt-2">Internship opportunities</p>
               <p className="intern-sub">for the hackathon prize winners</p>
-              <p className="mt-2 text-xs sm:text-sm text-slate-400">On top of the cash prizes.</p>
             </HudBox>
           </div>
         </div>
@@ -8075,16 +8075,16 @@ export default function App() {
   const [sceneReady, setSceneReady] = useState(false);
   const [assetsReady, setAssetsReady] = useState(false);
   const gateReady = logoReady && sceneReady && assetsReady;
-  // Opened from "← SITE": no loading screen, but the 3D arena still takes a moment to build. A short branded
-  // cover hides that (no home text on a black page), then fades into the finished home page. At most 6 s.
-  const [coverUp, setCoverUp] = useState(skipGate);
+  // Opened from "← SITE" or Back from the scanner / admin panel: straight onto the home page, no loading cover
+  // (the arena fades in behind the home page as it builds).
+  const [coverUp, setCoverUp] = useState(false);
   useEffect(() => {
     if (!coverUp) return;
     if (sceneReady) { const id = window.setTimeout(() => setCoverUp(false), 150); return () => clearTimeout(id); }
     const cap = window.setTimeout(() => setCoverUp(false), 6000);
     return () => clearTimeout(cap);
   }, [coverUp, sceneReady]);
-  const [coverGone, setCoverGone] = useState(!skipGate);
+  const [coverGone, setCoverGone] = useState(true);
   useEffect(() => { if (!coverUp && !coverGone) { const id = window.setTimeout(() => setCoverGone(true), 700); return () => clearTimeout(id); } }, [coverUp, coverGone]);
   useEffect(() => {
     const im = new Image();
@@ -9319,19 +9319,11 @@ export default function App() {
                 Cybertronian access keys: overlapping cut-corner cards, the one you point at slides
                 up out of the deck. Phones and tablets get a plain grid. */}
             <section id="passes" className="relative scroll-mt-20 overflow-hidden">
-              {/* Access checkpoint: the passes' own backdrop (the 3D arena belongs to the home page only) — dark
-                  steel, a blueprint grid, blast doors standing open at the sides with laser tripwires between
-                  them, a faded access-key barcode behind the heading and a security scan line sweeping down */}
+              {/* The pass rack: the passes' own backdrop (the 3D arena belongs to the home page only) is dark steel
+                  with a blueprint grid and a security scan line; the four passes hang from a steel bar on lanyards */}
               <div className="pv2-bg absolute inset-0 pointer-events-none" aria-hidden="true">
                 <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-[#03050b] to-transparent" />
                 <div className="pv2-grid absolute inset-0" />
-                {/* blast doors at the sides, laser tripwires across the gap, an access-key barcode behind the heading */}
-                <div className="pv2-door pv2-door-l absolute" />
-                <div className="pv2-door pv2-door-r absolute" />
-                <div className="pv2-lasers absolute inset-x-0">
-                  {[0, 1, 2, 3].map((k) => <i key={k} style={{ ['--k' as string]: k }} />)}
-                </div>
-                <div className="pv2-code absolute left-1/2 -translate-x-1/2" />
                 <div className="pv2-scan absolute inset-0"><i /></div>
                 <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-[#03050b]" />
               </div>
@@ -9346,6 +9338,8 @@ export default function App() {
                 </div>
 
                 <div className={`pass-deck ${deckPass === null ? 'is-rest' : ''}`} onMouseLeave={() => setDeckPass(null)}>
+                  {/* the steel bar the passes hang from (laptops; phones and tablets give each pass its own short bar) */}
+                  <div className="pass-rail" aria-hidden="true"><i /><i /></div>
                   {(['hackathon', 'exclusive', 'twoday', 'oneday'] as PassId[]).map((id, i, all) => {   // ₹499 · ₹499 · ₹399 · ₹299
                     const p = passById(id);
                     const hex = CURSOR_HEX[p.theme];
@@ -9359,12 +9353,13 @@ export default function App() {
                     return (
                       <div
                         key={p.id}
-                        className={`pass-card ${on ? 'pass-on' : ''}`}
+                        className={`pass-slot ${on ? 'pass-on' : ''}`}
                         style={{ ['--c' as string]: hex, zIndex: on ? 20 : deckPass === null ? all.length - i : all.length - Math.abs(i - deckPass) }}
                         onMouseEnter={() => setDeckPass(i)}
                         onFocus={() => setDeckPass(i)}
-                        onClick={() => openRegister(p.id)}
                       >
+                      <span className="pass-strap" aria-hidden="true"><b /></span>
+                      <div className="pass-card" onClick={() => openRegister(p.id)}>
                         <div className="pass-in">
                           {/* Header strip: index, name, energon hazard stripes, access tag */}
                           <div className="pass-head">
@@ -9401,6 +9396,7 @@ export default function App() {
                             <span className="pass-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
                           </div>
                         </div>
+                      </div>
                       </div>
                     );
                   })}
