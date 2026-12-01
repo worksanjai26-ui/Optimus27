@@ -9,6 +9,21 @@
         "dev"
       ],
       "port": 5178
+    },
+    {
+      "name": "prod-preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "preview",
+        "--",
+        "--port",
+        "4178",
+        "--strictPort",
+        "--base",
+        "/Optimus27/"
+      ],
+      "port": 4178
     }
   ]
 }

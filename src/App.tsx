@@ -1540,9 +1540,15 @@ const scrollLock = new Set<string>();
 // screens up to 1024 px, any screen under 768 px) and for reduced motion.
 const switchGlides = () => !window.matchMedia(
   '(prefers-reduced-motion: reduce), (max-width: 767px), (pointer: coarse) and (max-width: 1024px)').matches;
+// High-pixel screens (a 1440p / 4K monitor, or 125–150 % scaling on one: over ~3.5 million physical pixels) glide
+// between the home page and the techno-fest page in a lighter mode: the full-screen layers the browser blends on
+// every frame of the 1 s switch cost in proportion to the pixels, which is what made big monitors stutter while
+// laptops stayed smooth. The full look comes back the moment the switch lands.
+const bigScreen = () => window.innerWidth * window.innerHeight * (window.devicePixelRatio || 1) ** 2 > 3.5e6;
 const lockUserScroll = (why: string, on: boolean) => {
   if (on) scrollLock.add(why); else scrollLock.delete(why);
   document.documentElement.style.overflow = scrollLock.size ? 'hidden' : '';
+  if (why === 'switch') document.documentElement.classList.toggle('glide-lite', on && bigScreen());
 };
 
 /* A hard flick of the wheel or touchpad keeps sending scroll events for a moment after it ends (momentum). When a
@@ -5020,24 +5026,38 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes prizeMote { 0% { transform: translateY(14px); opacity: 0; } 15% { opacity: .85; } 80% { opacity: .5; } 100% { transform: translateY(-60px); opacity: 0; } }
 .prize-trophy { perspective: 850px; filter: drop-shadow(0 14px 26px rgba(0,0,0,.6)) drop-shadow(0 0 22px rgba(250,204,21,.3)); }
 .tr-3d { transform-style: preserve-3d; }
-/* idle after the parts assemble: gentle float + a slow mechanical 3D twist */
-.prize-in .tr-3d { animation: trophyFloat 5s ease-in-out 1.4s infinite, trophyTwist 7s ease-in-out 1.6s infinite; }
+/* idle after the transformation: gentle float + a slow mechanical 3D twist */
+.prize-in .tr-3d { animation: trLock .35s ease-out 1.65s both, trophyFloat 5s ease-in-out 2.4s infinite, trophyTwist 7s ease-in-out 2.6s infinite; }
 @keyframes trophyFloat { 0%,100% { transform: translateY(0) rotateY(0); } 50% { transform: translateY(-9px) rotateY(0); } }
 @keyframes trophyTwist { 0%,100% { transform: rotateY(-13deg); } 50% { transform: rotateY(13deg); } }
-/* transformer-style assembly: each part flies/snaps into place, staggered, with a slight overshoot */
-.tr-cup, .tr-hL, .tr-hR, .tr-base, .tr-star { opacity: 0; transform-box: fill-box; transform-origin: center; }
-.prize-in .tr-cup  { animation: trCup  .7s cubic-bezier(.2,1.5,.35,1) .05s both; }
-.prize-in .tr-base { animation: trBase .6s cubic-bezier(.2,1.5,.35,1) .22s both; }
-.prize-in .tr-hL   { animation: trHL   .55s cubic-bezier(.2,1.6,.35,1) .42s both; }
-.prize-in .tr-hR   { animation: trHR   .55s cubic-bezier(.2,1.6,.35,1) .42s both; }
-.prize-in .tr-star { animation: trStar .6s cubic-bezier(.2,1.7,.35,1) .62s both; }
-@keyframes trCup  { from { opacity: 0; transform: translateY(-26px) scale(.5) rotate(-12deg); } to { opacity: 1; transform: none; } }
-@keyframes trBase { from { opacity: 0; transform: translateY(32px) scale(.55); } to { opacity: 1; transform: none; } }
-@keyframes trHL   { from { opacity: 0; transform: translateX(-36px) rotate(-38deg); } to { opacity: 1; transform: none; } }
-@keyframes trHR   { from { opacity: 0; transform: translateX(36px) rotate(38deg); } to { opacity: 1; transform: none; } }
-@keyframes trStar { from { opacity: 0; transform: scale(0) rotate(-200deg); } to { opacity: 1; transform: none; } }
+@keyframes trLock { 0% { transform: scale(1); } 35% { transform: scale(1.06) translateY(-3px); } 70% { transform: scale(.98); } 100% { transform: none; } }
+/* Transformation, Autobot style: the base unfolds out of a compact block, the stem extends, the cup turns up from
+   upside down and lands on it, the handles swing out, everything locks with an energon flash, the star spins in */
+.tr-cup, .tr-hL, .tr-hR, .tr-base, .tr-stem, .tr-star, .tr-flash, .tr-sparks { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.tr-base { transform-origin: 50% 0%; }
+.tr-stem { transform-origin: 50% 100%; }
+.tr-cup  { transform-origin: 50% 100%; }
+.tr-hL   { transform-origin: 100% 15%; }
+.tr-hR   { transform-origin: 0% 15%; }
+.tr-sparks { transform-origin: 50% 50%; }
+.prize-in .tr-base  { animation: trBase  .5s cubic-bezier(.3,1.4,.4,1) 0s both; }
+.prize-in .tr-stem  { animation: trStem  .35s cubic-bezier(.3,1.3,.4,1) .4s both; }
+.prize-in .tr-cup   { animation: trCup   .65s cubic-bezier(.3,1.25,.4,1) .65s both; }
+.prize-in .tr-hL    { animation: trHL    .45s cubic-bezier(.3,1.5,.4,1) 1.2s both; }
+.prize-in .tr-hR    { animation: trHR    .45s cubic-bezier(.3,1.5,.4,1) 1.2s both; }
+.prize-in .tr-flash { animation: trFlash .7s ease-out 1.62s both; }
+.prize-in .tr-sparks{ animation: trSparks .6s ease-out 1.62s both; }
+.prize-in .tr-star  { animation: trStar  .6s cubic-bezier(.2,1.7,.35,1) 1.75s both; }
+@keyframes trBase  { 0% { opacity: 0; transform: translateY(-26px) scale(.35, .25); } 40% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes trStem  { from { opacity: 1; transform: scaleY(0); } to { opacity: 1; transform: none; } }
+@keyframes trCup   { 0% { opacity: 0; transform: translateY(70px) rotate(180deg) scale(.45); } 25% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes trHL    { from { opacity: 1; transform: rotate(95deg) scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes trHR    { from { opacity: 1; transform: rotate(-95deg) scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes trFlash { 0% { opacity: .95; transform: scale(.35); } 100% { opacity: 0; transform: scale(1.15); } }
+@keyframes trSparks { 0% { opacity: 1; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.25); } }
+@keyframes trStar  { from { opacity: 0; transform: scale(0) rotate(-200deg); } to { opacity: 1; transform: none; } }
 .prize-sweep { transform: translateX(-80px); opacity: 0; }
-.prize-in .prize-sweep { animation: prizeSweep 1.1s ease-out .75s 1 both; }
+.prize-in .prize-sweep { animation: prizeSweep 1.1s ease-out 1.9s 1 both; }
 @keyframes prizeSweep { 0% { transform: translateX(-80px); opacity: 0; } 30% { opacity: .85; } 100% { transform: translateX(220px); opacity: 0; } }
 /* pass cards + stat tiles: lift, glow and a sheen on hover */
 .lift-card { transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s ease, border-color .25s ease; }
@@ -5572,6 +5592,11 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   100% { filter: brightness(1); }
 }
 .tf-emblem { transform: translate(-50%, -50%) scale(calc(0.75 + var(--p) * 0.35)) rotate(calc((1 - var(--p)) * -20deg)); will-change: transform; }
+/* Big screens while the switch glides (html.glide-lite, see lockUserScroll): no fade mask over the full-screen section
+   (it makes the browser re-blend the whole section every frame), no shard canvas and no glow filter on the horizon */
+.glide-lite .tf-sec { -webkit-mask-image: none; mask-image: none; }
+.glide-lite .tf-sec canvas { visibility: hidden; }
+.glide-lite .tf-hz-line { filter: none; }
 /* Every part that moves while EXPLORE (or the way back) assembles the headline sits on its own layer. The section has
    a fade mask, so a part painted into it would make the browser repaint the whole full-screen section on every
    frame of the switch, which on high-resolution screens is millions of pixels per frame. */
@@ -5640,11 +5665,12 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   .gate-grid, .gate-beam, .gate-ring, .gate-ring-rev, .gate-sheen,
   .gate-rise, .emblem-in, .scene-in, .fade-in,
   .prize-glow, .prize-mote, .prize-sweep, .prize-rise, .prize-plus-on, .prize-heading-sweep,
-  .tr-3d, .tr-cup, .tr-base, .tr-hL, .tr-hR, .tr-star, .eq-bar { animation: none !important; }
+  .tr-3d, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star, .tr-flash, .tr-sparks, .eq-bar { animation: none !important; }
   .click-burst { display: none; }
   .pv-vault, .pv-conduit i { animation: none; }
   .tf-zap .tf-word { animation: none; }
-  .prize-trophy, .prize-rise, .prize-plus, .tr-cup, .tr-base, .tr-hL, .tr-hR, .tr-star { opacity: 1 !important; transform: none !important; }
+  .prize-trophy, .prize-rise, .prize-plus, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star { opacity: 1 !important; transform: none !important; }
+  .tr-flash, .tr-sparks { display: none; }
   .lift-card:hover, .stat-tile:hover { transform: none; }
   .gate-mote, .gate-sheen { display: none; }
   .hud-flash { opacity: 0; }
@@ -5700,6 +5726,19 @@ function Countdown() {
     </div>
   );
 }
+
+/* The techno-fest page's sections take no props that change when the page switches (hero <-> techno-fest), so they
+   are memoised: the switch re-renders the app, and re-rendering every section with it made the frame where the glide
+   lands take long enough to stutter on big screens. */
+const PrizePoolSectionMemo = React.memo(PrizePoolSection as React.ComponentType<any>) as React.ComponentType<any>;
+const TimelineSectionMemo = React.memo(TimelineSection as React.ComponentType<any>) as React.ComponentType<any>;
+const GuestsSectionMemo = React.memo(GuestsSection as React.ComponentType<any>) as React.ComponentType<any>;
+const SponsorsSectionMemo = React.memo(SponsorsSection as React.ComponentType<any>) as React.ComponentType<any>;
+const GallerySectionMemo = React.memo(GallerySection as React.ComponentType<any>) as React.ComponentType<any>;
+const FaqSectionMemo = React.memo(FaqSection as React.ComponentType<any>) as React.ComponentType<any>;
+const ContactSectionMemo = React.memo(ContactSection as React.ComponentType<any>) as React.ComponentType<any>;
+const TechnoFestSectionMemo = React.memo(TechnoFestSection as React.ComponentType<any>) as React.ComponentType<any>;
+const FactTapeMemo = React.memo(FactTape as React.ComponentType<any>) as React.ComponentType<any>;
 
 /* ===================== SUB-PAGES (certificate, my pass) ===================== */
 // Each lives at its own hash so Back/Forward and shared links work.
@@ -7945,18 +7984,27 @@ function PrizePoolSection() {
                   <stop offset="0" stopColor="#2a2f3a" /><stop offset="1" stopColor="#0a0d14" />
                 </radialGradient>
               </defs>
-              {/* handles swing in from the sides */}
+              {/* handles swing out from the cup */}
               <path className="tr-hL" d="M44 54 C14 54 14 104 54 108" fill="none" stroke="url(#goldRim)" strokeWidth="9" strokeLinecap="round" />
               <path className="tr-hR" d="M156 54 C186 54 186 104 146 108" fill="none" stroke="url(#goldRim)" strokeWidth="9" strokeLinecap="round" />
-              {/* cup drops in */}
+              {/* the cup turns up from upside down onto the stem */}
               <g className="tr-cup">
                 <path d="M48 46 H152 V72 C152 112 128 134 100 134 C72 134 48 112 48 72 Z" fill="url(#goldCup)" stroke="#8a5c08" strokeWidth="1.5" />
                 <rect x="44" y="40" width="112" height="10" rx="5" fill="url(#goldRim)" />
                 <path d="M70 58 Q72 96 100 112" fill="none" stroke="#fff6cf" strokeWidth="4" strokeLinecap="round" opacity="0.65" />
               </g>
-              {/* stem + base rise up */}
+              {/* lock flash: an energon ring and sparks when the last part clicks in */}
+              <circle className="tr-flash" cx="100" cy="96" r="78" fill="none" stroke="#67e8f9" strokeWidth="3" />
+              <g className="tr-sparks" stroke="#fde68a" strokeWidth="3" strokeLinecap="round">
+                {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
+                  const r = (a * Math.PI) / 180;
+                  return <line key={a} x1={100 + Math.cos(r) * 86} y1={96 + Math.sin(r) * 86} x2={100 + Math.cos(r) * 100} y2={96 + Math.sin(r) * 100} />;
+                })}
+              </g>
+              {/* the stem extends up out of the base */}
+              <rect className="tr-stem" x="92" y="134" width="16" height="22" fill="url(#goldCup)" />
+              {/* the base unfolds first */}
               <g className="tr-base">
-                <rect x="92" y="134" width="16" height="22" fill="url(#goldCup)" />
                 <path d="M74 156 H126 L120 170 H80 Z" fill="url(#goldCup)" stroke="#8a5c08" strokeWidth="1" />
                 <ellipse cx="100" cy="188" rx="66" ry="16" fill="url(#base)" />
                 <rect x="64" y="172" width="72" height="12" rx="4" fill="url(#goldRim)" />
@@ -8286,7 +8334,7 @@ export default function App() {
   const [registerSuccess, setRegisterSuccess] = useState(false);
 
   /* ---- content from the admin panel ---- */
-  const [, setContentRev] = useState(0);   // bumped after admin event edits are applied, to re-render
+  const [contentRev, setContentRev] = useState(0);   // bumped after admin event edits are applied, to re-render (memoised sections get it as a prop)
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   // the arena's announcement board shows the same list
   useEffect(() => {
@@ -9310,11 +9358,11 @@ export default function App() {
             {/* the headline on its own Transformers backdrop */}
             {/* As its own page the section runs up under the header (its backdrop, not the 3D arena, shows there) */}
             <div className="relative -mt-20">
-              <TechnoFestSection full />
+              <TechnoFestSectionMemo rev={contentRev} full />
             </div>
 
             {/* Hazard-tape ticker: the key facts at a glance */}
-            <FactTape latest={announcements[0]?.message} />
+            <FactTapeMemo latest={announcements[0]?.message} rev={contentRev} />
 
             {/* The rest of the second page stays skipped while EXPLORE (or its reverse) glides: only the headline is
                 on screen then, and revealing everything below it in the first frame was a ~100 ms freeze that made
@@ -9363,7 +9411,7 @@ export default function App() {
             )}
 
             {/* Overall prize-pool cinematic reveal */}
-            <PrizePoolSection />
+            <PrizePoolSectionMemo rev={contentRev} />
 
             {/* Events / roster: one row per leader. Boards alternate right / left; on laptops and desktops each
                 leader's picture stands in the open half beside its board (plain images: they scroll with the page). */}
@@ -9541,18 +9589,18 @@ export default function App() {
 
             <JoinSteps onRegister={() => openRegister()} onMyPass={goMyPass} />
 
-            <TimelineSection />
+            <TimelineSectionMemo rev={contentRev} />
 
-            <GuestsSection guests={GUESTS} />
+            <GuestsSectionMemo guests={GUESTS} rev={contentRev} />
 
-            <SponsorsSection sponsors={SPONSORS} />
+            <SponsorsSectionMemo sponsors={SPONSORS} rev={contentRev} />
 
             {/* Photos uploaded in the admin panel; the section is not there at all until there is at least one */}
-            <GallerySection />
+            <GallerySectionMemo rev={contentRev} />
 
-            <ContactSection />
+            <ContactSectionMemo rev={contentRev} />
 
-            <FaqSection />
+            <FaqSectionMemo rev={contentRev} />
             </div>
             </div>
 
