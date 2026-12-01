@@ -5159,8 +5159,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   background: linear-gradient(180deg, #64748b 0%, #475569 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   transition: filter .3s ease; }
 .faq-item:hover .faq-num { background-image: linear-gradient(180deg, #94a3b8 0%, #64748b 100%); }
-.faq-item.is-open .faq-num { background-image: linear-gradient(180deg, #fde047 0%, #fbbf24 45%, #f97316 100%);
-  filter: drop-shadow(0 0 10px rgba(251,191,36,.45)); }
+.faq-item.is-open .faq-num { background-image: linear-gradient(180deg, #fde047 0%, #fbbf24 45%, #f97316 100%); }
 @media (min-width: 640px) { .faq-num { width: 3.1rem; font-size: 3rem; } }
 .faq-key { --c: 8px; position: relative; flex: none; width: 36px; height: 36px; color: #cbd5e1;
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
