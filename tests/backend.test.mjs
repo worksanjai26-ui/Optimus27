@@ -632,3 +632,19 @@ test('accommodation survey: ID and name checked, one answer per person that can 
   assert.equal(list[0].optimus_id, id);
   assert.deepEqual(list[0].nights, ['feb5']);
 });
+
+test('food survey: ID and name checked, one answer per person that can change, admins see it', async () => {
+  const id = await idOf('ben');
+  assert.equal((await rpc(null, 'food_answer', id, 'BEN K')).answer, null);
+  await fails(rpc(null, 'submit_food_survey', id, 'BEN X', true), /do not belong to the same participant/);
+  await fails(rpc(null, 'submit_food_survey', id, 'BEN K', null), /food token/);
+  assert.equal((await rpc(null, 'submit_food_survey', id, 'BEN K', true)).answer.need, true);
+  assert.equal((await rpc(null, 'submit_food_survey', id, 'BEN K', false)).answer.need, false);
+  await rpc(null, 'submit_food_survey', id, 'BEN K', true);
+  await fails(as(null, 'select * from public.food_survey'), /permission denied/);
+  await fails(rpc('asha', 'admin_list_food'), /Not allowed/);
+  const list = await rpc('admin', 'admin_list_food');
+  assert.equal(list.length, 1);
+  assert.equal(list[0].need, true);
+  assert.ok(list[0].passes.includes('hackathon'));   // ben is on a hackathon team
+});

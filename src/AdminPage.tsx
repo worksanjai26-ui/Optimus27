@@ -14,7 +14,7 @@ import {
   fetchCertificateTemplate, adminSaveCertificateTemplate, adminDeleteCertificateTemplate, adminCertificateTemplates,
   adminListFeedback, FeedbackRow,
   fetchGallery, adminGalleryAdd, adminGalleryUpdate, adminGalleryReorder, adminGalleryDelete, GalleryItem,
-  adminListStay, StayRow
+  adminListStay, StayRow, adminListFood, FoodRow
 } from './backend';
 import { openSite, openStaffPage } from './siteSwitch';
 import {
@@ -1632,6 +1632,77 @@ function FeedbackTab() {
   );
 }
 
+/* =========================== FOOD SURVEY =========================== */
+// Answers to the Food & Stay page's food survey: who will take the hackathon food token (only for counting).
+function FoodSurveyPanel() {
+  const [rows, setRows] = useState<FoodRow[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [onlyNeed, setOnlyNeed] = useState(true);
+  const load = () => {
+    setStatus('loading');
+    adminListFood().then((r) => { setRows(r); setStatus('ready'); }, () => setStatus('error'));
+  };
+  useEffect(load, []);
+  const need = rows.filter((r) => r.need);
+  const needHack = need.filter((r) => r.passes.includes('hackathon'));
+  const shown = onlyNeed ? need : rows;
+  const exportCsv = () => {
+    const head = ['Answered at', 'Optimus ID', 'Name', 'Phone', 'Email', 'College', 'Passes', 'Needs food'];
+    const lines = shown.map((r) => [new Date(r.updated_at).toLocaleString('en-IN'), r.optimus_id, r.name, r.phone, r.email, r.college,
+      r.passes.map(passName).join('; '), r.need ? 'Yes' : 'No'].map(csvCell).join(','));
+    const blob = new Blob([[head.map(csvCell).join(','), ...lines].join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `optimus27-food-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <div className="space-y-4">
+      <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Food survey</h2>
+      <p className="text-xs text-slate-400">Counts who will take the hackathon food token (₹100, paid at the hackathon venue). Participants answer on the site's Food &amp; Stay page with their Optimus ID and name, and can change it.</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800"><div className={label}>ANSWERS</div><div className="text-2xl font-black">{rows.length}</div></div>
+        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800"><div className={label}>NEED FOOD</div><div className="text-2xl font-black text-amber-400">{need.length}</div></div>
+        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800"><div className={label}>… WITH A HACKATHON PASS</div><div className="text-2xl font-black">{needHack.length}</div></div>
+        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800"><div className={label}>DO NOT NEED</div><div className="text-2xl font-black">{rows.length - need.length}</div></div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="inline-flex items-center gap-2 text-xs text-slate-300 px-2"><input type="checkbox" checked={onlyNeed} onChange={(e) => setOnlyNeed(e.target.checked)} /> Only those who need food</label>
+        <span className="flex-1" />
+        <button onClick={load} className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-mono"><RotateCcw className="w-3.5 h-3.5" /> REFRESH</button>
+        <button onClick={exportCsv} disabled={!shown.length} className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-50"><Download className="w-3.5 h-3.5" /> CSV</button>
+      </div>
+      {status === 'loading' && <p className="text-sm font-mono text-slate-500">Loading…</p>}
+      {status === 'error' && <p role="alert" className="text-sm font-mono text-rose-400">Could not load the answers.</p>}
+      {status === 'ready' && (
+        <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-[10px] font-mono tracking-widest">
+              <th className="px-4 py-2.5">OPTIMUS ID</th><th className="px-4 py-2.5">NAME</th><th className="px-4 py-2.5">PHONE</th><th className="px-4 py-2.5">COLLEGE</th>
+              <th className="px-4 py-2.5">PASS</th><th className="px-4 py-2.5">FOOD?</th><th className="px-4 py-2.5">ANSWERED</th>
+            </tr></thead>
+            <tbody>
+              {shown.map((r) => (
+                <tr key={r.optimus_id} className="border-t border-slate-800 align-top">
+                  <td className="px-4 py-2.5 font-mono text-amber-300 whitespace-nowrap">{r.optimus_id}</td>
+                  <td className="px-4 py-2.5 text-slate-100">{r.name}</td>
+                  <td className="px-4 py-2.5 font-mono whitespace-nowrap">{r.phone}</td>
+                  <td className="px-4 py-2.5 text-slate-300">{r.college}</td>
+                  <td className="px-4 py-2.5 text-xs text-slate-300">{r.passes.map(passName).join(', ') || '—'}</td>
+                  <td className={`px-4 py-2.5 font-bold ${r.need ? 'text-emerald-400' : 'text-slate-500'}`}>{r.need ? 'YES' : 'NO'}</td>
+                  <td className="px-4 py-2.5 text-xs text-slate-400 whitespace-nowrap">{new Date(r.updated_at).toLocaleString('en-IN')}</td>
+                </tr>
+              ))}
+              {!shown.length && <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500 text-sm">{rows.length ? 'Nobody has said yes yet.' : 'No answers yet.'}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ========================= ACCOMMODATION ========================= */
 // Answers to the Food & Stay page's accommodation survey: who needs a room for the night of Feb 5, men's or women's.
 function StayTab() {
@@ -1665,6 +1736,7 @@ function StayTab() {
 
   return (
     <div className="space-y-5">
+      <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Accommodation survey</h2>
       <p className="text-xs text-slate-400">Answers to the accommodation survey on the site's Food &amp; Stay page (rooms for the night of Feb 5 only). Participants answer with their Optimus ID and name, and can change their answer; this list shows the latest one.</p>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
@@ -1732,7 +1804,7 @@ const TABS = [
   { id: 'feedback', label: 'FEEDBACK', icon: MessageSquare },
   { id: 'guests', label: 'GUESTS & SPONSORS', icon: Star },
   { id: 'gallery', label: 'GALLERY', icon: Images },
-  { id: 'stay', label: 'ACCOMMODATION', icon: BedDouble },
+  { id: 'stay', label: 'FOOD & STAY', icon: BedDouble },
   { id: 'announcements', label: 'ANNOUNCEMENTS', icon: Megaphone }
 ] as const;
 
@@ -1826,7 +1898,7 @@ export default function AdminPage() {
       {tab === 'feedback' && <FeedbackTab />}
       {tab === 'guests' && <GuestsSponsorsTab />}
       {tab === 'gallery' && <GalleryTab />}
-      {tab === 'stay' && <StayTab />}
+      {tab === 'stay' && <div className="space-y-10"><FoodSurveyPanel /><StayTab /></div>}
       {tab === 'announcements' && <AnnouncementsTab />}
     </Shell>
   );

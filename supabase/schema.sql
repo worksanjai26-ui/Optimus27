@@ -1107,6 +1107,51 @@ begin
     from public.stay_survey s join public.profiles p on p.user_id = s.user_id), '[]'::jsonb);
 end $$;
 
+/* ---------------------------- food survey ----------------------------- */
+-- Counts who will take the hackathon food token (₹100, paid at the hackathon venue): the Food & Stay page asks
+-- with the participant's Optimus ID and name (no sign-in). Only for counting; one answer per participant, sending
+-- it again changes it. Admins see the answers and the totals.
+create table if not exists public.food_survey (
+  user_id    uuid primary key references public.profiles (user_id) on delete cascade,
+  need       boolean not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.food_survey enable row level security;
+revoke all on public.food_survey from anon, authenticated;
+
+create or replace function public.food_answer(p_optimus_id text, p_name text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_p public.profiles := public.match_participant(p_optimus_id, p_name);
+  v_f public.food_survey;
+begin
+  select * into v_f from public.food_survey where user_id = v_p.user_id;
+  return jsonb_build_object('optimus_id', v_p.optimus_id, 'name', v_p.name,
+    'answer', case when v_f.user_id is null then null else jsonb_build_object('need', v_f.need, 'updated_at', v_f.updated_at) end);
+end $$;
+
+create or replace function public.submit_food_survey(p_optimus_id text, p_name text, p_need boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_p public.profiles := public.match_participant(p_optimus_id, p_name);
+begin
+  if p_need is null then raise exception 'Say whether you will take the food token.'; end if;
+  insert into public.food_survey (user_id, need, updated_at) values (v_p.user_id, p_need, now())
+  on conflict (user_id) do update set need = excluded.need, updated_at = now();
+  return public.food_answer(p_optimus_id, p_name);
+end $$;
+
+create or replace function public.admin_list_food() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'optimus_id', p.optimus_id, 'name', p.name, 'phone', p.phone, 'email', p.email, 'college', p.college,
+      'need', f.need, 'passes', to_jsonb(public.cert_passes(p.user_id)), 'updated_at', f.updated_at
+    ) order by f.need desc, f.updated_at desc)
+    from public.food_survey f join public.profiles p on p.user_id = f.user_id), '[]'::jsonb);
+end $$;
+
 /* ------------------------------ permissions ------------------------- */
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function
@@ -1147,7 +1192,10 @@ grant execute on function
   public.admin_gallery_delete(uuid),
   public.submit_stay_survey(text, text, boolean, text[], text),
   public.stay_answer(text, text),
-  public.admin_list_stay()
+  public.admin_list_stay(),
+  public.submit_food_survey(text, text, boolean),
+  public.food_answer(text, text),
+  public.admin_list_food()
 to authenticated;
 -- The gallery is public.
 grant execute on function public.gallery_list(), public.gallery_photo(uuid) to anon;
@@ -1157,5 +1205,7 @@ grant execute on function
   public.claim_certificates(text, text),
   public.submit_feedback(text, text, int, text, text, text, text),
   public.submit_stay_survey(text, text, boolean, text[], text),
-  public.stay_answer(text, text)
+  public.stay_answer(text, text),
+  public.submit_food_survey(text, text, boolean),
+  public.food_answer(text, text)
 to anon;

@@ -53,7 +53,7 @@ import {
   cachedProfile, cacheProfile, cachedQr, cacheQr, clearLocalSession, fetchMyStaff, type StaffInfo,
   claimCertificates, fetchCertificateTemplate, submitFeedback, type CertificateClaim, type FeedbackAnswers,
   fetchGallery, fetchGalleryPhoto, type GalleryItem,
-  stayAnswer, submitStaySurvey, type StayStatus
+  stayAnswer, submitStaySurvey, type StayStatus, foodAnswer, submitFoodSurvey, type FoodStatus
 } from './backend';
 import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
@@ -5352,6 +5352,13 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   background: linear-gradient(180deg, #fff7d6 0%, #fde047 35%, #f59e0b 75%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 18px rgba(245,158,11,.25)); }
 .fs-meals { border-top: 1px solid rgba(51,65,85,.6); }
+.fs-meal-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.fs-meal-row li { display: flex; flex-direction: column; gap: .15rem; padding: .5rem .7rem; background: rgba(250,204,21,.05); box-shadow: inset 0 0 0 1px rgba(250,204,21,.18);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+.fs-poll { margin-top: auto; padding: .85rem 1rem .9rem; background: rgba(3,7,16,.7); box-shadow: inset 0 0 0 1px rgba(250,204,21,.28);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.fs-count-tag { padding: .15rem .45rem; font-size: 9px; font-weight: 900; letter-spacing: .18em; color: #fde68a; box-shadow: inset 0 0 0 1px rgba(250,204,21,.45); white-space: nowrap; }
+.fs-choice-gold.is-on { color: #fff7d6; border-color: #facc15; background: rgba(250,204,21,.14); box-shadow: inset 0 0 0 1px rgba(250,204,21,.4); }
 .fs-meals li { display: flex; align-items: baseline; gap: .75rem; padding: .7rem 0; border-bottom: 1px solid rgba(51,65,85,.6); }
 .fs-meal { font-family: 'Archivo', sans-serif; font-stretch: 80%; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #f8fafc; }
 .fs-dots { flex: 1; border-bottom: 1px dashed rgba(148,163,184,.25); transform: translateY(-3px); }
@@ -7093,6 +7100,25 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
   const [info, setInfo] = useState('');
   const [saved, setSaved] = useState<StayStatus | null>(null);
   const [editing, setEditing] = useState(true);
+  // food survey (counting only): uses the same Optimus ID and name as the accommodation survey
+  const [foodNeed, setFoodNeed] = useState<boolean | null>(null);
+  const [foodSaved, setFoodSaved] = useState<FoodStatus | null>(null);
+  const [foodEditing, setFoodEditing] = useState(true);
+  const [foodBusy, setFoodBusy] = useState(false);
+  const [foodErr, setFoodErr] = useState('');
+  const showFood = (r: FoodStatus) => {
+    setFoodSaved(r);
+    if (r.answer) { setFoodNeed(r.answer.need); setFoodEditing(false); }
+  };
+  const sendFood = async () => {
+    const bad = (checkWho() ? 'Enter your Optimus ID and name in the accommodation survey first.' : '')
+      || (foodNeed === null ? 'Say whether you need food.' : '');
+    setFoodErr(bad);
+    if (bad) return;
+    setFoodBusy(true);
+    try { showFood(await submitFoodSurvey(who().id, who().nm, !!foodNeed)); }
+    catch (e) { setFoodErr(backendError(e)); } finally { setFoodBusy(false); }
+  };
 
   const who = () => ({ id: oid.trim().toUpperCase(), nm: name.trim().replace(/\s+/g, ' ').toUpperCase() });
   const checkWho = () => {
@@ -7111,8 +7137,9 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
     if (bad) return;
     setBusy('check');
     try {
-      const r = await stayAnswer(who().id, who().nm);
-      if (r.answer) show(r); else setInfo('No answer saved for this Optimus ID yet. Answer the question below.');
+      const [r, f] = await Promise.all([stayAnswer(who().id, who().nm), foodAnswer(who().id, who().nm)]);
+      if (f.answer) showFood(f);
+      if (r.answer) show(r); else setInfo('No accommodation answer saved for this Optimus ID yet. Answer the question below.');
     } catch (e) { setErr(backendError(e)); } finally { setBusy(''); }
   };
   const send = async (e: React.FormEvent) => {
@@ -7223,31 +7250,49 @@ function FoodStayPage({ profile }: { profile: Profile | null }) {
                 <h2 className="fs-h">Food</h2>
                 <span className="fs-only">HACKATHON ONLY</span>
               </div>
-              <div className="mt-3 grid sm:grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 items-center">
-              <div className="flex flex-col">
-                <span className="fs-price">₹100</span>
-                <span className="mt-1 text-[11px] font-mono tracking-widest text-amber-200/80 leading-relaxed">FOOD TOKENS<br />LUNCH · DINNER · BREAKFAST</span>
+              <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
+                <div className="flex flex-col">
+                  <span className="fs-price">₹100</span>
+                  <span className="mt-1 text-[11px] font-mono tracking-widest text-amber-200/80">FOOD TOKENS · PAID AT THE HACKATHON VENUE</span>
+                </div>
               </div>
-              <ul className="fs-meals">
+              {/* the three meals in one row */}
+              <ul className="fs-meal-row mt-4">
                 {HACK_MEALS.map((m) => (
                   <li key={m.meal}>
                     <span className="fs-meal">{m.meal}</span>
-                    <span className="fs-dots" aria-hidden="true" />
-                    <span className="text-xs font-mono text-slate-300 whitespace-nowrap">{m.when} · <b className="text-amber-300">{m.time}</b></span>
+                    <span className="text-[11px] font-mono text-slate-400">{m.when} · <b className="text-amber-300">{m.time}</b></span>
                   </li>
                 ))}
               </ul>
+              <p className="mt-3 text-[13px] text-slate-300 leading-snug"><b className="text-white">How it works:</b> pay ₹100 at the hackathon venue, collect your food tokens, show one at each meal.</p>
+
+              {/* Food survey: only to count how many members need food */}
+              <div className="fs-poll mt-auto">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="fs-lbl !mb-0">FOOD SURVEY</p>
+                  <span className="fs-count-tag">FOR COUNTING MEMBERS</span>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-400 leading-snug">This only counts how many members need food, so enough is arranged. You still pay ₹100 at the hackathon venue.</p>
+                {!foodEditing && foodSaved?.answer ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" role="status">
+                    <p className="text-sm text-slate-200"><span className="text-emerald-400 font-bold">✓ Counted:</span> {foodSaved.answer.need ? 'you need food (lunch, dinner, breakfast).' : 'you do not need food.'}</p>
+                    <button type="button" onClick={() => setFoodEditing(true)} className="tfb tfb-blue px-4 py-2 text-[11px] tracking-[0.2em]">CHANGE</button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
+                      {([true, false] as const).map((v) => (
+                        <button key={String(v)} type="button" aria-pressed={foodNeed === v} onClick={() => setFoodNeed(v)} className={`fs-choice fs-choice-gold ${foodNeed === v ? 'is-on' : ''}`}>
+                          {v ? 'YES, I NEED FOOD' : 'NO'}
+                        </button>
+                      ))}
+                      <button type="button" onClick={sendFood} disabled={foodBusy} className="tfb tfb-gold px-4 text-[11px] tracking-[0.2em] disabled:opacity-60">{foodBusy ? 'SAVING…' : 'SEND'}</button>
+                    </div>
+                    {foodErr && <p role="alert" className="mt-2 text-xs text-rose-300">{foodErr}</p>}
+                  </>
+                )}
               </div>
-              <p className="mt-5 fs-lbl">HOW IT WORKS</p>
-              <ol className="space-y-2.5">
-                {['Pay ₹100 at the hackathon venue.', 'Collect your food tokens.', 'Show a token at lunch, dinner and breakfast.'].map((t, i) => (
-                  <li key={t} className="flex items-start gap-3 text-sm text-slate-200">
-                    <span className="hud-num">{String(i + 1).padStart(2, '0')}</span>
-                    <span className="leading-snug pt-px">{t}</span>
-                  </li>
-                ))}
-              </ol>
-              <p className="mt-auto pt-4 text-xs text-slate-400 leading-relaxed">Only for hackathon participants. Pay ₹100 at the hackathon venue, not online, and collect your tokens there.</p>
             </div>
           </div>
         </div>

@@ -210,6 +210,14 @@ export type StayRow = {
 };
 export const adminListStay = () => rpc<StayRow[]>('admin_list_stay');
 
+// Food survey: who will take the hackathon food token (only for counting). Same ID + name check.
+export type FoodStatus = { optimus_id: string; name: string; answer: { need: boolean; updated_at: string } | null };
+export const foodAnswer = (optimusId: string, name: string) => rpc<FoodStatus>('food_answer', { p_optimus_id: optimusId, p_name: name });
+export const submitFoodSurvey = (optimusId: string, name: string, need: boolean) =>
+  rpc<FoodStatus>('submit_food_survey', { p_optimus_id: optimusId, p_name: name, p_need: need });
+export type FoodRow = { optimus_id: string; name: string; phone: string; email: string; college: string; need: boolean; passes: string[]; updated_at: string };
+export const adminListFood = () => rpc<FoodRow[]>('admin_list_food');
+
 /* ------------------------------ gallery -------------------------------- */
 // The grid loads small previews only; a photo's large version is fetched when a visitor opens it.
 export type GalleryItem = { id: string; thumb: string; caption: string; tag: string };

@@ -41,6 +41,7 @@ const TPL_KEY = 'optimus27.mock.certTemplates';
 const FB_KEY = 'optimus27.mock.feedback';
 const GAL_KEY = 'optimus27.mock.gallery';
 const STAY_KEY = 'optimus27.mock.stay';
+const FOOD_KEY = 'optimus27.mock.food';
 const readJson = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
 const titleOf = (id: string) => (id === 'quiz-fun' ? 'IPL Auction' : id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
 
@@ -213,6 +214,27 @@ export const createMock = () => {
       }
       case 'admin_list_stay':
         return ok(readJson(STAY_KEY, []));
+      // Food survey: same test participants; answers kept in this browser.
+      case 'food_answer':
+      case 'submit_food_survey': {
+        const id = String(a.p_optimus_id ?? '').trim().toUpperCase();
+        const nm = String(a.p_name ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+        if (!/^OPT27-\d{4,5}$/.test(id)) return fail('Enter a valid Optimus ID (for example OPT27-4821).');
+        const tester = TESTERS.find((t) => t.profile.optimus_id === id && t.profile.name === nm);
+        const who = tester?.profile ?? (s.profile && id === 'OPT27-1001' && nm === s.profile.name ? s.profile : null);
+        if (!who) return fail('This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.');
+        const all = readJson<Record<string, unknown>[]>(FOOD_KEY, []);
+        if (fn === 'submit_food_survey') {
+          if (a.p_need == null) return fail('Say whether you will take the food token.');
+          const passes = [...new Set((tester?.passes ?? s.passes).map((x) => x.pass))];
+          const row = { optimus_id: id, name: nm, phone: who.phone, email: who.email, college: who.college, need: !!a.p_need, passes, updated_at: new Date().toISOString() };
+          localStorage.setItem(FOOD_KEY, JSON.stringify([row, ...all.filter((r) => r.optimus_id !== id)]));
+        }
+        const mine = readJson<Record<string, unknown>[]>(FOOD_KEY, []).find((r) => r.optimus_id === id);
+        return ok({ optimus_id: id, name: nm, answer: mine ? { need: mine.need, updated_at: mine.updated_at } : null });
+      }
+      case 'admin_list_food':
+        return ok(readJson(FOOD_KEY, []));
       // Gallery: kept in this browser (previews and large versions), like the certificate designs.
       case 'gallery_list':
         return ok(readJson<Record<string, unknown>[]>(GAL_KEY, []).map(({ image: _image, ...rest }) => rest));
