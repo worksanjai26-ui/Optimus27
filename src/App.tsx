@@ -4894,7 +4894,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .cert-corner::after { content: ''; position: absolute; inset: 7px; border: inherit; border-color: rgba(34,211,238,.18); }
 .pass-deck { position: relative; display: grid; grid-template-columns: 1fr; grid-auto-rows: 1fr; gap: 1.25rem; }   /* every pass the same height */
 /* Each pass hangs on a lanyard (in its colour) with a steel clip; on phones / tablets from its own short bar */
-.pass-slot { --strap: 3rem; position: relative; min-width: 0; display: flex; flex-direction: column; padding-top: var(--strap); }
+.pass-slot { --c: #f5c518; --strap: 3rem; position: relative; min-width: 0; display: flex; flex-direction: column; padding-top: var(--strap); }
 .pass-slot > .pass-card { flex: 1; }
 .pass-slot::before { content: ''; position: absolute; top: 0; left: 18%; right: 18%; height: 9px; border-radius: 5px;
   background: linear-gradient(180deg, #cbd5e1, #64748b 45%, #1e293b); box-shadow: 0 3px 8px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.5); }
@@ -4905,7 +4905,8 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background: linear-gradient(180deg, #f1f5f9, #94a3b8 60%, #475569); box-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .pass-rail { display: none; }
 @media (min-width: 768px) { .pass-deck { grid-template-columns: 1fr 1fr; } }
-.pass-card { --c: #f5c518; position: relative; min-width: 0; cursor: pointer; padding: 1px;
+/* the pass colour (--c) is set on its hanger (.pass-slot) and inherited by the card and the strap */
+.pass-card { position: relative; min-width: 0; cursor: pointer; padding: 1px;
   background: linear-gradient(160deg, var(--c), color-mix(in srgb, var(--c) 18%, transparent) 45%, color-mix(in srgb, var(--c) 45%, transparent));
   clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
   transition: transform .45s cubic-bezier(.2,.8,.2,1), filter .35s ease; }
@@ -8313,8 +8314,10 @@ export default function App() {
       if (performance.now() < navLockUntil.current) return;
       if (page2.hidden || page2.restHidden) { setNavSection('home'); return; }
       const mid = window.innerHeight * 0.5;
-      const top = (id: string) => document.getElementById(id)?.getBoundingClientRect().top ?? Infinity;
-      setNavSection(top('passes') <= mid ? 'passes' : top('roster') <= mid ? 'leaders' : 'home');
+      const rect = (id: string) => document.getElementById(id)?.getBoundingClientRect();
+      const ps = rect('passes'), rs = rect('roster');
+      // the passes while they fill the middle of the screen; past them (timeline, FAQ …) it is the home page again
+      setNavSection(ps && ps.top <= mid && ps.bottom > mid ? 'passes' : ps && ps.bottom <= mid ? 'home' : rs && rs.top <= mid ? 'leaders' : 'home');
     };
     // at most once per frame (a transition scrolls every frame; several scroll events would each force a layout)
     let navRaf = 0;
@@ -9016,7 +9019,7 @@ export default function App() {
           </button>
 
           <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center whitespace-nowrap ml-8 2xl:ml-0 gap-[14px] 2xl:gap-[26px] text-[12px] 2xl:text-[13px] uppercase tracking-[0.12em] 2xl:tracking-[0.16em]">
-            <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage ? t.text : 'text-white'}`}>HOME</button>
+            <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage && navSection !== 'passes' ? t.text : 'text-white'}`}>HOME</button>
             {HEROES.map((h) => (
               <button
                 key={h.key}
@@ -9026,7 +9029,7 @@ export default function App() {
                 {h.name}
               </button>
             ))}
-            <button onClick={goPasses} className="transition-colors hover:text-white text-white">PASSES</button>
+            <button onClick={goPasses} className={`transition-colors hover:text-white ${!activeHero && !subPage && navSection === 'passes' ? t.text : 'text-white'}`}>PASSES</button>
             <button onClick={goFood} className={`transition-colors hover:text-white ${subPage === 'food' ? t.text : 'text-white'}`}>FOOD &amp; STAY</button>
             <button onClick={goCertificate} className={`transition-colors hover:text-white ${subPage === 'certificate' ? t.text : 'text-white'}`}>CERTIFICATE</button>
           </nav>
