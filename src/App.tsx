@@ -347,6 +347,9 @@ export const HEROES: Hero[] = [
           { label: 'Dates', value: 'Feb 5 – 6, 2027' },
           { label: 'Format', value: 'Screening → Build → Demo' },
           { label: 'Support', value: 'Mentors all night' },
+          { label: 'Meals', value: '3 meals · Lunch, dinner, breakfast' },
+          { label: 'Refreshments', value: 'Day & night' },
+          { label: 'Wi-Fi', value: 'Provided' },
           { label: 'Prize winners', value: 'Internship opportunities' }
         ],
         desc: 'The national-level flagship of OPTIMUS \'27. Pick a domain track and take an idea to a working product in 24 non-stop hours — mentors are on the floor through the night, checkpoints keep every team on course, and the best builds face the jury in a final live demo and pitch.',
@@ -1045,7 +1048,7 @@ export const PASSES: FestPass[] = [   // listed by price: ₹499 · ₹499 · �
   {
     id: 'hackathon', name: 'HACKATHON PASS', price: 499, theme: 'amber', badge: 'FLAGSHIP',
     blurb: 'Entry to the 24-hour Bumblebee Hackathon for your whole team.',
-    perks: ['24-hour flagship hackathon', 'Teams of 3 – 4 members with a mentor', '₹499 for each team member'],
+    perks: ['24-hour hackathon · teams of 3 – 4 with a mentor', 'Lunch, dinner & breakfast', 'Refreshments day & night · Wi-Fi', '₹499 for each team member'],
     valid: 'FEB 5 – 6 · 24 HOURS', team: { min: 3, max: 4 }, hackathon: true
   },
   {
@@ -7181,8 +7184,8 @@ function FaqSection() {
       a: <>Your phone with My Pass, and a laptop for the hackathon and the workshops. Hackathon teams bring their own laptops and dev kits; poster presenters bring a printed copy of their poster.</>
     },
     {
-      q: 'Is food provided during the hackathon?',
-      a: <>Yes: lunch, dinner and breakfast are part of the 24-hour hackathon schedule. The full hour-by-hour plan is in the Timeline section.</>
+      q: 'Are food and Wi-Fi provided during the hackathon?',
+      a: <>Yes: lunch, dinner and breakfast are part of the 24-hour hackathon schedule, with refreshments through the day and night, and Wi-Fi is provided. The full hour-by-hour plan is in the Timeline section.</>
     },
     {
       q: 'When and where is it, and how do I get there?',
