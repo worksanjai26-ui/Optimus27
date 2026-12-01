@@ -1536,6 +1536,10 @@ const tfDrive = { on: false };
    every kind of user scrolling (touchpad, wheel, touch, keys) while still letting the glide move the page with
    scrollTo. Set inline on <html> only: cheap, and separate from the popups' lock on <body>. */
 const scrollLock = new Set<string>();
+// Whether the hero <-> techno-fest switch glides (1 s animation) or jumps: it jumps on phones and tablets (touch
+// screens up to 1024 px, any screen under 768 px) and for reduced motion.
+const switchGlides = () => !window.matchMedia(
+  '(prefers-reduced-motion: reduce), (max-width: 767px), (pointer: coarse) and (max-width: 1024px)').matches;
 const lockUserScroll = (why: string, on: boolean) => {
   if (on) scrollLock.add(why); else scrollLock.delete(why);
   document.documentElement.style.overflow = scrollLock.size ? 'hidden' : '';
@@ -4405,6 +4409,11 @@ const MOTION_CSS = `
 /* the venue line under the time in the Time & venue box */
 .hud-place { margin-top: .55rem; display: flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 600; color: #cbd5e1; }
 .hud-place svg { color: #67e8f9; }
+/* a leader page's event details wait for the transformation sequence, then fade up */
+.intro-wait { visibility: hidden; opacity: 0; }
+.intro-show { animation: introShow .6s ease-out both; }
+@keyframes introShow { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .intro-show { animation: none; } }
 .hud-sub { font-family: 'IBM Plex Sans', ui-sans-serif, sans-serif; font-size: .68rem; font-weight: 700; letter-spacing: .14em;
   text-transform: uppercase; color: #fcd34d; }
 .hud-title { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; line-height: .95; text-transform: uppercase; letter-spacing: .01em; color: #fff; }
@@ -8366,6 +8375,14 @@ export default function App() {
   const idT = !profile && !registerSuccess && active ? THEME[active.theme] : pt;
   // Content waits for the armour to lock in on a first visit; otherwise it just eases in.
   const introPlaying = !!intro && !!active && intro.key === active.key;
+  // While a leader's transformation sequence plays, the page stays put (no scrolling ahead) and the event details
+  // below wait; they come in once the leader is assembled.
+  useEffect(() => {
+    if (!introPlaying) return;
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    lockUserScroll('intro', true);
+    return () => lockUserScroll('intro', false);
+  }, [introPlaying]);
   const introDelay = (extra: number) => `${(introPlaying ? 3.6 : 0.05) + extra}s`;
   const t = THEME[active ? active.theme : 'amber'];
 
@@ -8435,7 +8452,8 @@ export default function App() {
   // arena dims, the headline assembles). Only reduced-motion users jump straight there.
   const explore = useCallback(() => {
     if (homePhaseRef.current !== 'hero') return;   // never while a switch is already running
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Phones and tablets switch at once: the glide lagged there and made scrolling back up stick.
+    const reduce = !switchGlides();
     if (reduce) {
       snapTop.current = true;
       setHomePhase('explored');
@@ -8531,8 +8549,9 @@ export default function App() {
     window.addEventListener('touchmove', block, { passive: false });
     lockUserScroll('switch', true);   // a touchpad swipe can't be cancelled event by event: lock scrolling itself
     let raf = 0;
-    const t0 = performance.now();
+    let t0 = 0;
     const step = (now: number) => {
+      if (!t0) t0 = now;
       const k = Math.min(1, (now - t0) / D);
       const e = ease(k);
       window.scrollTo({ top: target * e, behavior: 'instant' as ScrollBehavior });
@@ -8553,7 +8572,10 @@ export default function App() {
     // The arena is covered by the rising section anyway, so the 3D holds its frame for this second and all
     // the frame time goes to the page moving.
     sceneGate.glide = true;
-    raf = requestAnimationFrame(step);
+    // The techno-fest page was skipped while the hero was up; its first frame draws the whole full-screen section,
+    // which on a big monitor (twice a laptop's pixels) took long enough to make the start of the glide jump. So
+    // that frame is drawn first, with nothing moving yet, and the glide's clock starts on the frame after it.
+    raf = requestAnimationFrame(() => { raf = requestAnimationFrame(step); });
     return () => {
       cancelAnimationFrame(raf);
       tfDrive.on = false;
@@ -8623,8 +8645,8 @@ export default function App() {
     const atTop = () => window.scrollY <= 2;
     const back = () => {
       if (modalOpenRef.current || sceneGate.gliding || performance.now() - exploredSince.current < 900) return;
-      // The reverse of EXPLORE (see the 'closing' effect), unless the user prefers less motion.
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { goHomeRef.current(); return; }
+      // The reverse of EXPLORE (see the 'closing' effect); phones / tablets and reduced motion switch at once.
+      if (!switchGlides()) { goHomeRef.current(); return; }
       tfDrive.on = true;
       setHomePhase('closing');
     };
@@ -9598,7 +9620,7 @@ export default function App() {
 
             {/* The briefing: every detail of the event, right on the page. With several events, the choices run
                 down the left of the briefing (day order), so switching never needs a scroll back up. */}
-            <div id="briefing" className="brief-sec relative scroll-mt-20">
+            <div id="briefing" className={`brief-sec relative scroll-mt-20 ${introPlaying ? 'intro-wait' : 'intro-show'}`}>
               <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-10 lg:pt-16 pb-28 lg:pb-6">
                 <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-5" style={{ ['--c' as string]: CURSOR_HEX[active.theme] } as React.CSSProperties}>
                   <span className="pass-hatch shrink-0 hidden sm:block" style={{ ['--c' as string]: CURSOR_HEX[active.theme] }} aria-hidden="true" />
