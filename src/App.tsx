@@ -5162,9 +5162,9 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
    width (cqi), not the screen's: the longest word (HACKATHON) always fits, at any screen size. */
 .tl-head, .sec-col { container-type: inline-size; }
 /* prize section: the internship note under the hackathon podium */
-.intern-title { font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase; letter-spacing: .02em;
+.intern-title { font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase; letter-spacing: .02em; word-spacing: .2em;
   font-size: clamp(1.6rem, 3.4vw, 2.3rem); line-height: 1; color: #f8fafc; }
-.intern-sub { margin-top: .3rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase; letter-spacing: .02em;
+.intern-sub { margin-top: .3rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase; letter-spacing: .02em; word-spacing: .2em;
   font-size: clamp(1.15rem, 2.4vw, 1.6rem); line-height: 1.05;
   background: linear-gradient(180deg, #fde68a 0%, #f59e0b 60%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 /* Gallery: chamfered frames with a gold edge on the page's dark; the first photo is the feature */
@@ -9139,7 +9139,7 @@ export default function App() {
                 <div className="sm:absolute sm:inset-x-0 sm:top-[calc(54.3vh-5rem)] sm:-translate-y-1/2">
                   {/* Organising department */}
                   {/* Two lines at the old tagline's size, so it reads clearly and stays inside the ring */}
-                  <p className="font-extrabold tracking-widest text-white max-w-3xl mx-auto uppercase leading-snug" style={{ fontSize: 'clamp(0.72rem, min(1.6vh, 3.2vw), 0.98rem)', textShadow: '0 2px 14px rgba(0,0,0,.7)' }}>
+                  <p className="font-extrabold tracking-widest text-white max-w-3xl mx-auto uppercase leading-snug" style={{ fontSize: 'clamp(0.8rem, min(2.15vh, 3.4vw), 1.3rem)', textShadow: '0 2px 14px rgba(0,0,0,.7)' }}>
                     <span className="block text-[0.82em] tracking-[0.3em] text-slate-200">Department of</span>
                     <span className="block">Computer Science and Engineering</span>
                   </p>
