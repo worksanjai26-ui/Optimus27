@@ -303,6 +303,7 @@ export type EventItem = {
   team: string; prize: string;
   desc: string; rules: string[]; placeholder?: boolean;
   coordinators?: Contact[];   // student coordinators of this event (hackathon 4, others 2), set from the admin panel
+  venue?: string;             // where it runs, set from the admin panel; until then the site says it is to be announced
   split?: number[];       // 1st / 2nd / 3rd prize, in rupees
   extra?: { label: string; value: string }[];   // more facts (duration, format …)
 };
@@ -629,6 +630,14 @@ const TIME_BY_KIND: Record<EventKind, { value: string; sub: string }> = {
   hackathon: { value: '10:00 AM', sub: 'Feb 5 to 11 AM Feb 6' }
 };
 const TIME_LABEL = (id: string) => { const s = EVENT_SCHEDULE[id]; return s ? TIME_BY_KIND[s.kind] : null; };
+// Where an event runs: the venue set in the admin panel ("Hall · Block" shows the block underneath), or a note
+// that it is coming.
+const venueFact = (ev: EventItem): { label: string; value: string; sub?: string } => {
+  const v = typeof ev.venue === 'string' ? ev.venue.trim() : '';
+  if (!v) return { label: 'Venue', value: 'To be announced', sub: 'Updated soon' };
+  const [value, ...rest] = v.split(' · ');
+  return { label: 'Venue', value, ...(rest.length ? { sub: rest.join(' · ') } : {}) };
+};
 // The facts of an event, as label / value / sub: its day, time, team size and any extra facts (duration, format …).
 const eventFacts = (ev: EventItem) => {
   const day = DAY_LABEL(ev.id);
@@ -636,6 +645,7 @@ const eventFacts = (ev: EventItem) => {
   return [
     ...(day ? [{ label: 'Day', ...day }] : []),
     ...(time ? [{ label: 'Time', ...time }] : []),
+    venueFact(ev),
     { label: 'Team', ...splitFact(ev.team) },
     ...(ev.extra ?? []).filter((f) => f.label !== 'Dates' && f.label !== 'Day').map((f) => ({ label: f.label, ...splitFact(f.value) }))
   ];
@@ -901,7 +911,7 @@ function ArenaIntel({ hero, events, onPick }: { hero: Hero; events: EventItem[];
 }
 
 // Event fields the admin panel may override (see adminData.ts).
-export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder', 'coordinators'] as const;
+export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder', 'coordinators', 'venue'] as const;
 
 /* Coordinators: student coordinators per event (4 for the hackathon, 2 for the others) (stored with the event's edits), and the overall
    student (3) and faculty (2) coordinators for the whole fest, shown on the main page. Set from the admin
@@ -5252,17 +5262,32 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   radial-gradient(ellipse 90% 60% at 50% 75%, rgba(34,211,238,.05), transparent 70%), linear-gradient(180deg, #03050b, #060a14 35%, #03050b); }
 .pv2-grid { background-image: linear-gradient(rgba(148,163,184,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.06) 1px, transparent 1px);
   background-size: 56px 56px; -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 80%); mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 80%); }
-.pv2-dial { opacity: .9; }
-.pv2-dial-outer { transform-origin: 200px 200px; animation: pv2Turn 90s linear infinite; }
-@keyframes pv2Turn { to { transform: rotate(360deg); } }
+.pv2-door { top: 0; bottom: 18%; width: clamp(70px, 17vw, 300px);
+  background: repeating-linear-gradient(180deg, rgba(148,163,184,.07) 0 1px, transparent 1px 64px),
+    linear-gradient(90deg, rgba(30,41,59,.55), rgba(15,23,42,.35));
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 22%, #000 70%, transparent); mask-image: linear-gradient(180deg, transparent, #000 22%, #000 70%, transparent); }
+.pv2-door::after { content: ''; position: absolute; top: 0; bottom: 0; width: 14px;
+  background: repeating-linear-gradient(-45deg, rgba(250,204,21,.28) 0 8px, rgba(0,0,0,.0) 8px 16px); }
+.pv2-door-l { left: 0; clip-path: polygon(0 0, 100% 0, 100% 38%, 82% 46%, 82% 100%, 0 100%); }
+.pv2-door-l::after { right: 0; clip-path: polygon(0 0, 100% 0, 100% 38%, 0 46%); }
+.pv2-door-r { right: 0; transform: scaleX(-1); clip-path: polygon(0 0, 100% 0, 100% 38%, 82% 46%, 82% 100%, 0 100%); }
+.pv2-door-r::after { right: 0; clip-path: polygon(0 0, 100% 0, 100% 38%, 0 46%); }
+.pv2-lasers { top: 96px; height: 250px; }
+.pv2-lasers i { position: absolute; left: clamp(70px, 17vw, 300px); right: clamp(70px, 17vw, 300px); height: 1px;
+  top: calc(var(--k) * 32%); background: linear-gradient(90deg, rgba(251,146,60,.55), rgba(251,146,60,.12) 20%, rgba(251,146,60,.12) 80%, rgba(251,146,60,.55));
+  box-shadow: 0 0 6px rgba(251,146,60,.25); animation: pv2Wire 4.8s ease-in-out infinite; animation-delay: calc(var(--k) * -1.2s); }
+@keyframes pv2Wire { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+.pv2-code { top: 70px; width: min(84vw, 720px); height: clamp(120px, 22vw, 210px); opacity: .07;
+  background: repeating-linear-gradient(90deg, #facc15 0 3px, transparent 3px 7px, #facc15 7px 8px, transparent 8px 13px, #facc15 13px 18px, transparent 18px 21px, #facc15 21px 22px, transparent 22px 29px);
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 35%, transparent 100%); mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 35%, transparent 100%); }
 .pv2-scan i { position: absolute; left: 0; right: 0; top: 0; height: 2px;
   background: linear-gradient(90deg, transparent, rgba(34,211,238,.55) 30%, rgba(165,243,252,.8) 50%, rgba(34,211,238,.55) 70%, transparent);
   box-shadow: 0 0 18px 2px rgba(34,211,238,.25); }
 .pv2-scan { animation: pv2Scan 7s cubic-bezier(.45,0,.55,1) infinite; }
 @keyframes pv2Scan { 0% { transform: translateY(0); opacity: 0; } 8% { opacity: .8; } 85% { opacity: .8; } 100% { transform: translateY(100%); opacity: 0; } }
-.tier-low .pv2-dial-outer, .tier-low .pv2-scan { animation: none; }
+.tier-low .pv2-lasers i, .tier-low .pv2-scan { animation: none; }
 .tier-low .pv2-scan { display: none; }
-@media (prefers-reduced-motion: reduce) { .pv2-dial-outer, .pv2-scan { animation: none; } .pv2-scan { display: none; } .jump-in { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pv2-lasers i, .pv2-scan { animation: none; } .pv2-scan { display: none; } .jump-in { animation: none; } }
 
 /* FAQ ("Intel briefing"): dark steel with a faint hex grid; chamfered panels that open with a cyan edge */
 .faq-bg { background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
@@ -9040,27 +9065,19 @@ export default function App() {
                 Cybertronian access keys: overlapping cut-corner cards, the one you point at slides
                 up out of the deck. Phones and tablets get a plain grid. */}
             <section id="passes" className="relative scroll-mt-20 overflow-hidden">
-              {/* Access vault: the passes' own backdrop (the 3D arena belongs to the home page only) — dark
-                  steel, a blueprint grid, a vault-door dial behind the heading, a security scan line sweeping
-                  down and hazard markings along the top edge */}
+              {/* Access checkpoint: the passes' own backdrop (the 3D arena belongs to the home page only) — dark
+                  steel, a blueprint grid, blast doors standing open at the sides with laser tripwires between
+                  them, a faded access-key barcode behind the heading and a security scan line sweeping down */}
               <div className="pv2-bg absolute inset-0 pointer-events-none" aria-hidden="true">
                 <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-[#03050b] to-transparent" />
                 <div className="pv2-grid absolute inset-0" />
-                <svg className="pv2-dial absolute left-1/2 top-[3%] -translate-x-1/2 w-[min(92vw,760px)] h-auto" viewBox="0 0 400 400">
-                  <g className="pv2-dial-outer">
-                    <circle cx="200" cy="200" r="190" fill="none" stroke="rgba(250,204,21,.22)" strokeWidth="1.5" strokeDasharray="2 10" />
-                    {Array.from({ length: 24 }, (_, k) => (
-                      <rect key={k} x="197" y="6" width="6" height="18" rx="1" fill="rgba(250,204,21,.16)" transform={`rotate(${k * 15} 200 200)`} />
-                    ))}
-                  </g>
-                  <circle cx="200" cy="200" r="160" fill="none" stroke="rgba(34,211,238,.16)" strokeWidth="1" />
-                  <circle cx="200" cy="200" r="124" fill="none" stroke="rgba(148,163,184,.12)" strokeWidth="10" />
-                  <circle cx="200" cy="200" r="124" fill="none" stroke="rgba(250,204,21,.18)" strokeWidth="1" strokeDasharray="40 14" />
-                  <polygon points="200,128 262,164 262,236 200,272 138,236 138,164" fill="none" stroke="rgba(34,211,238,.18)" strokeWidth="1.2" />
-                  {[0, 60, 120, 180, 240, 300].map((a) => (
-                    <line key={a} x1="200" y1="88" x2="200" y2="122" stroke="rgba(250,204,21,.2)" strokeWidth="2" transform={`rotate(${a} 200 200)`} />
-                  ))}
-                </svg>
+                {/* blast doors at the sides, laser tripwires across the gap, an access-key barcode behind the heading */}
+                <div className="pv2-door pv2-door-l absolute" />
+                <div className="pv2-door pv2-door-r absolute" />
+                <div className="pv2-lasers absolute inset-x-0">
+                  {[0, 1, 2, 3].map((k) => <i key={k} style={{ ['--k' as string]: k }} />)}
+                </div>
+                <div className="pv2-code absolute left-1/2 -translate-x-1/2" />
                 <div className="pv2-scan absolute inset-0"><i /></div>
                 <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-[#03050b]" />
               </div>

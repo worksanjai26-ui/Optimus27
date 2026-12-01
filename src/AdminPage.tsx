@@ -279,7 +279,7 @@ function RegistrationsTab() {
 }
 
 /* ============================== EVENTS ============================ */
-type EventDraft = { title: string; tag: string; team: string; prize: string; desc: string; rules: string; placeholder: boolean; coordinators: Contact[] };
+type EventDraft = { title: string; tag: string; team: string; prize: string; desc: string; rules: string; placeholder: boolean; venue: string; coordinators: Contact[] };
 
 /** `n` rows for the form: the saved contacts, then blank rows. */
 const contactRows = (saved: unknown, n: number): Contact[] => {
@@ -328,7 +328,7 @@ function ContactRows({ rows, onChange, prefix, idBase, withRole = false, rolePla
 }
 const toDraft = (ev: EventItem): EventDraft => ({
   title: ev.title, tag: ev.tag, team: ev.team, prize: ev.prize, desc: ev.desc,
-  rules: ev.rules.join('\n'), placeholder: !!ev.placeholder,
+  rules: ev.rules.join('\n'), placeholder: !!ev.placeholder, venue: ev.venue ?? '',
   coordinators: contactRows(ev.coordinators, eventCoordinatorLimit(ev.id))
 });
 
@@ -343,11 +343,12 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
     const data: Record<string, unknown> = {
       ...draft,
       rules: draft.rules.split('\n').map((s) => s.trim()).filter(Boolean),
+      venue: draft.venue.trim(),
       coordinators: cleanContacts(draft.coordinators, eventCoordinatorLimit(ev.id))
     };
     // Store only the fields that differ from the built-in data, so later code changes still show through.
     for (const f of EDITABLE_EVENT_FIELDS) {
-      const base = f === 'placeholder' ? !!ev.placeholder : f === 'coordinators' ? ev.coordinators ?? [] : ev[f];
+      const base = f === 'placeholder' ? !!ev.placeholder : f === 'coordinators' ? ev.coordinators ?? [] : f === 'venue' ? ev.venue ?? '' : ev[f];
       if (JSON.stringify(data[f]) === JSON.stringify(base)) delete data[f];
     }
     try {
@@ -382,6 +383,10 @@ function EventEditor({ ev, override, onSaved }: { ev: EventItem; override?: Reco
           <input type="checkbox" checked={draft.placeholder} onChange={(e) => set('placeholder', e.target.checked)} />
           Placeholder (not yet confirmed)
         </label>
+        <div className="sm:col-span-2">
+          <label className={label}>VENUE</label>
+          <input value={draft.venue} onChange={(e) => set('venue', e.target.value)} maxLength={80} placeholder="e.g. Anna Centenary Auditorium · Block A   (leave empty: the site says To be announced)" className={input} />
+        </div>
         <div className="sm:col-span-2"><label className={label}>DESCRIPTION</label><textarea rows={3} value={draft.desc} onChange={(e) => set('desc', e.target.value)} className={input} /></div>
         <div className="sm:col-span-2"><label className={label}>RULES (ONE PER LINE)</label><textarea rows={3} value={draft.rules} onChange={(e) => set('rules', e.target.value)} className={input} /></div>
         <fieldset className="sm:col-span-2 p-3 rounded-lg border border-slate-800 space-y-2">
