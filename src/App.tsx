@@ -4398,24 +4398,6 @@ const MOTION_CSS = `
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 .ft-mark-b { background: linear-gradient(180deg, #fde68a 0%, #f59e0b 45%, rgba(180,83,9,.35) 78%, rgba(15,23,42,0) 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent; }
-/* The footer's T: the same silver as the word, but every 6 s it spins once on its stem like a Transformer turning
-   while a gold light sweeps across it, then settles. Transform and one letter's background only, so it stays cheap. */
-.ft-t { display: inline-block; transform-origin: 50% 55%;
-  background-image:
-    linear-gradient(105deg, transparent 38%, rgba(253,230,138,.95) 47%, #facc15 50%, rgba(253,230,138,.95) 53%, transparent 62%),
-    linear-gradient(180deg, #f8fafc 0%, #cbd5e1 40%, rgba(100,116,139,.35) 78%, rgba(15,23,42,0) 100%);
-  background-size: 320% 100%, 100% 100%; background-repeat: no-repeat; background-position: 160% 0, 0 0;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: ftTurn 4s cubic-bezier(.55,0,.25,1) infinite; }
-@keyframes ftTurn {
-  0%, 45% { transform: perspective(700px) rotateY(0deg) scale(1); background-position: 160% 0, 0 0; filter: none; }
-  60% { transform: perspective(700px) rotateY(180deg) scale(1.1); filter: drop-shadow(0 0 24px rgba(250,204,21,.6)); }
-  75% { transform: perspective(700px) rotateY(360deg) scale(1); background-position: -60% 0, 0 0; filter: drop-shadow(0 0 12px rgba(250,204,21,.35)); }
-  90%, 100% { transform: perspective(700px) rotateY(360deg) scale(1); background-position: -60% 0, 0 0; filter: none; }
-}
-/* Reduced motion (e.g. Windows "Animation effects" off): no spin, but the gold light still sweeps across the T */
-@keyframes ftSweep { 0%, 45% { background-position: 160% 0, 0 0; } 80%, 100% { background-position: -60% 0, 0 0; } }
-@media (prefers-reduced-motion: reduce) { .ft-t { animation: ftSweep 4s ease-in-out infinite; } }
 /* The footer's apostrophe is an idea bulb, drawn: glass, filament and screw base. Every 5 s it flickers twice like a
    bulb catching, then lights gold with a white-hot filament, a halo and rays, holds, and switches off again. */
 .ft-bulb { position: relative; display: inline-block; vertical-align: top; width: .42em; height: .62em; margin: .02em .02em 0 -.02em; isolation: isolate; }
@@ -9908,7 +9890,7 @@ export default function App() {
 
           {/* The name, as big as the page is wide: brushed silver fading into the dark, '27 in gold */}
           <div className="ft-mark mt-14 sm:mt-16 select-none" aria-hidden="true">
-            <span className="ft-mark-a">OP</span><span className="ft-t">T</span><span className="ft-mark-a">IMUS</span> <span className="ft-bulb"><svg viewBox="-12 -12 64 76" className="ft-bulb-svg">
+            <span className="ft-mark-a">OPTIMUS</span> <span className="ft-bulb"><svg viewBox="-12 -12 64 76" className="ft-bulb-svg">
               <g className="fb-rays" strokeLinecap="round">
                 {[-160, -125, -90, -55, -20].map((a) => {
                   const r = (a * Math.PI) / 180;
