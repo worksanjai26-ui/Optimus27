@@ -114,11 +114,6 @@
       #splash .sp-read b { display: block; font-stretch: 62%; font-weight: 900; font-size: clamp(28px, 7.5vmin, 42px); color: #f8fafc; letter-spacing: .04em;
         font-variant-numeric: tabular-nums; }
       #splash .sp-read span { display: block; margin-top: 4px; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 9px; letter-spacing: .28em; margin-right: -.28em; color: #67e8f9; }
-      /* the name, flanked by armour hatching */
-      #splash .sp-word { display: flex; align-items: center; gap: .5em; font-family: 'Archivo', 'Arial Narrow', sans-serif; font-stretch: 62%; font-weight: 900;
-        font-size: clamp(26px, 6.2vmin, 42px); letter-spacing: .16em; line-height: 1; color: #e2e8f0; opacity: 0; animation: spRise .6s ease .6s forwards; }
-      #splash .sp-word b { color: #facc15; font-weight: 900; margin-right: -.16em; }
-      #splash .sp-word i { width: 1.1em; height: .42em; background: repeating-linear-gradient(-55deg, #facc15 0 3px, transparent 3px 7px); opacity: .8; }
       /* plain status line under the gauge: quiet text, no box */
       #splash .sp-status { font-family: Inter, system-ui, sans-serif; font-size: 12px; font-weight: 500; letter-spacing: .04em;
         color: #8391a7; min-height: 1.3em; text-align: center; }
@@ -142,7 +137,7 @@
       @keyframes spNeedle { from { transform: rotate(-120deg); } to { transform: rotate(106deg); } }
       @media (prefers-reduced-motion: reduce) {
         #splash .sp-lane i, #splash .sp-post { animation: none; }
-        #splash .sp-dial, #splash .sp-read, #splash .sp-mode, #splash .sp-word, #splash .sp-beam { animation-duration: .01s; animation-delay: 0s; }
+        #splash .sp-dial, #splash .sp-read, #splash .sp-mode, #splash .sp-beam { animation-duration: .01s; animation-delay: 0s; }
       }
     </style>
     <div id="splash" role="status" aria-label="Loading OPTIMUS '27">
@@ -240,7 +235,6 @@
           <div class="sp-mode" id="sp-mode">VEHICLE MODE</div>
           <div class="sp-read"><b id="sp-pct">000</b><span id="sp-energon">KM/H · ENERGON 0%</span></div>
         </div>
-        <div class="sp-word"><i aria-hidden="true"></i>OPTIMUS <b>'27</b><i aria-hidden="true"></i></div>
         <div class="sp-status" id="sp-status">Loading</div>
       </div>
     </div>
