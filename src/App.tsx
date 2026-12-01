@@ -5893,7 +5893,7 @@ function CertBackdrop() {
 function CertFrame({ children }: { children: React.ReactNode }) {
   const signature = (d: string, role: string) => (
     <div className="flex-1 min-w-0 max-w-[13rem] text-center">
-      <svg viewBox="0 0 200 40" className="w-full h-8 sm:h-10" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 200 40" className="w-full h-8 sm:h-10 lg:h-7" fill="none" aria-hidden="true">
         <path d={d} stroke="rgba(165,243,252,.75)" strokeWidth="1.8" strokeLinecap="round" />
       </svg>
       <div className="h-px bg-cyan-300/50" />
@@ -5901,19 +5901,19 @@ function CertFrame({ children }: { children: React.ReactNode }) {
     </div>
   );
   return (
-    <div className="cert-plate relative mt-6">
-      <div className="cert-plate-in relative overflow-hidden px-5 sm:px-12 lg:px-16 pt-10 sm:pt-12 pb-8 sm:pb-10">
+    <div className="cert-plate relative mt-6 lg:mt-0">
+      <div className="cert-plate-in relative overflow-hidden px-5 sm:px-12 lg:px-16 pt-10 sm:pt-12 lg:pt-7 pb-8 sm:pb-10 lg:pb-5">
         {['top-3 left-3 border-t-2 border-l-2', 'top-3 right-3 border-t-2 border-r-2', 'bottom-3 left-3 border-b-2 border-l-2', 'bottom-3 right-3 border-b-2 border-r-2'].map((c) => (
           <span key={c} className={`absolute w-8 h-8 sm:w-12 sm:h-12 border-amber-400/70 pointer-events-none ${c}`} aria-hidden="true" />
         ))}
         <span className="cert-scan" aria-hidden="true" />
         <div className="relative">{children}</div>
         {/* Signatures and the seal, like the foot of a printed certificate */}
-        <div className="cert-in relative mt-8 sm:mt-10 flex items-end justify-between gap-3 sm:gap-8" style={{ animationDelay: '.7s' }} aria-hidden="true">
+        <div className="cert-in relative mt-8 sm:mt-10 lg:mt-5 flex items-end justify-between gap-3 sm:gap-8" style={{ animationDelay: '.7s' }} aria-hidden="true">
           {signature('M10 30 C30 8 45 34 62 18 S92 10 104 24 S140 28 150 14 S180 20 190 26', 'FEST CONVENOR')}
-          <div className="relative shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full border-2 border-amber-400/70 flex items-center justify-center">
+          <div className="relative shrink-0 w-20 h-20 sm:w-24 sm:h-24 lg:w-16 lg:h-16 rounded-full border-2 border-amber-400/70 flex items-center justify-center">
             <span className="absolute inset-1.5 rounded-full border border-dashed border-amber-300/50" />
-            <img src={BASE + 'assets/logo-hd.webp'} alt="" className="w-11 h-11 sm:w-14 sm:h-14 object-contain opacity-80" />
+            <img src={BASE + 'assets/logo-hd.webp'} alt="" className="w-11 h-11 sm:w-14 sm:h-14 lg:w-10 lg:h-10 object-contain opacity-80" />
           </div>
           {signature('M12 26 C26 12 40 30 56 20 S80 6 98 22 C110 32 128 10 146 20 S176 28 188 16', 'PRINCIPAL · KPRIET')}
         </div>
@@ -6131,18 +6131,18 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
   }
 
   return (
-    <section className="min-h-[calc(100vh-5rem)] px-4 sm:px-6 lg:px-8 pt-8 pb-28 sm:py-14 max-w-5xl mx-auto">
+    <section className="min-h-[calc(100vh-5rem)] px-4 sm:px-6 lg:px-8 pt-8 pb-28 sm:py-14 lg:py-2 lg:min-h-[calc(100dvh-5rem)] lg:flex lg:flex-col lg:justify-center max-w-5xl mx-auto">
       <CertBackdrop />
 
       <CertFrame>
-      <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10 space-y-3">
+      <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10 lg:mb-5 space-y-3 lg:space-y-2">
         {/* same label as FEST PASSES: gold hazard hatches either side */}
         <div className="cert-in inline-flex items-center gap-3 sm:gap-4" style={{ animationDelay: '.32s' }}>
           <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
           <span className="lead-label text-xs sm:text-sm">Participation certificate</span>
           <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
         </div>
-        <h1 className="cert-in text-4xl sm:text-6xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-cyan-400" style={{ animationDelay: '.4s' }}>
+        <h1 className="cert-in text-4xl sm:text-6xl lg:text-5xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-cyan-400" style={{ animationDelay: '.4s' }}>
           {pending ? 'Quick Feedback' : 'Get Your Certificate'}
         </h1>
         <p className="cert-in text-slate-300 text-sm sm:text-base" style={{ animationDelay: '.48s' }}>
@@ -6222,7 +6222,8 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
         </button>
       </form>
       ) : (
-      <form onSubmit={submit} noValidate className="cert-in max-w-xl mx-auto rounded-3xl tf-plate bg-slate-950/85 border border-cyan-400/30 shadow-[0_30px_80px_-30px_rgba(34,211,238,.35)] p-6 sm:p-8 space-y-5" style={{ animationDelay: '.56s' }}>
+      <form onSubmit={submit} noValidate className="cert-in max-w-xl lg:max-w-2xl mx-auto rounded-3xl tf-plate bg-slate-950/85 border border-cyan-400/30 shadow-[0_30px_80px_-30px_rgba(34,211,238,.35)] p-6 sm:p-8 lg:p-5 space-y-5 lg:space-y-4" style={{ animationDelay: '.56s' }}>
+        <div className="grid gap-5 lg:gap-4 lg:grid-cols-2">
         <div>
           <label htmlFor="cert-id" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">OPTIMUS ID</label>
           <input
@@ -6249,25 +6250,26 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm tracking-wide focus:outline-none focus:border-cyan-400"
           />
         </div>
+        </div>
         <button
           type="submit"
           disabled={busy}
-          className="w-full py-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 hover:from-amber-300 hover:to-yellow-400 text-black text-xs font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-60"
+          className="tfb tfb-gold w-full py-4 lg:py-3.5 text-xs tracking-[0.2em] disabled:opacity-60"
         >
           <Award className="w-4 h-4" /> {busy ? 'CREATING CERTIFICATES…' : 'GET CERTIFICATE'}
         </button>
         {notice === 'locked' && (
-          <div role="status" className="rounded-2xl tf-plate tf-plate-sm border border-amber-500/40 bg-amber-500/10 px-5 py-4 text-center space-y-1.5">
+          <div role="status" className="rounded-2xl tf-plate tf-plate-sm border border-amber-500/40 bg-amber-500/10 px-5 py-4 lg:py-2.5 text-center space-y-1.5 lg:space-y-1">
             <p className="text-sm font-black tracking-widest text-amber-300">CERTIFICATES OPEN AFTER THE EVENT</p>
-            <p className="text-sm text-slate-300">
+            <p className="text-sm lg:text-xs text-slate-300">
               Participate in OPTIMUS '27 on Feb 5 – 6, 2027, then come back here after the fest to get your certificate.
             </p>
           </div>
         )}
         {notice === 'none' && (
-          <div role="status" className="rounded-2xl tf-plate tf-plate-sm border border-rose-500/40 bg-rose-500/10 px-5 py-4 text-center space-y-1.5">
+          <div role="status" className="rounded-2xl tf-plate tf-plate-sm border border-rose-500/40 bg-rose-500/10 px-5 py-4 lg:py-2.5 text-center space-y-1.5 lg:space-y-1">
             <p className="text-sm font-black tracking-widest text-rose-300">{BACKEND_ENABLED ? 'NO PASS FOUND' : 'NO ATTENDANCE FOUND'}</p>
-            <p className="text-sm text-slate-300">
+            <p className="text-sm lg:text-xs text-slate-300">
               {BACKEND_ENABLED
                 ? 'This Optimus ID has no registered pass, so there are no certificates. Contact the organisers if this looks wrong.'
                 : 'Certificates are issued only for events where your QR was scanned. Contact the organisers if this looks wrong.'}
