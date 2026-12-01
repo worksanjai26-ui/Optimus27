@@ -8091,16 +8091,21 @@ export default function App() {
   const [sceneReady, setSceneReady] = useState(false);
   const [assetsReady, setAssetsReady] = useState(false);
   const gateReady = logoReady && sceneReady && assetsReady;
-  // Opened from "← SITE" or Back from the scanner / admin panel: straight onto the home page, no loading cover
-  // (the arena fades in behind the home page as it builds).
-  const [coverUp, setCoverUp] = useState(false);
+  // Opened from "← SITE" or Back from the scanner / admin panel: no loading screen, but the 3D arena takes a moment to
+  // build, so a short cover (insignia and a light bar) hides the bare page until it is ready. At least 0.5 s so it
+  // never flashes, at most 3 s.
+  const [coverUp, setCoverUp] = useState(skipGate);
+  const coverFrom = useRef(performance.now());
   useEffect(() => {
     if (!coverUp) return;
-    if (sceneReady) { const id = window.setTimeout(() => setCoverUp(false), 150); return () => clearTimeout(id); }
-    const cap = window.setTimeout(() => setCoverUp(false), 6000);
+    if (sceneReady) {
+      const id = window.setTimeout(() => setCoverUp(false), Math.max(150, 500 - (performance.now() - coverFrom.current)));
+      return () => clearTimeout(id);
+    }
+    const cap = window.setTimeout(() => setCoverUp(false), 3000);
     return () => clearTimeout(cap);
   }, [coverUp, sceneReady]);
-  const [coverGone, setCoverGone] = useState(true);
+  const [coverGone, setCoverGone] = useState(!skipGate);
   useEffect(() => { if (!coverUp && !coverGone) { const id = window.setTimeout(() => setCoverGone(true), 700); return () => clearTimeout(id); } }, [coverUp, coverGone]);
   useEffect(() => {
     const im = new Image();
