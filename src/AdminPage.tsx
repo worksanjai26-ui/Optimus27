@@ -35,11 +35,12 @@ const label = 'text-[10px] font-mono tracking-widest text-slate-400 block mb-1';
 const passName = (id: string) => PASSES.find((p) => p.id === id)?.name ?? id;
 
 function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?: () => void }) {
-  // Room for the scrollbar is always kept, so switching between a short and a long tab never shifts the panel sideways.
+  // The scrollbar track is always shown, so switching between a short and a long tab never shifts the panel sideways
+  // (on screens whose scrollbars take no space, e.g. phones, this changes nothing).
   useEffect(() => {
     const root = document.documentElement;
-    root.style.scrollbarGutter = 'stable';
-    return () => { root.style.scrollbarGutter = ''; };
+    root.style.overflowY = 'scroll';
+    return () => { root.style.overflowY = ''; };
   }, []);
   return (
     <div className="adm min-h-screen text-slate-100 font-sans">

@@ -7616,6 +7616,15 @@ export default function App() {
   const [evTab, setEvTab] = useState(0);
   useEffect(() => { setEvTab(0); }, [activeHero]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // The phone menu: the page behind it stays put while it is open (a swipe on the menu used to scroll the site
+  // underneath), and Escape or a tap outside it closes it.
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    lockUserScroll('menu', true);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => { lockUserScroll('menu', false); window.removeEventListener('keydown', onKey); };
+  }, [mobileMenuOpen]);
   // Header is see-through at the very top and gains a dark background once the page scrolls.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -8388,6 +8397,8 @@ export default function App() {
       <SiteScrollbar hold={!active && !subPage && homePhase !== 'explored'} />
 
       {/* ===================== HEADER ===================== */}
+      {/* phone menu open: a see-through layer behind the header catches a tap outside the menu and closes it */}
+      {mobileMenuOpen && <div className="fixed inset-0 z-40 xl:hidden" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />}
       <header className={`site-header fixed top-0 left-0 right-0 z-50 ${mobileMenuOpen || (!activeHero && !subPage ? homePhase === 'explored' && scrolled : scrolled) ? 'hdr-solid' : ''} ${entered ? 'fade-in' : ''}`}>
         <div className="relative px-5 sm:px-10 lg:px-6 2xl:px-10 h-20 flex items-center justify-between gap-3">
 
@@ -8485,7 +8496,7 @@ export default function App() {
         </div>
 
         {mobileMenuOpen && (
-          <div className="xl:hidden border-b border-slate-800 bg-slate-950/95 p-4 space-y-1 font-mono text-xs">
+          <div className="xl:hidden border-b border-slate-800 bg-slate-950/95 p-4 space-y-1 font-mono text-xs max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain">
             <button onClick={goHome} className="block w-full text-left py-3 text-slate-300 font-bold">HOME</button>
             {HEROES.map((h) => (
               <button key={h.key} onClick={() => goHero(h.key)} className={`block w-full text-left py-3 font-bold ${THEME[h.theme].text}`}>
