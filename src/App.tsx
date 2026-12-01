@@ -4945,7 +4945,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes prizeHeadSweep { 0% { background-position: 150% 0; opacity: 1; } 100% { background-position: -50% 0; opacity: 0; } }
 
 /* Transformers-style hero buttons: chamfered armour plates (top-left and bottom-right corners cut).
-   Gold = action (REGISTER, EXPLORE); bronze = the second action (MEET THE LEADERS).
+   Gold = action (REGISTER, EXPLORE); Ratchet's energon blue = the second action (MEET THE LEADERS, MY PASS).
    All motion is transform / opacity, so nothing repaints over the 3D canvas. */
 .tfb { --cut: 12px; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   font-weight: 900; text-transform: uppercase; overflow: hidden; isolation: isolate;
@@ -4965,11 +4965,11 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background:
     linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px),
     linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b); }
-/* bronze plate with a lit top edge: REGISTER NOW's twin for the second action, a warm colour beside the gold */
-.tfb-bronze { color: #1c0a02;
+/* Ratchet's energon-blue plate with a lit top edge: REGISTER NOW's twin for the second action (MEET THE LEADERS, MY PASS) */
+.tfb-blue { color: #031820;
   background:
-    linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px),
-    linear-gradient(180deg, #fdba74, #f97316 55%, #c2410c); }
+    linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px),
+    linear-gradient(180deg, #7ee8fb, #3fe0ff 50%, #0aa5c7); }
 /* Google's G on a small white chamfered badge inside a gold key */
 .g-badge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; background: #fff;
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); box-shadow: inset 0 -1px 0 rgba(0,0,0,.15); }
@@ -7039,7 +7039,7 @@ function JoinSteps({ onRegister, onMyPass }: { onRegister: () => void; onMyPass:
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <button type="button" onClick={onRegister} className="tfb tfb-gold px-6 py-3.5 text-xs tracking-[0.2em]">Register now</button>
-            <button type="button" onClick={onMyPass} className="tfb tfb-steel text-xs tracking-[0.2em]"><span className="tfb-in px-6 py-3.5">My pass</span></button>
+            <button type="button" onClick={onMyPass} className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em]">My pass</button>
           </div>
         </div>
         <ol>
@@ -8594,7 +8594,7 @@ export default function App() {
                         toExplored();
                         queueJump(() => jumpTo(document.getElementById('roster')));   // the roster's heading, then Bumblebee first
                       }}
-                      className="tfb tfb-bronze group flex-1 min-w-0 sm:flex-none px-2 sm:px-10 py-3 sm:py-4 text-[11px] sm:text-xs tracking-wide sm:tracking-widest whitespace-nowrap"
+                      className="tfb tfb-blue group flex-1 min-w-0 sm:flex-none px-2 sm:px-10 py-3 sm:py-4 text-[11px] sm:text-xs tracking-wide sm:tracking-widest whitespace-nowrap"
                     >
                       <span className="tfb-sweep" aria-hidden="true" />
                       <span className="relative">MEET THE LEADERS</span>
