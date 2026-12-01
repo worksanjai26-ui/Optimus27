@@ -4683,6 +4683,11 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 2px 0 rgba(0,0,0,.55)) drop-shadow(0 0 22px rgba(148,197,255,.18));
 }
+/* '27 in the section titles' gold-to-orange (the same gradient as KEY DATES, CONTACT THE ORGANISERS ...) */
+.yr-text {
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 55%, #ea580c 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(0,0,0,.55)) drop-shadow(0 0 20px rgba(245,158,11,.3)); }
 .gold-text {
   background: linear-gradient(180deg, #fff8c4 0%, #fde047 34%, #facc15 56%, #f59e0b 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -8325,7 +8330,7 @@ export default function App() {
           {/* OPTIMUS '27 that zooms in and settles into the home hero's place on ENTER */}
           <div className="gate-title-burst absolute inset-0 flex items-center justify-center pointer-events-none px-4" aria-hidden="true">
             <div ref={burstRef} className="opt-word font-black uppercase leading-none tracking-tight text-center whitespace-nowrap" style={{ fontSize: 'clamp(2.2rem, min(11vw, 15vh), 10.5rem)', opacity: 0 }}>
-              <span className="metal-text">OPTIMUS</span> <span className="gold-text">'27</span>
+              <span className="metal-text">OPTIMUS</span> <span className="yr-text">'27</span>
             </div>
           </div>
 
@@ -8337,7 +8342,7 @@ export default function App() {
               className="gate-rise gate-fade font-black uppercase leading-[0.9] tracking-tight whitespace-nowrap"
               style={{ fontSize: 'clamp(2rem, min(9vw, 12vh), 8rem)', animationDelay: '.1s' }}
             >
-              <span className="metal-text">OPTIMUS</span> <span className="gold-text">'27</span>
+              <span className="metal-text">OPTIMUS</span> <span className="yr-text">'27</span>
             </h1>
 
             <div className="gate-rise gate-fade flex flex-col items-center gap-3" style={{ animationDelay: '.28s' }}>
@@ -8439,7 +8444,7 @@ export default function App() {
                 OPTIMUS
               </span>
               <span
-                className={`font-black uppercase leading-none text-2xl sm:text-[1.9rem] ${t.text}`}
+                className={`font-black uppercase leading-none text-2xl sm:text-[1.9rem] ${active ? t.text : 'yr-text'}`}
                 style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', letterSpacing: '0.14em' }}
               >
                 '27
@@ -8551,7 +8556,7 @@ export default function App() {
                 {/* Dateline: fine gold rules either side of the fest dates */}
                 <div className="sm:absolute sm:inset-x-0 sm:top-[calc(37.6vh-5rem)] sm:-translate-y-1/2 flex items-center justify-center gap-3 sm:gap-4">
                   <span className="h-px w-10 sm:w-20 bg-gradient-to-r from-transparent to-amber-400/80" aria-hidden="true" />
-                  <span className="font-plex font-semibold text-amber-300 text-[12.5px] sm:text-[15px] tracking-[0.33em] whitespace-nowrap">
+                  <span className="font-black text-amber-300 text-[12.5px] sm:text-[15px] tracking-[0.24em] whitespace-nowrap" style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '125%' }}>
                     <span className="text-amber-400/80" aria-hidden="true">◆ </span>FEB 5 – 6 · 2027<span className="text-amber-400/80" aria-hidden="true"> ◆</span>
                   </span>
                   <span className="h-px w-10 sm:w-20 bg-gradient-to-l from-transparent to-amber-400/80" aria-hidden="true" />
@@ -8560,7 +8565,7 @@ export default function App() {
                 {/* Title centred on the ring; sized against the viewport height so it stays inside it. */}
                 <div className="sm:absolute sm:inset-x-0 sm:top-[calc(46.2vh-5rem-var(--tf)/2)]">
                   <h1 ref={heroTitleRef} className="opt-word font-black leading-none uppercase whitespace-nowrap" style={{ fontSize: 'var(--tf)', letterSpacing: '-0.035em' }}>
-                    <span className="metal-text">OPTIMUS</span> <span className="gold-text">'27</span>
+                    <span className="metal-text">OPTIMUS</span> <span className="yr-text">'27</span>
                   </h1>
                 </div>
 
