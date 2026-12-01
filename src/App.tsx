@@ -4938,13 +4938,13 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
     background: linear-gradient(0deg, #64748b, rgba(100,116,139,0)); }
   .pass-rail i:first-child { left: 7%; } .pass-rail i:last-child { right: 7%; }
   .pass-slot { --strap: 4.25rem; flex: 0 0 min(25.5rem, 33vw); filter: brightness(.62) saturate(.8);
-    transform: translateY(14px) rotateY(-9deg) scale(.93); transform-origin: 50% 0;
+    transform: rotateY(-9deg) scale(.93); transform-origin: 50% 0;
     transition: transform .45s cubic-bezier(.2,.8,.2,1), filter .35s ease; }
   .pass-slot::before { display: none; }
-  .pass-strap { top: -1.5rem; height: calc(var(--strap) + 1.5rem + 4px); }
+  .pass-strap { top: 6px; height: calc(var(--strap) - 2px); }   /* starts inside the bar: nothing shows above it */
   .pass-slot + .pass-slot { margin-left: -9.5rem; }
   .pass-slot.pass-on { filter: none; transform: translateY(-6px) rotateY(0) scale(1.03); }
-  .pass-slot.pass-on ~ .pass-slot { transform: translateY(14px) rotateY(9deg) scale(.93); }
+  .pass-slot.pass-on ~ .pass-slot { transform: rotateY(9deg) scale(.93); }
   .pass-deck.is-rest .pass-slot { filter: none; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .pass-card, .pass-slot { transition: none; } }
