@@ -659,16 +659,10 @@ const eventFacts = (ev: EventItem): EventFact[] => {
 
 // A prize amount that counts up from ₹0 when it scrolls into view (and rises into place as it does), like a
 // scoreboard settling on the final figure. Writes the text directly each frame, so nothing else re-renders.
-// Each amount (named by `id`) counts up only the first time it is seen in this browser session (kept across reloads
-// and coming back from the admin panel / scanner); after that it just shows the final figure.
-const COUNTED_KEY = 'optimus27.counted';
-const countedUp: Set<string> = (() => {
-  try { return new Set<string>(JSON.parse(sessionStorage.getItem(COUNTED_KEY) ?? '[]')); } catch { return new Set<string>(); }
-})();
-const markCounted = (id: string) => {
-  countedUp.add(id);
-  try { sessionStorage.setItem(COUNTED_KEY, JSON.stringify([...countedUp])); } catch { /* storage blocked: once per page load */ }
-};
+// Each amount (named by `id`) counts up once per visit: the first time it is seen after the site is opened. Scrolling
+// back, switching pages or coming back from the admin panel / scanner shows the final figure (no replay).
+const countedUp = new Set<string>();
+const markCounted = (id: string) => { countedUp.add(id); };
 function CountUp({ id, value, delay = 0, dur = 1600 }: { id: string; value: number; delay?: number; dur?: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -7803,9 +7797,9 @@ function PrizePoolSection() {
     const node = ref.current;
     if (!node) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // The count runs the first time the section comes into view (from ₹0 up to ₹1,00,000), once per browser
-    // session; after that the section shows the final figure.
-    let raf = 0, safety = 0, running = false;
+    // The count runs the first time the section is on screen (from ₹0 up to ₹1,00,000), once per visit; after
+    // that the section shows the final figure.
+    let raf = 0, safety = 0, running = false, inView = false;
     const run = () => {
       if (running || page2.hidden || page2.restHidden) return;
       running = true;
@@ -7824,13 +7818,17 @@ function PrizePoolSection() {
       clearTimeout(safety);
       safety = window.setTimeout(() => setCount(TARGET), DUR + 400);
     };
-    // in view: 30% of the section showing (it runs once; scrolling away and back does not replay it)
+    // in view: 30% of the section showing (it runs once; scrolling away and back does not replay it). The section
+    // can come into view while the techno-fest page is still sliding in (run() waits then), so until it has run it
+    // checks again a few times a second instead of waiting for the next crossing.
     const io = new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
-      if (e.intersectionRatio >= 0.3) run();
+      inView = e.intersectionRatio >= 0.3;
+      if (inView) run();
     }, { threshold: [0, 0.3] });
     io.observe(node);
-    return () => { io.disconnect(); cancelAnimationFrame(raf); clearTimeout(safety); };
+    const retry = window.setInterval(() => { if (running) clearInterval(retry); else if (inView) run(); }, 250);
+    return () => { io.disconnect(); clearInterval(retry); cancelAnimationFrame(raf); clearTimeout(safety); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -9072,7 +9070,7 @@ export default function App() {
           </button>
 
           <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center whitespace-nowrap ml-2 2xl:ml-1.5 gap-[11px] 2xl:gap-[20px] text-[11px] 2xl:text-[13px] uppercase tracking-[0.08em] 2xl:tracking-[0.12em]">
-            <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage && navSection !== 'passes' && navSection !== 'contact' ? t.text : 'text-white'}`}>HOME</button>
+            <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage && homePhase !== 'explored' ? t.text : 'text-white'}`}>HOME</button>
             {HEROES.map((h) => (
               <button
                 key={h.key}
@@ -9082,10 +9080,10 @@ export default function App() {
                 {h.name}
               </button>
             ))}
-            <button onClick={goPasses} className={`transition-colors hover:text-white ${!activeHero && !subPage && navSection === 'passes' ? t.text : 'text-white'}`}>PASSES</button>
+            <button onClick={goPasses} className={`transition-colors hover:text-white ${!activeHero && !subPage && homePhase === 'explored' && navSection === 'passes' ? t.text : 'text-white'}`}>PASSES</button>
             <button onClick={goFood} className={`transition-colors hover:text-white ${subPage === 'food' ? t.text : 'text-white'}`}>FOOD &amp; STAY</button>
+            <button onClick={goContact} className={`transition-colors hover:text-white ${!activeHero && !subPage && homePhase === 'explored' && navSection === 'contact' ? t.text : 'text-white'}`}>CONTACT</button>
             <button onClick={goCertificate} className={`transition-colors hover:text-white ${subPage === 'certificate' ? t.text : 'text-white'}`}>CERTIFICATE</button>
-            <button onClick={goContact} className={`transition-colors hover:text-white ${!activeHero && !subPage && navSection === 'contact' ? t.text : 'text-white'}`}>CONTACT</button>
           </nav>
 
           <div className="hidden sm:flex items-center gap-4">
@@ -9133,8 +9131,8 @@ export default function App() {
             ))}
             <button onClick={goPasses} className="block w-full text-left py-2 text-slate-300 font-bold">PASSES <span className="text-slate-500">· Pricing &amp; access</span></button>
             <button onClick={goFood} className="block w-full text-left py-2 text-slate-300 font-bold">FOOD &amp; STAY <span className="text-slate-500">· Accommodation &amp; meals</span></button>
-            <button onClick={goCertificate} className="block w-full text-left py-2 text-slate-300 font-bold">CERTIFICATE <span className="text-slate-500">· Download yours</span></button>
             <button onClick={goContact} className="block w-full text-left py-2 text-slate-300 font-bold">CONTACT <span className="text-slate-500">· Call the coordinators</span></button>
+            <button onClick={goCertificate} className="block w-full text-left py-2 text-slate-300 font-bold">CERTIFICATE <span className="text-slate-500">· Download yours</span></button>
             <button onClick={goMyPass} className="block w-full text-left py-2 text-amber-300 font-bold">MY PASS <span className="text-slate-500">· {profile ? profile.id : 'Get your Optimus ID'}</span></button>
             <button onClick={() => openRegister()} className={`mt-3 w-full px-4 py-2.5 text-xs rounded-lg ${t.btn} font-black`}>REGISTER</button>
           </div>
@@ -9197,7 +9195,7 @@ export default function App() {
                 <div className="sm:absolute sm:inset-x-0 sm:top-[calc(54.3vh-5rem)] sm:-translate-y-1/2">
                   {/* Organising department */}
                   {/* Two lines at the old tagline's size, so it reads clearly and stays inside the ring */}
-                  <p className="font-extrabold tracking-widest text-white max-w-3xl mx-auto uppercase leading-snug" style={{ fontSize: 'clamp(0.8rem, min(2.15vh, 3.4vw), 1.3rem)', textShadow: '0 2px 14px rgba(0,0,0,.7)' }}>
+                  <p className="font-extrabold tracking-widest text-white max-w-3xl mx-auto uppercase leading-snug" style={{ fontSize: 'clamp(0.78rem, min(1.95vh, 3.3vw), 1.18rem)', textShadow: '0 2px 14px rgba(0,0,0,.7)' }}>
                     <span className="block text-[0.82em] tracking-[0.3em] text-slate-200">Department of</span>
                     <span className="block">Computer Science and Engineering</span>
                   </p>
