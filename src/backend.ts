@@ -194,6 +194,18 @@ export type FeedbackRow = {
 };
 export const adminListFeedback = () => rpc<FeedbackRow[]>('admin_list_feedback');
 
+/* ------------------------------ gallery -------------------------------- */
+// The grid loads small previews only; a photo's large version is fetched when a visitor opens it.
+export type GalleryItem = { id: string; thumb: string; caption: string; tag: string };
+export const fetchGallery = () => rpc<GalleryItem[]>('gallery_list');
+export const fetchGalleryPhoto = (id: string) => rpc<string | null>('gallery_photo', { p_id: id });
+export const adminGalleryAdd = (thumb: string, image: string, caption: string, tag: string) =>
+  rpc<{ id: string }>('admin_gallery_add', { p_thumb: thumb, p_image: image, p_caption: caption, p_tag: tag });
+export const adminGalleryUpdate = (id: string, caption: string, tag: string) =>
+  rpc<{ ok: true }>('admin_gallery_update', { p_id: id, p_caption: caption, p_tag: tag });
+export const adminGalleryReorder = (ids: string[]) => rpc<{ ok: true }>('admin_gallery_reorder', { p_ids: ids });
+export const adminGalleryDelete = (id: string) => rpc<{ ok: true }>('admin_gallery_delete', { p_id: id });
+
 /** The certificate design uploaded for an event, or null when there is none (the built-in design is used). */
 export type CertificateTemplateRow = { event_id: string; image: string; layout: unknown; updated_at: string };
 export const fetchCertificateTemplate = (eventId: string) =>

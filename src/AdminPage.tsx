@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Shield, LogOut, Users, Calendar, Megaphone, Download, Trash2, Search, RotateCcw, Save, Eye, UserCheck, KeyRound, Upload, Award, MessageSquare,
-  Star, Plus, ArrowUp, ArrowDown, ImagePlus
+  Star, Plus, ArrowUp, ArrowDown, ImagePlus, Images
 } from 'lucide-react';
 import { Registration, Announcement, Overrides, VisitStats, getVisitStats } from './adminData';
 import {
@@ -12,7 +12,8 @@ import {
   fetchMyAccess, adminListScanners, adminGrantScanner, adminRevokeScanner, ScannerGrant,
   adminListAdmins, adminAddAdmin, adminRemoveAdmin, AdminEntry,
   fetchCertificateTemplate, adminSaveCertificateTemplate, adminDeleteCertificateTemplate, adminCertificateTemplates,
-  adminListFeedback, FeedbackRow
+  adminListFeedback, FeedbackRow,
+  fetchGallery, adminGalleryAdd, adminGalleryUpdate, adminGalleryReorder, adminGalleryDelete, GalleryItem
 } from './backend';
 import { openSite } from './siteSwitch';
 import {
@@ -763,6 +764,106 @@ function SponsorsEditor({ initial, onSaved }: { initial: Sponsor[]; onSaved: () 
       </button>
       <SaveBar busy={busy} msg={msg} onSave={save} what="SPONSORS" />
     </section>
+  );
+}
+
+/* ============================= GALLERY ============================ */
+// Photos for the site's gallery. Each upload is shrunk in the browser twice: a small preview for the grid and a
+// large version opened in the viewer. The site shows the gallery section only while there is at least one photo.
+function GalleryTab() {
+  const [items, setItems] = useState<GalleryItem[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [edits, setEdits] = useState<Record<string, { caption: string; tag: string }>>({});
+  const load = () => fetchGallery().then((r) => { setItems(r); setStatus('ready'); }, () => setStatus('error'));
+  useEffect(() => { load(); }, []);
+
+  const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = '';
+    if (!files.length) return;
+    setMsg(null);
+    let done = 0;
+    for (const [k, f] of files.entries()) {
+      setBusy(`Uploading ${k + 1} of ${files.length}…`);
+      try {
+        const [thumb, image] = await Promise.all([shrinkImage(f, 640, 640), shrinkImage(f, 1600, 1600)]);
+        await adminGalleryAdd(thumb, image, '', '');
+        done++;
+      } catch (err) {
+        setMsg({ ok: false, text: `${f.name}: ${err instanceof Error && !/^\{/.test(err.message) ? err.message : backendError(err)}` });
+      }
+    }
+    setBusy('');
+    if (done) setMsg((m) => m ?? { ok: true, text: `${done} photo${done === 1 ? '' : 's'} added. The site shows them the next time it is loaded.` });
+    load();
+  };
+  const field = (it: GalleryItem) => edits[it.id] ?? { caption: it.caption, tag: it.tag };
+  const setField = (it: GalleryItem, patch: Partial<{ caption: string; tag: string }>) => setEdits((e) => ({ ...e, [it.id]: { ...field(it), ...patch } }));
+  const saveText = async (it: GalleryItem) => {
+    const f = field(it);
+    if (f.caption === it.caption && f.tag === it.tag) return;
+    try { await adminGalleryUpdate(it.id, f.caption, f.tag); setMsg({ ok: true, text: 'Saved.' }); load(); }
+    catch (err) { setMsg({ ok: false, text: backendError(err) }); }
+  };
+  const move = async (i: number, d: -1 | 1) => {
+    const j = i + d;
+    if (j < 0 || j >= items.length) return;
+    const next = [...items];
+    [next[i], next[j]] = [next[j], next[i]];
+    setItems(next);
+    try { await adminGalleryReorder(next.map((x) => x.id)); } catch (err) { setMsg({ ok: false, text: backendError(err) }); load(); }
+  };
+  const remove = async (it: GalleryItem) => {
+    if (!confirm('Remove this photo from the gallery?')) return;
+    try { await adminGalleryDelete(it.id); load(); } catch (err) { setMsg({ ok: false, text: backendError(err) }); }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-black tracking-wide uppercase text-slate-100">Gallery</h2>
+          <p className="text-xs text-slate-400 mt-1 max-w-3xl">
+            Photos for the site's gallery section. The section appears on the site only while there is at least one photo.
+            The first photo is shown large. Captions and tags are optional.
+          </p>
+        </div>
+        <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-right">
+          <div className={label}>PHOTOS</div>
+          <div className="text-2xl font-black text-amber-400">{items.length} / 80</div>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest cursor-pointer ${busy ? 'opacity-60 pointer-events-none' : ''}`}>
+          <Upload className="w-3.5 h-3.5" /> {busy || 'UPLOAD PHOTOS'}
+          <input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={upload} className="sr-only" aria-label="Upload gallery photos" />
+        </label>
+        <span className="text-[11px] font-mono text-slate-500">You can choose several at once.</span>
+        {msg && <span role={msg.ok ? 'status' : 'alert'} className={`text-xs font-mono ${msg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{msg.text}</span>}
+      </div>
+      {status === 'error' && <p role="alert" className="text-xs font-mono text-rose-400">Could not load the gallery. Check your connection, or re-run supabase/schema.sql if it was not run yet.</p>}
+      {status === 'ready' && !items.length && <p className="py-10 text-center text-slate-500 text-sm">No photos yet: the gallery is hidden on the site.</p>}
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+        {items.map((it, i) => (
+          <div key={it.id} className="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+            <div className="relative">
+              <img src={it.thumb} alt="" className="w-full aspect-[4/3] object-cover rounded-lg" />
+              {i === 0 && <span className="absolute left-2 top-2 px-2 py-0.5 rounded bg-amber-400 text-black text-[10px] font-black tracking-widest">SHOWN LARGE</span>}
+            </div>
+            <input value={field(it).caption} onChange={(e) => setField(it, { caption: e.target.value })} onBlur={() => saveText(it)} maxLength={80} placeholder="Caption (optional)" className={input} aria-label={`Caption for photo ${i + 1}`} />
+            <input value={field(it).tag} onChange={(e) => setField(it, { tag: e.target.value })} onBlur={() => saveText(it)} maxLength={30} placeholder="Tag, e.g. Hackathon (optional)" className={input} aria-label={`Tag for photo ${i + 1}`} />
+            <div className="flex items-center gap-1">
+              <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move earlier" className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30"><ArrowUp className="w-4 h-4" /></button>
+              <button onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label="Move later" className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30"><ArrowDown className="w-4 h-4" /></button>
+              <span className="flex-1 text-[10px] font-mono text-slate-500 text-center">#{i + 1}</span>
+              <button onClick={() => remove(it)} aria-label="Remove photo" className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800"><Trash2 className="w-4 h-4" /></button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -1533,6 +1634,7 @@ const TABS = [
   { id: 'certificates', label: 'CERTIFICATES', icon: Award },
   { id: 'feedback', label: 'FEEDBACK', icon: MessageSquare },
   { id: 'guests', label: 'GUESTS & SPONSORS', icon: Star },
+  { id: 'gallery', label: 'GALLERY', icon: Images },
   { id: 'announcements', label: 'ANNOUNCEMENTS', icon: Megaphone }
 ] as const;
 
@@ -1625,6 +1727,7 @@ export default function AdminPage() {
       {tab === 'certificates' && <CertificatesTab />}
       {tab === 'feedback' && <FeedbackTab />}
       {tab === 'guests' && <GuestsSponsorsTab />}
+      {tab === 'gallery' && <GalleryTab />}
       {tab === 'announcements' && <AnnouncementsTab />}
     </Shell>
   );

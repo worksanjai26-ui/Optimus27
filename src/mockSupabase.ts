@@ -39,6 +39,7 @@ const TESTERS: Tester[] = [
 ];
 const TPL_KEY = 'optimus27.mock.certTemplates';
 const FB_KEY = 'optimus27.mock.feedback';
+const GAL_KEY = 'optimus27.mock.gallery';
 const readJson = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? d; } catch { return d; } };
 const titleOf = (id: string) => (id === 'quiz-fun' ? 'IPL Auction' : id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
 
@@ -158,6 +159,31 @@ export const createMock = () => {
         const done = readJson<Record<string, unknown>[]>(FB_KEY, []).some((f) => f.optimus_id === id && f.name === nm);
         return ok({ optimus_id: id, name: nm, passes, feedback_done: done, events: done ? events : [] });
       }
+      // Gallery: kept in this browser (previews and large versions), like the certificate designs.
+      case 'gallery_list':
+        return ok(readJson<Record<string, unknown>[]>(GAL_KEY, []).map(({ image: _image, ...rest }) => rest));
+      case 'gallery_photo':
+        return ok((readJson<Record<string, unknown>[]>(GAL_KEY, []).find((g) => g.id === a.p_id)?.image as string) ?? null);
+      case 'admin_gallery_add': {
+        const all = readJson<Record<string, unknown>[]>(GAL_KEY, []);
+        const item = { id: crypto.randomUUID(), thumb: a.p_thumb, image: a.p_image, caption: String(a.p_caption ?? '').trim().slice(0, 80), tag: String(a.p_tag ?? '').trim().slice(0, 30) };
+        try { localStorage.setItem(GAL_KEY, JSON.stringify([...all, item])); } catch { return fail('Preview storage is full: remove a photo first.'); }
+        return ok({ id: item.id });
+      }
+      case 'admin_gallery_update': {
+        const all = readJson<Record<string, unknown>[]>(GAL_KEY, []).map((g) => (g.id === a.p_id ? { ...g, caption: String(a.p_caption ?? '').trim(), tag: String(a.p_tag ?? '').trim() } : g));
+        localStorage.setItem(GAL_KEY, JSON.stringify(all));
+        return ok({ ok: true });
+      }
+      case 'admin_gallery_reorder': {
+        const all = readJson<Record<string, unknown>[]>(GAL_KEY, []);
+        const ids = a.p_ids as string[];
+        localStorage.setItem(GAL_KEY, JSON.stringify([...all].sort((x, y) => ids.indexOf(x.id as string) - ids.indexOf(y.id as string))));
+        return ok({ ok: true });
+      }
+      case 'admin_gallery_delete':
+        localStorage.setItem(GAL_KEY, JSON.stringify(readJson<Record<string, unknown>[]>(GAL_KEY, []).filter((g) => g.id !== a.p_id)));
+        return ok({ ok: true });
       case 'admin_list_feedback':
         return ok(readJson(FB_KEY, []));
       case 'certificate_template':

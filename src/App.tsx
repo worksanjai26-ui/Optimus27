@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { toCreasedNormals, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -48,7 +49,8 @@ import {
   BACKEND_ENABLED, AuthUser, watchUser, signInWithGoogle, signOutUser, fetchMyProfile, createMyProfile,
   checkTeamMembers, submitRegistration, backendError, remoteOverrides, remoteAnnouncements, fetchMyPass, fetchQrToken,
   cachedProfile, cacheProfile, cachedQr, cacheQr, clearLocalSession, fetchMyStaff, type StaffInfo,
-  claimCertificates, fetchCertificateTemplate, submitFeedback, type CertificateClaim, type FeedbackAnswers
+  claimCertificates, fetchCertificateTemplate, submitFeedback, type CertificateClaim, type FeedbackAnswers,
+  fetchGallery, fetchGalleryPhoto, type GalleryItem
 } from './backend';
 import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
@@ -5104,6 +5106,45 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .intern-sub { margin-top: .3rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase; letter-spacing: .02em;
   font-size: clamp(1.15rem, 2.4vw, 1.6rem); line-height: 1.05;
   background: linear-gradient(180deg, #fde68a 0%, #f59e0b 60%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Gallery: chamfered frames with a gold edge on the page's dark; the first photo is the feature */
+.gal-sec { background: #03050b; }
+.gal-sec::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
+    radial-gradient(56rem 28rem at 50% 30%, rgba(250,204,21,.06), transparent 70%); }
+.gal-grid { position: relative; display: grid; gap: .9rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1024px) { .gal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; } }
+.gal-feature { grid-column: 1 / -1; }
+@media (min-width: 1024px) { .gal-feature { grid-column: span 2; grid-row: span 2; } }
+.gal-frame { --cut: 16px; position: relative; display: block; width: 100%; height: 100%; aspect-ratio: 4 / 3; overflow: hidden; cursor: zoom-in;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  background: #0b1220; }
+.gal-feature .gal-frame { --cut: 24px; }
+.gal-frame img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s cubic-bezier(.2,.8,.2,1), filter .4s ease; filter: saturate(.92); }
+.gal-frame::after { content: ''; position: absolute; inset: 0; pointer-events: none; clip-path: inherit;
+  box-shadow: inset 0 0 0 1px rgba(250,204,21,.35), inset 0 -70px 60px -40px rgba(3,5,11,.85); transition: box-shadow .3s ease; }
+.gal-frame:hover img, .gal-frame:focus-visible img { transform: scale(1.06); filter: saturate(1.05); }
+.gal-frame:hover::after, .gal-frame:focus-visible::after { box-shadow: inset 0 0 0 2px rgba(250,204,21,.85), inset 0 -70px 60px -40px rgba(3,5,11,.85); }
+.gal-cap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; text-align: left; }
+.gal-tag { flex: none; padding: .18rem .5rem; font-family: 'Archivo', sans-serif; font-stretch: 115%; font-weight: 800; font-size: .6rem; letter-spacing: .2em;
+  text-transform: uppercase; color: #0b0f17; background: linear-gradient(180deg, #fde047, #f59e0b); }
+.gal-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: .85rem; color: #f8fafc; }
+/* the viewer */
+.gal-view { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 3.5rem 1rem; background: rgba(3,5,11,.94); }
+.gal-view-frame { --cut: 22px; position: relative; max-width: min(1200px, 100%); max-height: 100%; display: flex; flex-direction: column;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  background: #0b1220; box-shadow: inset 0 0 0 1px rgba(250,204,21,.45); }
+.gal-view-frame img { display: block; max-width: 100%; max-height: calc(100dvh - 10rem); object-fit: contain; }
+.gal-view-cap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; }
+.gal-view-cap > span:first-child { display: flex; align-items: center; gap: .6rem; }
+.gal-count { flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .75rem; letter-spacing: .2em; color: #fbbf24; }
+.gal-nav, .gal-close { position: absolute; display: flex; align-items: center; justify-content: center; color: #f8fafc;
+  background: rgba(15,23,42,.85); box-shadow: inset 0 0 0 1px rgba(250,204,21,.45); transition: background .2s ease, color .2s ease; }
+.gal-nav { top: 50%; width: 2.75rem; height: 2.75rem; transform: translateY(-50%); }
+.gal-prev { left: .75rem; } .gal-next { right: .75rem; }
+.gal-close { top: .9rem; right: .9rem; width: 2.5rem; height: 2.5rem; }
+.gal-nav:hover, .gal-close:hover { background: #facc15; color: #0b0f17; }
+@media (prefers-reduced-motion: reduce) { .gal-frame img { transition: none; } }
+
 /* Contact dossier: a chamfered dark-steel panel with a gold edge and corner brackets; person cards with a call key */
 .dossier { --cut: 22px; position: relative; padding: 2rem 1.25rem 1.5rem; background: linear-gradient(180deg, rgba(250,204,21,.07) 0 1px, transparent 1px), linear-gradient(180deg, #0c1322, #070b14);
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
@@ -7148,6 +7189,107 @@ function JoinSteps({ onRegister, onMyPass }: { onRegister: () => void; onMyPass:
   );
 }
 
+// Gallery: the photos uploaded in the admin panel (Gallery tab), in its order, as chamfered frames with a gold edge.
+// The first photo is the feature. Opening one shows its large version in a viewer (arrows / Escape / swipe).
+// Nothing renders until the list has loaded and holds at least one photo.
+function GallerySection() {
+  const [items, setItems] = useState<GalleryItem[]>([]);
+  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<number | null>(null);
+  useEffect(() => {
+    if (!BACKEND_ENABLED) return;
+    let stop = false;
+    // after the page has settled: the grid's previews never compete with the first paint
+    const go = () => fetchGallery().then((r) => { if (!stop) setItems(Array.isArray(r) ? r : []); }, () => {});
+    const id = window.setTimeout(go, 1200);
+    return () => { stop = true; clearTimeout(id); };
+  }, []);
+  if (!items.length) return null;
+  const LIMIT = 9;
+  const shown = all ? items : items.slice(0, LIMIT);
+  return (
+    <section id="gallery" aria-labelledby="gallery-title" className="gal-sec relative scroll-mt-24">
+      <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-16 sm:py-24">
+        <div className="text-center mb-10 sm:mb-12 space-y-3">
+          <SectionLabel>Gallery</SectionLabel>
+          <h2 id="gallery-title" className="sec-title">Moments from the arena</h2>
+          <p className="text-slate-300 text-sm sm:text-base">Frames from OPTIMUS, straight from the floor. Open a photo to see it full size.</p>
+        </div>
+        <ul className="gal-grid">
+          {shown.map((g, i) => (
+            <li key={g.id} className={i === 0 ? 'gal-feature' : ''}>
+              <button type="button" className="gal-frame group" onClick={() => setOpen(i)} aria-label={`Open photo ${i + 1}${g.caption ? `: ${g.caption}` : ''}`}>
+                <img src={g.thumb} alt={g.caption || `OPTIMUS photo ${i + 1}`} loading="lazy" decoding="async" />
+                {(g.caption || g.tag) && (
+                  <span className="gal-cap">
+                    {g.tag && <span className="gal-tag">{g.tag}</span>}
+                    {g.caption && <span className="gal-text">{g.caption}</span>}
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {items.length > LIMIT && (
+          <div className="mt-8 flex justify-center">
+            <button type="button" onClick={() => setAll((v) => !v)} className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em]">
+              {all ? 'Show fewer' : `Show all ${items.length} photos`}
+            </button>
+          </div>
+        )}
+      </div>
+      {open !== null && <GalleryViewer items={items} start={open} onClose={() => setOpen(null)} />}
+    </section>
+  );
+}
+
+// Full-size viewer: the preview at once, the large version as soon as it arrives (cached for the visit).
+const galleryCache = new Map<string, string>();
+function GalleryViewer({ items, start, onClose }: { items: GalleryItem[]; start: number; onClose: () => void }) {
+  const [i, setI] = useState(start);
+  const [, bump] = useState(0);
+  const it = items[i];
+  const go = (d: number) => setI((n) => (n + d + items.length) % items.length);
+  useEffect(() => {
+    lockUserScroll('viewer', true);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowRight') go(1);
+      else if (e.key === 'ArrowLeft') go(-1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => { lockUserScroll('viewer', false); window.removeEventListener('keydown', onKey); };
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (galleryCache.has(it.id)) return;
+    let stop = false;
+    fetchGalleryPhoto(it.id).then((src) => { if (src) { galleryCache.set(it.id, src); if (!stop) bump((n) => n + 1); } }, () => {});
+    return () => { stop = true; };
+  }, [it.id]);
+  const touch = useRef<number | null>(null);
+  return (
+    createPortal(<div className="gal-view" role="dialog" aria-modal="true" aria-label="Photo viewer" onClick={onClose}
+      onTouchStart={(e) => { touch.current = e.touches[0]?.clientX ?? null; }}
+      onTouchEnd={(e) => { const x0 = touch.current; touch.current = null; const x1 = e.changedTouches[0]?.clientX; if (x0 != null && x1 != null && Math.abs(x1 - x0) > 50) go(x1 < x0 ? 1 : -1); }}>
+      <figure className="gal-view-frame" onClick={(e) => e.stopPropagation()}>
+        <img src={galleryCache.get(it.id) ?? it.thumb} alt={it.caption || `OPTIMUS photo ${i + 1}`} />
+        <figcaption className="gal-view-cap">
+          <span className="min-w-0">
+            {it.tag && <span className="gal-tag">{it.tag}</span>}
+            {it.caption && <span className="gal-text">{it.caption}</span>}
+          </span>
+          <span className="gal-count">{String(i + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}</span>
+        </figcaption>
+      </figure>
+      {items.length > 1 && <>
+        <button type="button" className="gal-nav gal-prev" aria-label="Previous photo" onClick={(e) => { e.stopPropagation(); go(-1); }}><ChevronLeft className="w-6 h-6" /></button>
+        <button type="button" className="gal-nav gal-next" aria-label="Next photo" onClick={(e) => { e.stopPropagation(); go(1); }}><ChevronRight className="w-6 h-6" /></button>
+      </>}
+      <button type="button" className="gal-close" aria-label="Close" onClick={onClose}><X className="w-5 h-5" /></button>
+    </div>, document.body)
+  );
+}
+
 // Contact the organisers, as an Autobot command dossier: the overall coordinators (set by the super admin in the admin
 // panel, Events tab) as cards with a call key, then the venue. Home page only.
 function ContactPerson({ c, fallbackRole, accent }: { c: Contact | null; fallbackRole: string; accent: 'gold' | 'cyan' }) {
@@ -9002,6 +9144,9 @@ export default function App() {
             <GuestsSection guests={GUESTS} />
 
             <SponsorsSection sponsors={SPONSORS} />
+
+            {/* Photos uploaded in the admin panel; the section is not there at all until there is at least one */}
+            <GallerySection />
 
             <ContactSection />
 

@@ -945,6 +945,80 @@ begin
   );
 end $$;
 
+/* ------------------------------ gallery ----------------------------- */
+-- Photos for the site's gallery, uploaded from the admin panel (Gallery tab). Each photo is kept twice: a small
+-- preview (thumb, shown in the grid) and a large version (image, loaded only when a visitor opens it), both
+-- shrunk in the browser before upload. The site shows the gallery only when there is at least one photo.
+create table if not exists public.gallery_photos (
+  id         uuid primary key default gen_random_uuid(),
+  thumb      text not null,
+  image      text not null,
+  caption    text not null default '',
+  tag        text not null default '',
+  sort       int  not null default 0,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+alter table public.gallery_photos enable row level security;
+revoke all on public.gallery_photos from anon, authenticated;
+
+-- The grid: previews and captions, in the admin's order. No large images here.
+create or replace function public.gallery_list() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'thumb', thumb, 'caption', caption, 'tag', tag) order by sort, created_at), '[]'::jsonb)
+  from public.gallery_photos
+$$;
+
+-- One photo at full size, when a visitor opens it.
+create or replace function public.gallery_photo(p_id uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select image from public.gallery_photos where id = p_id
+$$;
+
+create or replace function public.admin_gallery_add(p_thumb text, p_image text, p_caption text, p_tag text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  if coalesce(p_thumb, '') !~ '^data:image/(webp|jpeg|png);base64,' or coalesce(p_image, '') !~ '^data:image/(webp|jpeg|png);base64,' then
+    raise exception 'Upload a JPG, PNG or WebP photo.';
+  end if;
+  if length(p_thumb) > 300000 or length(p_image) > 2500000 then raise exception 'That photo is too large. Try a smaller one.'; end if;
+  if (select count(*) from public.gallery_photos) >= 80 then raise exception 'The gallery is full (80 photos). Remove some first.'; end if;
+  insert into public.gallery_photos (thumb, image, caption, tag, sort, created_by)
+  values (p_thumb, p_image, left(btrim(coalesce(p_caption, '')), 80), left(btrim(coalesce(p_tag, '')), 30),
+          coalesce((select max(sort) + 1 from public.gallery_photos), 0), public.jwt_email())
+  returning id into v_id;
+  return jsonb_build_object('id', v_id);
+end $$;
+
+create or replace function public.admin_gallery_update(p_id uuid, p_caption text, p_tag text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  update public.gallery_photos set caption = left(btrim(coalesce(p_caption, '')), 80), tag = left(btrim(coalesce(p_tag, '')), 30) where id = p_id;
+  if not found then raise exception 'That photo is no longer in the gallery.'; end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- New order: the ids in the order they should appear.
+create or replace function public.admin_gallery_reorder(p_ids uuid[]) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  update public.gallery_photos g set sort = o.n - 1
+  from unnest(p_ids) with ordinality as o(id, n) where g.id = o.id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_gallery_delete(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  delete from public.gallery_photos where id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
 /* ------------------------------ permissions ------------------------- */
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function
@@ -976,8 +1050,16 @@ grant execute on function
   public.admin_certificate_templates(),
   public.admin_save_certificate_template(text, text, jsonb),
   public.admin_delete_certificate_template(text),
-  public.admin_list_feedback()
+  public.admin_list_feedback(),
+  public.gallery_list(),
+  public.gallery_photo(uuid),
+  public.admin_gallery_add(text, text, text, text),
+  public.admin_gallery_update(uuid, text, text),
+  public.admin_gallery_reorder(uuid[]),
+  public.admin_gallery_delete(uuid)
 to authenticated;
+-- The gallery is public.
+grant execute on function public.gallery_list(), public.gallery_photo(uuid) to anon;
 -- Feedback and certificates use an Optimus ID and name, without signing in.
 grant execute on function
   public.certificate_template(text),

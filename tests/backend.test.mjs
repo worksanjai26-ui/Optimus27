@@ -561,3 +561,33 @@ test('overall coordinators: only the super admin can save them; other admins sti
   await as('sanjai', row('site:coordinators'));
   assert.equal((await as(null, `select id from public.event_overrides where id = 'site:coordinators'`)).length, 1);
 });
+
+test('gallery: everyone can see it, only admins change it; the grid never carries the large images', async () => {
+  const thumb = 'data:image/webp;base64,THUMB', image = 'data:image/webp;base64,' + 'I'.repeat(2000);
+  assert.deepEqual(await rpc(null, 'gallery_list'), []);
+  await fails(rpc('asha', 'admin_gallery_add', thumb, image, 'x', 'y'), /Not allowed/);
+  await fails(rpc(null, 'admin_gallery_add', thumb, image, 'x', 'y'), /permission denied/);
+  await fails(rpc('admin', 'admin_gallery_add', 'http://evil.test/x.png', image, '', ''), /JPG, PNG or WebP/);
+  await fails(rpc('admin', 'admin_gallery_add', thumb, 'data:image/webp;base64,' + 'A'.repeat(2500001), '', ''), /too large/);
+  const a = (await rpc('admin', 'admin_gallery_add', thumb, image, '  Hackathon night  ', 'Hackathon')).id;
+  const b = (await rpc('admin', 'admin_gallery_add', thumb, image, 'Workshop', '')).id;
+  let list = await rpc(null, 'gallery_list');
+  assert.deepEqual(list.map((p) => p.id), [a, b]);
+  assert.equal(list[0].caption, 'Hackathon night');
+  assert.equal(list[0].tag, 'Hackathon');
+  assert.ok(!('image' in list[0]));                          // previews only
+  assert.equal(await rpc(null, 'gallery_photo', a), image);   // the large one on demand
+  await fails(as(null, 'select * from public.gallery_photos'), /permission denied/);
+  // edit, reorder, delete: admins only
+  await fails(rpc('asha', 'admin_gallery_update', a, 'z', ''), /Not allowed/);
+  await rpc('admin', 'admin_gallery_update', a, 'Opening night', 'Hackathon');
+  await fails(rpc('asha', 'admin_gallery_reorder', [b, a]), /Not allowed/);
+  await rpc('admin', 'admin_gallery_reorder', [b, a]);
+  list = await rpc(null, 'gallery_list');
+  assert.deepEqual(list.map((p) => p.id), [b, a]);
+  assert.equal(list[1].caption, 'Opening night');
+  await fails(rpc('asha', 'admin_gallery_delete', a), /Not allowed/);
+  await rpc('admin', 'admin_gallery_delete', a);
+  await rpc('admin', 'admin_gallery_delete', b);
+  assert.deepEqual(await rpc(null, 'gallery_list'), []);      // empty again: the site hides the section
+});
