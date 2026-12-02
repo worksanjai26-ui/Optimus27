@@ -77,6 +77,10 @@ export const backendError = (e: unknown): string => {
   if (err?.code === 'P0001' && err.message) return err.message;           // raise exception '...'
   if (err?.code === '42501' || err?.status === 401 || err?.status === 403) return 'Please sign in with Google first.';
   if (/failed to fetch|network/i.test(err?.message ?? '')) return 'Cannot reach the server. Check your connection and try again.';
+  // The server does not have this feature yet: supabase/schema.sql has not been re-run since it was added.
+  if (err?.code === 'PGRST202' || err?.code === '42883' || err?.code === '42P01' || /could not find the function|does not exist/i.test(err?.message ?? '')) {
+    return 'This is not switched on on the server yet. Please try again later.';
+  }
   return 'Something went wrong. Please try again.';
 };
 
