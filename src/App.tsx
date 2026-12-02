@@ -5227,7 +5227,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tl-block { display: grid; gap: 2.25rem; }
 .tl-block + .tl-block { margin-top: 5.5rem; }
 @media (min-width: 1024px) {
-  .tl-block { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: start; }
+  .tl-block { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 2.5rem; align-items: start; }
 
 }
 .tl-num { font-family: ui-monospace, monospace; font-size: .75rem; font-weight: 700; color: #fbbf24; letter-spacing: .2em;
@@ -5380,6 +5380,18 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tl-name::before { content: ''; position: absolute; left: 0; top: .42em; width: 5px; height: 5px; transform: rotate(45deg); background: #facc15;
   box-shadow: 0 0 6px rgba(250,204,21,.7); }
 .tl-note { margin-top: .3rem; color: #94a3b8; font-size: .85rem; line-height: 1.5; }
+/* laptops: a day's box is short so the Key Dates column beside it does not run on: the workshop takes a full row
+   (label left), the technical and non-technical events sit side by side under it, label on top */
+@media (min-width: 1024px) {
+  .tl-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.25rem; }
+  .tl-groups .tl-row:first-child { grid-column: 1 / -1; }
+  .tl-groups .tl-row:not(:first-child) { grid-template-columns: none; align-content: start; gap: .5rem; }
+  .tl-groups .tl-row:nth-child(3) { border-top: 1px solid rgba(51,65,85,.6); }
+  .tl-groups .tl-row:nth-child(n+2) { border-top: 1px solid rgba(51,65,85,.6); }
+  .tl-groups .tl-row:nth-child(3) { position: relative; }
+  .tl-groups .tl-row:nth-child(3)::before { content: ''; position: absolute; left: -.65rem; top: .85rem; bottom: .85rem; width: 1px; background: rgba(51,65,85,.6); }
+  .tl-groups .tl-name { font-size: 1.1rem; }
+}
 @media (prefers-reduced-motion: reduce) { .tl-rail::after, .tl-node, .tl-when, .tl-title { transition: none; } }
 
 /* Food & Stay: base-camp blueprint (cyan, left) meets an energon-cube stack (gold, right) */
@@ -7511,6 +7523,7 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
             )}
             {it.groups && (
               <HudBox className="mt-4" inner="px-4 sm:px-5 py-1">
+                <div className="tl-groups" style={{ ['--n' as string]: it.groups.length } as React.CSSProperties}>
                 {it.groups.map((g) => (
                   <div key={g.label} className="tl-row">
                     <HudLabel>{g.label}</HudLabel>
@@ -7522,6 +7535,7 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
                     </div>
                   </div>
                 ))}
+                </div>
               </HudBox>
             )}
           </div>
