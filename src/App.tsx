@@ -7822,7 +7822,7 @@ function FaqSection() {
     },
     {
       q: 'How do we register a hackathon team?',
-      a: <>Teams have 3 or 4 members and a mentor. Every teammate first gets their own Optimus ID; then the team leader registers the team and adds each teammate by Optimus ID and name (they must match). The pass is priced per member.</>
+      a: <>Teams have 3 or 4 members and a mentor (optional). Every teammate first gets their own Optimus ID; then the team leader registers the team and adds each teammate by Optimus ID and name (they must match). The pass is priced per member.</>
     },
     {
       q: 'How do I get in on the day?',
@@ -7839,10 +7839,6 @@ function FaqSection() {
     {
       q: 'Are food and Wi-Fi provided during the hackathon?',
       a: <>Lunch, dinner and breakfast are served during the 24-hour hackathon for ₹100: pay at the hackathon venue and collect your food tokens. Refreshments through the day and night and Wi-Fi are provided. Food tokens and the accommodation survey are on the Food &amp; Stay page; the hour-by-hour plan is in the Timeline section.</>
-    },
-    {
-      q: 'When and where is it, and how do I get there?',
-      a: <>{FEST_DAYS.join(' and ')} 2027 at KPR Institute of Engineering and Technology, Coimbatore. The inauguration is at 9:30 AM each day. Use <span className="text-slate-100 font-semibold">Get directions</span> in the footer for the map, and <span className="text-slate-100 font-semibold">Add to calendar</span> to save the dates.</>
     },
     {
       q: 'How do certificates work?',
