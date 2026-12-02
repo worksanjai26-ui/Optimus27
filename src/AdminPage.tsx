@@ -47,13 +47,16 @@ function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?:
   return (
     <div className="adm min-h-screen text-slate-100 font-sans">
       <header className="adm-head sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+        <div className="relative max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img src={import.meta.env.BASE_URL + 'assets/logo-hd.webp'} alt="" className="w-8 h-8 object-contain" />
             <span className="adm-brand">OPTIMUS <span className="text-amber-400">'27</span></span>
-            <span className="adm-badge hidden sm:inline-flex">
-              <Shield className="w-3.5 h-3.5" aria-hidden="true" /> CONTROL ROOM
-            </span>
+          </div>
+          {/* the panel's name in the centre, like the site's section labels: gold lettering between hazard stripes */}
+          <div className="adm-title hidden md:flex absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 items-center gap-4 pointer-events-none" aria-label="Control room">
+            <span className="adm-hatch" aria-hidden="true" />
+            <span className="adm-title-text">Control room</span>
+            <span className="adm-hatch adm-hatch-r" aria-hidden="true" />
           </div>
           <div className="flex items-center gap-2">
             <a
