@@ -6985,7 +6985,7 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
       <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-20 sm:pb-24">
         <div className="text-center mb-12 sm:mb-14 space-y-3">
-          <SectionLabel n="06">Guests</SectionLabel>
+          <SectionLabel n="05">Guests</SectionLabel>
           <h2 id="guests-title" className="sec-title">Chief guests</h2>
         </div>
 
@@ -7051,7 +7051,7 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
       <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
       <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-16">
         <div className="text-center mb-12 sm:mb-14 space-y-3">
-          <SectionLabel n="07">Partners</SectionLabel>
+          <SectionLabel n="06">Partners</SectionLabel>
           <h2 id="sponsors-title" className="sec-title">Sponsors &amp; partners</h2>
         </div>
 
@@ -7536,11 +7536,11 @@ function TimelineSection() {
     <section id="timeline" aria-label="Timeline" className="tl-sec relative scroll-mt-24">
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pt-16 sm:pt-24">
         <div className="tl-block">
-          {head('04', 'Timeline', <>KEY<br />DATES</>, <p>From registration to the two fest days, Feb 5 – 6, 2027. All times are in Indian Standard Time.</p>)}
+          {head('03', 'Timeline', <>KEY<br />DATES</>, <p>From registration to the two fest days, Feb 5 – 6, 2027. All times are in Indian Standard Time.</p>)}
           <TimelineRail items={KEY_DATES} />
         </div>
         <div className="tl-block pb-20 sm:pb-28">
-          {head('05', 'Schedule', <>{tab === 'events' ? 'EVENT' : 'HACKATHON'}<br />SCHEDULE</>, (
+          {head('04', 'Schedule', <>{tab === 'events' ? 'EVENT' : 'HACKATHON'}<br />SCHEDULE</>, (
             <>
               <div className="tl-tabs" role="tablist" aria-label="Schedule">
                 {([['events', 'Event days'], ['hackathon', 'Hackathon']] as const).map(([k, label]) => (
@@ -7752,7 +7752,7 @@ function ContactSection() {
     <section id="contact" aria-labelledby="contact-title" className="tl-sec relative scroll-mt-24">
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24">
         {/* the section label sits above the dossier, like every other section's */}
-        <div className="text-center mb-6 sm:mb-8"><SectionLabel n="08">Contact</SectionLabel></div>
+        <div className="text-center mb-6 sm:mb-8"><SectionLabel n="07">Contact</SectionLabel></div>
         <div className="dossier">
           {/* Header: title and the department */}
           <div>
@@ -7850,7 +7850,7 @@ function FaqSection() {
       <div className="faq-bg absolute inset-0 pointer-events-none" aria-hidden="true" />
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto pt-16 pb-24 sm:pt-20 sm:pb-28">
         <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12 space-y-3">
-          <SectionLabel n="09">FAQ</SectionLabel>
+          <SectionLabel n="08">FAQ</SectionLabel>
           <h2 className="sec-title">Questions</h2>
           <p className="text-slate-300 text-sm sm:text-base">Doubts about registering, the website or the fest, answered.</p>
         </div>
@@ -9605,7 +9605,6 @@ export default function App() {
               </div>
             </section>
 
-            <JoinSteps onRegister={() => openRegister()} onMyPass={goMyPass} />
 
             <TimelineSectionMemo rev={contentRev} />
 
