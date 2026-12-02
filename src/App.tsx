@@ -4396,7 +4396,12 @@ const MOTION_CSS = `
 .reg-hud .reg-lbl { display: flex; align-items: center; gap: .5rem; margin-bottom: .55rem; font-family: 'Archivo', sans-serif; font-stretch: 112%;
   font-weight: 800; text-transform: uppercase; letter-spacing: .16em; font-size: .7rem; color: #a5f3fc; text-shadow: 0 0 12px rgba(34,211,238,.45); }
 .reg-hud .reg-lbl::before { content: ''; width: 6px; height: 6px; flex-shrink: 0; transform: rotate(45deg); background: #22d3ee; box-shadow: 0 0 6px rgba(34,211,238,.8); }
-.reg-hud button[aria-pressed="true"] { background: linear-gradient(180deg, rgba(250,204,21,.12), rgba(3,7,18,.95)) !important; box-shadow: inset 0 2px 0 rgba(250,204,21,.85); }
+/* a picked choice (pass, day, team size, event) is the site's gold key, like MY PASS and GENERATE PASS */
+.reg-hud button[aria-pressed="true"] { border-color: transparent !important; box-shadow: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px), linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b) !important; }
+.reg-hud button[aria-pressed="true"], .reg-hud button[aria-pressed="true"] * { color: #1a1200 !important; text-shadow: none !important; }
+.reg-hud button[aria-pressed="true"] .hud-val { color: #1a1200 !important; }
+.reg-hud button[aria-pressed="true"] [class*="border"] { border-color: rgba(26,18,0,.6) !important; }
 .reg-hud button[aria-pressed="false"] { background: rgba(3,7,18,.85); }
 .reg-hud .reg-tile { padding-top: .7rem; padding-bottom: .7rem; }
 .reg-hud .reg-close { background: linear-gradient(180deg, rgba(148,163,184,.14) 0 1px, transparent 1px), #111a2c;
