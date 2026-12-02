@@ -973,7 +973,7 @@ function ContactList({ people, accent }: { people: Contact[]; accent: string }) 
 export const GUESTS_KEY = 'site:guests';
 export const SPONSORS_KEY = 'site:sponsors';
 export type Guest = { id: string; name: string; role: string; tag: string; photo: string; revealed: boolean };
-export type Sponsor = { id: string; name: string; tier: string; logo: string; url: string };
+export type Sponsor = { id: string; name: string; tier: string; logo: string; url: string; dark?: boolean };   // dark: a light logo shown on a navy plate
 // Tiers in the order the site lists them; any other tier an admin types comes after these.
 export const SPONSOR_TIERS = ['Title Sponsor', 'Presented By', 'Co-Presented By', 'Co-Sponsor', 'Associate Sponsor', 'Prize Sponsor', 'Technical Partner',
   'Knowledge Partner', 'Hospitality Partner', 'Media Partner', 'Merchandise Partner', 'Partner'];
@@ -4577,6 +4577,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background: linear-gradient(180deg, #ffffff, #e2e8f0);
   clip-path: polygon(var(--k) 0, 100% 0, 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, 0 100%, 0 var(--k));
   box-shadow: inset 0 -3px 0 rgba(250,204,21,.85); transition: box-shadow .3s ease, filter .3s ease; }
+.sp-plate-dark { background: radial-gradient(ellipse 80% 70% at 50% 40%, #13295c 0%, #0a1838 60%, #060f26 100%); }
 .sp-item:hover .sp-plate { box-shadow: inset 0 -3px 0 #fde047, inset 0 0 0 2px rgba(250,204,21,.7); filter: drop-shadow(0 0 14px rgba(250,204,21,.35)); }
 .sp-plate img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .sp-grid-lead .sp-plate { aspect-ratio: 2 / 1; padding: 1.25rem 2rem; }
@@ -7003,7 +7004,7 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
 function SponsorPlate({ s }: { s: Sponsor }) {
   const body = (
     <>
-      <span className="sp-plate">
+      <span className={`sp-plate ${s.dark ? 'sp-plate-dark' : ''}`}>
         {s.logo ? <img src={s.logo} alt={s.name} loading="lazy" decoding="async" /> : <span className="sp-plate-name">{s.name}</span>}
       </span>
       <span className="sp-cap">{s.name}</span>
@@ -7018,7 +7019,7 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
   // The fest's presenters are always listed first; the sponsors an admin adds in the panel follow.
   const presenters: Sponsor[] = [
     { id: 'p-acmw', name: 'ACM-W', tier: 'Presented By', logo: BASE + 'assets/acmw.png', url: '' },
-    { id: 'p-nexora', name: 'NEXORA', tier: 'Co-Presented By', logo: BASE + 'assets/nexora.png', url: '' }
+    { id: 'p-nexora', name: 'NEXORA', tier: 'Co-Presented By', logo: BASE + 'assets/nexora.png', url: '', dark: true }   // its logo is made for dark navy
   ];
   const all = [...presenters, ...sponsors.filter((x) => !presenters.some((p) => p.name.toLowerCase() === x.name.trim().toLowerCase()))];
   const tiers: { tier: string; items: Sponsor[] }[] = [];
