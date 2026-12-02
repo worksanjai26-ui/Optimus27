@@ -4550,6 +4550,19 @@ const MOTION_CSS = `
 .sponsors-sec { background: #03050b; }
 .sponsors-glow { background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
   radial-gradient(46rem 24rem at 30% 28%, rgba(34,211,238,.07), transparent 70%); }
+/* compact tier cards (a small label, a number, the logo plates) */
+.sp-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
+.sp-card { --hc: 14px; position: relative; min-width: 14rem; padding: 1rem 1.2rem 1.15rem;
+  background: linear-gradient(180deg, rgba(15,23,42,.75), rgba(3,7,18,.75)); box-shadow: inset 0 0 0 1px rgba(250,204,21,.22);
+  clip-path: polygon(var(--hc) 0, 100% 0, 100% calc(100% - var(--hc)), calc(100% - var(--hc)) 100%, 0 100%, 0 var(--hc)); }
+.sp-card-num { position: absolute; top: .6rem; right: .85rem; font-family: ui-monospace, monospace; font-size: .68rem; font-weight: 700; color: #475569; letter-spacing: .1em; }
+.sp-card-tier { text-align: center; font-family: 'Archivo', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .7rem; letter-spacing: .26em;
+  text-transform: uppercase; color: #67e8f9; text-shadow: 0 0 10px rgba(34,211,238,.35); padding: 0 1.2rem; }
+.sp-card-logos { margin-top: .85rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.sp-card .sp-item { width: 11rem; }
+.sp-card .sp-plate { aspect-ratio: 16 / 9; padding: .65rem .9rem; }
+.sp-card .sp-cap { font-size: .6rem; }
+.sp-card-open { min-width: 12rem; border: 0; box-shadow: inset 0 0 0 1px rgba(34,211,238,.3); }
 .sp-tier { display: grid; gap: 1.25rem; padding: 2rem 0; border-top: 1px solid rgba(51,65,85,.6); }
 .sp-tier:last-child { border-bottom: 1px solid rgba(51,65,85,.6); }
 @media (min-width: 1024px) { .sp-tier { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem; align-items: center; } }
@@ -7030,27 +7043,26 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
           <h2 id="sponsors-title" className="sec-title">Sponsors &amp; partners</h2>
         </div>
 
-        <div className="sp-tiers">
-            {tiers.map((t, i) => (
-              <div key={t.tier} className="sp-tier">
-                <div className="sp-tier-head">
-                  <span className="sp-tier-num">/{String(i + 1).padStart(2, '0')}</span>
-                  <h3 className="sp-tier-name">{t.tier}</h3>
-                </div>
-                <div className={`sp-grid ${i === 0 ? 'sp-grid-lead' : ''}`}>
-                  {t.items.map((s) => <SponsorPlate key={s.id} s={s} />)}
-                </div>
+        {/* one compact card per tier: its name and number on top, its logos inside; centred and wrapping */}
+        <div className="sp-cards">
+          {tiers.map((t, i) => (
+            <div key={t.tier} className="sp-card">
+              <span className="sp-card-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <h3 className="sp-card-tier">{t.tier}</h3>
+              <div className="sp-card-logos">
+                {t.items.map((s) => <SponsorPlate key={s.id} s={s} />)}
               </div>
-            ))}
+            </div>
+          ))}
         </div>
-        {/* until an admin adds sponsors, the open slots invite them */}
+        {/* until an admin adds sponsors, small open slots invite them */}
         {!sponsors.length && (
-          <div className="grid sm:grid-cols-3 gap-4 mt-10">
+          <div className="sp-cards mt-5">
             {['Title Sponsor', 'Associate Sponsor', 'Technical Partner'].map((t) => (
-              <div key={t} className="sp-open">
-                <HudLabel>{t}</HudLabel>
-                <span className="hud-title text-3xl text-slate-300 mt-3 block">Slot open</span>
-                <span className="mt-2 block text-sm text-slate-400">Partner with OPTIMUS '27 and put your brand in front of the region's builders.</span>
+              <div key={t} className="sp-card sp-card-open">
+                <h3 className="sp-card-tier">{t}</h3>
+                <span className="block mt-3 text-center font-black uppercase tracking-wide text-slate-300" style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '70%', fontSize: '1.25rem' }}>Slot open</span>
+                <span className="mt-1.5 block text-center text-[11px] text-slate-400">Partner with OPTIMUS '27</span>
               </div>
             ))}
           </div>
