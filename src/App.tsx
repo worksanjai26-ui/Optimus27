@@ -4546,11 +4546,6 @@ const MOTION_CSS = `
 .guest-card-name { font-size: clamp(1.15rem, 1.7vw, 1.6rem); }
 .guest-card-name-lead { background: linear-gradient(180deg, #fff7d6, #fde047 45%, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .guest-card-lead .guest-frame { background: linear-gradient(135deg, #fde047, #f59e0b 50%, #fde047); box-shadow: 0 0 30px rgba(250,204,21,.25); }
-.guest-rail::before, .guest-rail::after { content: ''; position: absolute; top: 0; bottom: 0; width: 3rem; z-index: 2; pointer-events: none;
-  opacity: 0; transition: opacity .25s ease; }
-.guest-rail::before { left: -1px; background: linear-gradient(90deg, #03050b, transparent); }
-.guest-rail::after { right: -1px; background: linear-gradient(270deg, #03050b, transparent); }
-.guest-rail.g-more-l::before, .guest-rail.g-more-r::after { opacity: 1; }
 .guest-arrow { position: absolute; top: 38%; z-index: 3; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; color: #fde047;
   background: rgba(3,5,11,.85); border: 1px solid rgba(250,204,21,.5); transform: translateY(-50%) rotate(45deg); transition: background .2s ease; }
 .guest-arrow > * { transform: rotate(-45deg); }
@@ -4567,18 +4562,36 @@ const MOTION_CSS = `
 .sponsors-glow { background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
   radial-gradient(46rem 24rem at 30% 28%, rgba(34,211,238,.07), transparent 70%); }
 /* compact tier cards (a small label, a number, the logo plates) */
-.sp-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
-.sp-card { --hc: 14px; position: relative; min-width: 14rem; padding: 1rem 1.2rem 1.15rem;
+.sp-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.sp-card { --hc: 12px; position: relative; min-width: 10.5rem; padding: .75rem .9rem .85rem;
   background: linear-gradient(180deg, rgba(15,23,42,.75), rgba(3,7,18,.75)); box-shadow: inset 0 0 0 1px rgba(250,204,21,.22);
   clip-path: polygon(var(--hc) 0, 100% 0, 100% calc(100% - var(--hc)), calc(100% - var(--hc)) 100%, 0 100%, 0 var(--hc)); }
 .sp-card-num { position: absolute; top: .6rem; right: .85rem; font-family: ui-monospace, monospace; font-size: .68rem; font-weight: 700; color: #475569; letter-spacing: .1em; }
-.sp-card-tier { text-align: center; font-family: 'Archivo', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .7rem; letter-spacing: .26em;
+.sp-card-tier { text-align: center; font-family: 'Archivo', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .62rem; letter-spacing: .22em;
   text-transform: uppercase; color: #67e8f9; text-shadow: 0 0 10px rgba(34,211,238,.35); padding: 0 1.2rem; }
-.sp-card-logos { margin-top: .85rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
-.sp-card .sp-item { width: 11rem; }
-.sp-card .sp-plate { aspect-ratio: 16 / 9; padding: .65rem .9rem; }
-.sp-card .sp-cap { font-size: .6rem; }
-.sp-card-open { min-width: 12rem; border: 0; box-shadow: inset 0 0 0 1px rgba(34,211,238,.3); }
+.sp-card-logos { margin-top: .6rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
+.sp-card .sp-item { width: 8rem; gap: .4rem; }
+.sp-card .sp-plate { --k: 9px; aspect-ratio: 16 / 9; padding: .45rem .65rem; }
+.sp-card .sp-cap { font-size: .55rem; letter-spacing: .14em; }
+.sp-card-open { min-width: 10.5rem; border: 0; box-shadow: inset 0 0 0 1px rgba(34,211,238,.3); }
+/* phones: two cards side by side; a tier with several logos takes the full row and lays them out three across */
+@media (max-width: 639px) {
+  .sp-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .sp-card, .sp-card-open { min-width: 0; padding: .65rem .6rem .7rem; }
+  .sp-card-num { top: .45rem; right: .55rem; font-size: .55rem; }
+  .sp-card-tier { font-size: .52rem; letter-spacing: .14em; padding: 0 .9rem; }
+  .sp-card .sp-item { width: 100%; }
+  .sp-card-multi { grid-column: 1 / -1; }
+  .sp-card-multi .sp-card-logos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sp-card-open .sp-slot { font-size: 1rem !important; }
+}
+/* the register popup's ID badge: the insignia on a chamfered plate */
+.reg-badge { --hc: 10px; width: 4rem; height: 4rem; margin: 0 auto; display: grid; place-items: center; padding: 2px;
+  background: linear-gradient(135deg, #fde047, #f59e0b 55%, #fde047);
+  clip-path: polygon(var(--hc) 0, 100% 0, 100% calc(100% - var(--hc)), calc(100% - var(--hc)) 100%, 0 100%, 0 var(--hc)); }
+.reg-badge > span { width: 100%; height: 100%; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #13295c, #050913 75%);
+  clip-path: polygon(calc(var(--hc) - 1px) 0, 100% 0, 100% calc(100% - var(--hc) + 1px), calc(100% - var(--hc) + 1px) 100%, 0 100%, 0 calc(var(--hc) - 1px)); }
+.reg-badge img { width: 70%; height: auto; filter: drop-shadow(0 0 8px rgba(250,204,21,.45)); }
 .sp-tier { display: grid; gap: 1.25rem; padding: 2rem 0; border-top: 1px solid rgba(51,65,85,.6); }
 .sp-tier:last-child { border-bottom: 1px solid rgba(51,65,85,.6); }
 @media (min-width: 1024px) { .sp-tier { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem; align-items: center; } }
@@ -7082,7 +7095,7 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
         {/* one compact card per tier: its name and number on top, its logos inside; centred and wrapping */}
         <div className="sp-cards">
           {tiers.map((t, i) => (
-            <div key={t.tier} className="sp-card">
+            <div key={t.tier} className={`sp-card ${t.items.length > 1 ? 'sp-card-multi' : ''}`}>
               <span className="sp-card-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
               <h3 className="sp-card-tier">{t.tier}</h3>
               <div className="sp-card-logos">
@@ -7097,7 +7110,7 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
             {['Title Sponsor', 'Associate Sponsor', 'Technical Partner'].map((t) => (
               <div key={t} className="sp-card sp-card-open">
                 <h3 className="sp-card-tier">{t}</h3>
-                <span className="block mt-3 text-center font-black uppercase tracking-wide text-slate-300" style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '70%', fontSize: '1.25rem' }}>Slot open</span>
+                <span className="sp-slot block mt-2 text-center font-black uppercase tracking-wide text-slate-300" style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '70%', fontSize: '1.25rem' }}>Slot open</span>
                 <span className="mt-1.5 block text-center text-[11px] text-slate-400">Partner with OPTIMUS '27</span>
               </div>
             ))}
@@ -8470,7 +8483,6 @@ export default function App() {
   // closed from the admin panel (site switches); an admin in this tab can still register people
   const regClosed = !siteStatus.registrationsOpen && !siteStatus.staff;
   // Theme of the register popup's frame: the leader page's colours on the "get your ID first" screen.
-  const idT = !profile && !registerSuccess && active ? THEME[active.theme] : pt;
   // Content waits for the armour to lock in on a first visit; otherwise it just eases in.
   const introPlaying = !!intro && !!active && intro.key === active.key;
   // While a leader's transformation sequence plays, the page stays put (no scrolling ahead) and the event details
@@ -9798,9 +9810,7 @@ export default function App() {
               </div>
             ) : !profile && !registerSuccess ? (
               <div className="text-center space-y-5 py-4">
-                <div className={`mx-auto w-14 h-14 rounded-2xl border flex items-center justify-center ${idT.chip}`}>
-                  <QrCode className="w-7 h-7" />
-                </div>
+                <div className="reg-badge" aria-hidden="true"><span><img src={BASE + 'assets/logo-hd.webp'} alt="" /></span></div>
                 <div className="space-y-2">
                   <h3 className="hud-title text-3xl sm:text-4xl">Get your Optimus ID first</h3>
                   <p className="text-sm text-slate-400">
