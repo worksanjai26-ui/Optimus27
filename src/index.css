@@ -63,8 +63,15 @@
 html:has(.adm) { scrollbar-gutter: stable; }
 
 /* Scanner: today's fest day as a fixed readout (no choice on Feb 5 / 6), and the type-the-ID panel beside the camera */
-.scan-today { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1rem;
-  border: 1px solid rgba(250,204,21,.45); background: linear-gradient(90deg, rgba(250,204,21,.12), rgba(250,204,21,.02));
+/* the day readout and the chosen mode (GATE ENTRY / EVENT): the gold plate of START SCANNING */
+.scan-today { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1.1rem; color: #1a1200;
+  background: linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px), linear-gradient(90deg, #fbbf24, #fde047 50%, #f59e0b);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
-.scan-today-day { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; font-size: 1.35rem; letter-spacing: .08em; color: #fde047; }
+.scan-today-label { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 800; letter-spacing: .3em; color: rgba(26,18,0,.7); }
+.scan-today-day { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; font-size: 1.35rem; letter-spacing: .08em; color: #1a1200; }
+.scan-seg { padding: .75rem; font-family: ui-monospace, monospace; font-size: .75rem; font-weight: 800; letter-spacing: .1em; transition: filter .2s, color .2s;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+.scan-seg-on { color: #1a1200; background: linear-gradient(180deg, rgba(255,255,255,.5) 0 1px, transparent 1px), linear-gradient(90deg, #fbbf24, #fde047 50%, #f59e0b); }
+.scan-seg-off { color: #94a3b8; background: #050913; box-shadow: inset 0 0 0 1px rgba(51,65,85,.9); }
+.scan-seg-off:hover { color: #e2e8f0; box-shadow: inset 0 0 0 1px rgba(148,163,184,.6); }
 .scan-type { padding: 1rem; border: 1px dashed rgba(148,163,184,.3); border-radius: .75rem; background: #050913; }

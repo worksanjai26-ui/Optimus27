@@ -192,7 +192,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   }, [camOn, lookup]);
 
   const seg = (on: boolean) =>
-    `px-3 py-3 rounded-xl border text-xs font-mono font-bold tracking-widest transition-colors ${on ? 'border-amber-500/60 text-amber-300 bg-slate-950' : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-600'}`;
+    `scan-seg ${on ? 'scan-seg-on' : 'scan-seg-off'}`;   // the chosen one is the gold plate (like START SCANNING)
   const canEvents = eventOptions.length > 0;
 
   // What the coordinator needs to know before pressing YES.
@@ -239,7 +239,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
           </div>
         )}
         <div className="scan-today" role="status">
-          <span className="text-[10px] font-mono font-bold tracking-[0.3em] text-slate-400">MARKING FOR</span>
+          <span className="scan-today-label">MARKING FOR</span>
           <span className="scan-today-day">DAY {day + 1} · {FEST_DAYS[day]}</span>
         </div>
       </div>
