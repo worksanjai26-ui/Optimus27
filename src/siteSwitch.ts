@@ -4,6 +4,10 @@
  *  swaps the panel for the site in the same page, and the site starts on its home page.
  * ------------------------------------------------------------------ */
 export const SKIP_GATE_KEY = 'optimus27.skipGate';
+// Set once the visitor is in (past ENTER, or on the control room / scanner): later page loads in this tab show the
+// short loading cover instead of the full speedometer (see index.html).
+export const ENTERED_KEY = 'optimus27.entered';
+export const markEntered = () => { try { sessionStorage.setItem(ENTERED_KEY, '1'); } catch { /* storage blocked */ } };
 export const SITE_EVENT = 'optimus27:site';
 export const PAGE_EVENT = 'optimus27:page';
 

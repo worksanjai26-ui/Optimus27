@@ -4,7 +4,7 @@ import {
   BACKEND_ENABLED, AuthUser, StaffInfo, Lookup, watchUser, signInWithGoogle, signOutUser, backendError,
   fetchMyStaff, lookupParticipant, markPresent, markAbsent
 } from './backend';
-import { openSite } from './siteSwitch';
+import { openSite, markEntered } from './siteSwitch';
 import { EVENT_SCHEDULE } from './schedule';
 import { HEROES, FEST_DAYS } from './App';
 
@@ -387,6 +387,7 @@ export default function ScanPage() {
   useEffect(() => {
     document.title = "Scanner · OPTIMUS '27";
     document.getElementById('splash')?.remove();
+    markEntered();   // later loads in this tab show the short loading cover
   }, []);
   useEffect(() => watchUser((u) => { setUser(u); setReady(true); }), []);
   // Keyed on the account: a token refresh (about hourly, or on reopening the tab) sends a fresh user object,

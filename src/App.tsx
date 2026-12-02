@@ -39,7 +39,7 @@ import {
   BedDouble,
   UtensilsCrossed
 } from 'lucide-react';
-import { peekSkipGate, clearSkipGate, openStaffPage } from './siteSwitch';
+import { peekSkipGate, clearSkipGate, openStaffPage, markEntered } from './siteSwitch';
 import QRCode from 'qrcode';
 import { CertLayout, cleanLayout, loadImg, drawOnTemplate, certificatesPdf, certificatePage, type CertPage } from './certificate';
 import { listOverrides, listAnnouncements, addRegistration, recordVisit, Announcement, Overrides } from './adminData';
@@ -8373,6 +8373,7 @@ export default function App() {
   /* ---- Google sign-in and shared data (only when the Supabase backend is configured) ---- */
   // Starts once the entry screen is gone, so the backend never competes with the first load.
   const backendOn = BACKEND_ENABLED && gate === 'gone';
+  useEffect(() => { if (gate === 'gone') markEntered(); }, [gate]);   // past ENTER: later loads get the short cover
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authReady, setAuthReady] = useState(!BACKEND_ENABLED);
   useEffect(() => {

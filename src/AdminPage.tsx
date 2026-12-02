@@ -16,7 +16,7 @@ import {
   fetchGallery, adminGalleryAdd, adminGalleryUpdate, adminGalleryReorder, adminGalleryDelete, GalleryItem,
   adminListStay, StayRow, adminListFood, FoodRow
 } from './backend';
-import { openSite, openStaffPage } from './siteSwitch';
+import { openSite, openStaffPage, markEntered } from './siteSwitch';
 import {
   CertLayout, TextSpot, DEFAULT_LAYOUT, LAYOUT_FIELDS, cleanLayout, loadImg, drawOnTemplate, prepareTemplateImage
 } from './certificate';
@@ -1819,6 +1819,7 @@ export default function AdminPage() {
   useEffect(() => {
     document.title = "Admin · OPTIMUS '27";
     document.getElementById('splash')?.remove();
+    markEntered();   // later loads in this tab show the short loading cover
   }, []);
   useEffect(() => watchUser((u) => { setUser(u); setReady(true); }), []);
   // The server's answer: attendance-portal accounts are never admins, whatever their e-mail.

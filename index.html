@@ -135,12 +135,25 @@
       @keyframes spRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
       @keyframes spFade { to { opacity: 1; } }
       @keyframes spNeedle { from { transform: rotate(-120deg); } to { transform: rotate(106deg); } }
+      /* After the first entry in this tab (sessionStorage 'optimus27.entered'): every later load (a reload, coming back
+         from Google sign-in, the control room or the scanner opened as a page) shows a short cover instead of the
+         speedometer: the insignia and a light bar, on the same night background. */
+      #splash .sp-quick { display: none; }
+      #splash.is-quick > :not(.sp-quick):not(.sp-hud) { display: none; }
+      #splash.is-quick .sp-quick { display: flex; flex-direction: column; align-items: center; gap: 1.4rem; }
+      #splash .sp-quick img { width: 64px; height: 64px; object-fit: contain; opacity: .9; }
+      #splash .sp-quick span { position: relative; width: 9rem; height: 2px; overflow: hidden; background: rgba(148,163,184,.2); }
+      #splash .sp-quick span i { position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, #facc15, transparent);
+        animation: spQuick 1.1s ease-in-out infinite; }
+      @keyframes spQuick { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
       @media (prefers-reduced-motion: reduce) {
+        #splash .sp-quick span i { animation: none; }
         #splash .sp-lane i, #splash .sp-post { animation: none; }
         #splash .sp-dial, #splash .sp-read, #splash .sp-mode, #splash .sp-beam { animation-duration: .01s; animation-delay: 0s; }
       }
     </style>
     <div id="splash" role="status" aria-label="Loading OPTIMUS '27">
+      <div class="sp-quick" aria-hidden="true"><img src="%BASE_URL%assets/logo-hd.webp" alt="" /><span><i></i></span></div>
       <svg class="sp-road" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id="spBeamG" x1="0" y1="1" x2="0" y2="0">
@@ -239,6 +252,8 @@
       </div>
     </div>
     <script>
+      // Already entered the site in this tab: the short cover, not the speedometer
+      try { if (sessionStorage.getItem('optimus27.entered') === '1') document.getElementById('splash').classList.add('is-quick'); } catch (e) {}
       window.__introStart = performance.now();
       // The status line rotates and the speedometer climbs while the site loads (energon to 99%); when the screen
       // starts to clear (App.tsx adds .sp-out) it pins at 240, energon hits 100% and the mode flips to ROBOT MODE.
