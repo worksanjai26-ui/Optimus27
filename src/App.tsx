@@ -1544,10 +1544,13 @@ const tfDrive = { on: false };
    every kind of user scrolling (touchpad, wheel, touch, keys) while still letting the glide move the page with
    scrollTo. Set inline on <html> only: cheap, and separate from the popups' lock on <body>. */
 const scrollLock = new Set<string>();
-// Whether the hero <-> techno-fest switch glides (1 s animation) or jumps: it jumps on phones and tablets (touch
-// screens up to 1024 px, any screen under 768 px) and for reduced motion.
-const switchGlides = () => !window.matchMedia(
-  '(prefers-reduced-motion: reduce), (max-width: 767px), (pointer: coarse) and (max-width: 1024px)').matches;
+// Phones and tablets: touch screens up to 1024 px, or any screen under 768 px.
+const touchSmall = () => window.matchMedia('(max-width: 767px), (pointer: coarse) and (max-width: 1024px)').matches;
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// EXPLORE (home -> techno-fest) glides everywhere (phones: a lighter, shorter glide) unless the visitor prefers less
+// motion. The way back glides on laptops only: on phones it jumps, because the reverse glide made scrolling back up stick.
+const exploreGlides = () => !reducedMotion();
+const backGlides = () => !reducedMotion() && !touchSmall();
 // High-pixel screens (a 1440p / 4K monitor, or 125–150 % scaling on one: over ~3.5 million physical pixels) glide
 // between the home page and the techno-fest page in a lighter mode: the full-screen layers the browser blends on
 // every frame of the 1 s switch cost in proportion to the pixels, which is what made big monitors stutter while
@@ -1556,7 +1559,7 @@ const bigScreen = () => window.innerWidth * window.innerHeight * (window.deviceP
 const lockUserScroll = (why: string, on: boolean) => {
   if (on) scrollLock.add(why); else scrollLock.delete(why);
   document.documentElement.style.overflow = scrollLock.size ? 'hidden' : '';
-  if (why === 'switch') document.documentElement.classList.toggle('glide-lite', on && bigScreen());
+  if (why === 'switch') document.documentElement.classList.toggle('glide-lite', on && (bigScreen() || touchSmall()));   // phones glide light too
 };
 
 /* A hard flick of the wheel or touchpad keeps sending scroll events for a moment after it ends (momentum). When a
@@ -8547,8 +8550,7 @@ export default function App() {
   // arena dims, the headline assembles). Only reduced-motion users jump straight there.
   const explore = useCallback(() => {
     if (homePhaseRef.current !== 'hero') return;   // never while a switch is already running
-    // Phones and tablets switch at once: the glide lagged there and made scrolling back up stick.
-    const reduce = !switchGlides();
+    const reduce = !exploreGlides();
     if (reduce) {
       snapTop.current = true;
       setHomePhase('explored');
@@ -8635,7 +8637,7 @@ export default function App() {
     const target = tf.getBoundingClientRect().top + window.scrollY;   // lands exactly where the explored page has it
     // 1 s: the section moves at once and settles softly (ease-out); the headline's words fly in from left
     // and right once the section is mostly in view (about 0.2 s – 0.7 s), then the fact boxes follow.
-    const D = 1000;
+    const D = touchSmall() ? 800 : 1000;   // phones: a little shorter
     const ease = (x: number) => 1 - Math.pow(1 - x, 3);
     // the scroll that started EXPLORE counts as input too: its momentum may still be coming
     let lastInput = performance.now();
@@ -8741,7 +8743,7 @@ export default function App() {
     const back = () => {
       if (modalOpenRef.current || sceneGate.gliding || performance.now() - exploredSince.current < 900) return;
       // The reverse of EXPLORE (see the 'closing' effect); phones / tablets and reduced motion switch at once.
-      if (!switchGlides()) { goHomeRef.current(); return; }
+      if (!backGlides()) { goHomeRef.current(); return; }
       tfDrive.on = true;
       setHomePhase('closing');
     };
