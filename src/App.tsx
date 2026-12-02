@@ -5246,15 +5246,24 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .gal-sec::before { content: ''; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
     radial-gradient(56rem 28rem at 50% 30%, rgba(250,204,21,.06), transparent 70%); }
-.gal-grid { position: relative; display: grid; gap: .9rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (min-width: 1024px) { .gal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; } }
-.gal-feature { grid-column: 1 / -1; }
-@media (min-width: 1024px) { .gal-feature { grid-column: span 2; grid-row: span 2; } }
-.gal-frame { --cut: 16px; position: relative; display: block; width: 100%; height: 100%; aspect-ratio: 4 / 3; overflow: hidden; cursor: zoom-in;
-  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
-  background: #0b1220; }
-.gal-feature .gal-frame { --cut: 24px; }
-.gal-frame img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s cubic-bezier(.2,.8,.2,1), filter .4s ease; filter: saturate(.92); }
+.gal-row { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
+.gal-strip { position: relative; overflow: hidden; padding: .25rem 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+/* each photo carries its own gap (margin) so the two copies are exactly equal and the loop has no seam */
+.gal-track { display: flex; width: max-content; animation: galRun var(--dur, 40s) linear infinite; will-change: transform; }
+.gal-track .gal-item { margin-right: 1rem; }
+.gal-strip:hover .gal-track, .gal-strip:focus-within .gal-track { animation-play-state: paused; }
+@keyframes galRun { from { transform: translateX(-50%); } to { transform: translateX(0); } }   /* moves rightward */
+@media (prefers-reduced-motion: reduce) {
+  .gal-strip { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+  .gal-track { animation: none; }
+  .gal-track .gal-item[aria-hidden="true"] { display: none; }
+}
+.gal-item { flex: none; }
+.gal-frame { --cut: 16px; --gh: clamp(220px, 28vw, 340px); position: relative; display: block; height: var(--gh); overflow: hidden; cursor: zoom-in;
+  background: #0b1220;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.gal-frame img { display: block; height: 100%; width: auto; max-width: none; transition: transform .6s cubic-bezier(.2,.8,.2,1), filter .4s ease; filter: saturate(.92); }
 .gal-frame::after { content: ''; position: absolute; inset: 0; pointer-events: none; clip-path: inherit;
   box-shadow: inset 0 0 0 1px rgba(250,204,21,.35), inset 0 -70px 60px -40px rgba(3,5,11,.85); transition: box-shadow .3s ease; }
 .gal-frame:hover img, .gal-frame:focus-visible img { transform: scale(1.06); filter: saturate(1.05); }
@@ -7629,7 +7638,6 @@ function JoinSteps({ onRegister, onMyPass }: { onRegister: () => void; onMyPass:
 // Nothing renders until the list has loaded and holds at least one photo.
 function GallerySection() {
   const [items, setItems] = useState<GalleryItem[]>([]);
-  const [all, setAll] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => {
     if (!BACKEND_ENABLED) return;
@@ -7640,39 +7648,41 @@ function GallerySection() {
     return () => { stop = true; clearTimeout(id); };
   }, []);
   if (!items.length) return null;
-  const LIMIT = 9;
-  const shown = all ? items : items.slice(0, LIMIT);
+  // A few photos sit in a centred row; from four on they run in a strip that scrolls rightward, round and round.
+  const moving = items.length >= 4;
+  const frame = (g: GalleryItem, i: number, copy = false) => (
+    <li key={(copy ? 'c-' : '') + g.id} className="gal-item" aria-hidden={copy || undefined}>
+      <button type="button" className="gal-frame group" tabIndex={copy ? -1 : undefined} onClick={() => setOpen(i)} aria-label={`Open photo ${i + 1}${g.caption ? `: ${g.caption}` : ''}`}>
+        <img src={g.thumb} alt={g.caption || `OPTIMUS photo ${i + 1}`} loading="lazy" decoding="async" />
+        {(g.caption || g.tag) && (
+          <span className="gal-cap">
+            {g.tag && <span className="gal-tag">{g.tag}</span>}
+            {g.caption && <span className="gal-text">{g.caption}</span>}
+          </span>
+        )}
+      </button>
+    </li>
+  );
   return (
-    <section id="gallery" aria-labelledby="gallery-title" className="gal-sec relative scroll-mt-24">
-      <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-16 sm:py-24">
+    <section id="gallery" aria-labelledby="gallery-title" className="gal-sec relative scroll-mt-24 pb-16 sm:pb-24">
+      <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-16 sm:pt-24">
         <div className="text-center mb-10 sm:mb-12 space-y-3">
           <SectionLabel>Gallery</SectionLabel>
           <h2 id="gallery-title" className="sec-title">Moments from the arena</h2>
           <p className="text-slate-300 text-sm sm:text-base">Frames from OPTIMUS, straight from the floor. Open a photo to see it full size.</p>
         </div>
-        <ul className="gal-grid">
-          {shown.map((g, i) => (
-            <li key={g.id} className={i === 0 ? 'gal-feature' : ''}>
-              <button type="button" className="gal-frame group" onClick={() => setOpen(i)} aria-label={`Open photo ${i + 1}${g.caption ? `: ${g.caption}` : ''}`}>
-                <img src={g.thumb} alt={g.caption || `OPTIMUS photo ${i + 1}`} loading="lazy" decoding="async" />
-                {(g.caption || g.tag) && (
-                  <span className="gal-cap">
-                    {g.tag && <span className="gal-tag">{g.tag}</span>}
-                    {g.caption && <span className="gal-text">{g.caption}</span>}
-                  </span>
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {items.length > LIMIT && (
-          <div className="mt-8 flex justify-center">
-            <button type="button" onClick={() => setAll((v) => !v)} className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em]">
-              {all ? 'Show fewer' : `Show all ${items.length} photos`}
-            </button>
-          </div>
-        )}
       </div>
+      {moving ? (
+        <div className="gal-strip">
+          {/* two copies side by side: the track slides one copy's width and loops without a seam */}
+          <ul className="gal-track" style={{ ['--dur' as string]: `${Math.max(24, items.length * 6)}s` } as React.CSSProperties}>
+            {items.map((g, i) => frame(g, i))}
+            {items.map((g, i) => frame(g, i, true))}
+          </ul>
+        </div>
+      ) : (
+        <ul className="gal-row px-4">{items.map((g, i) => frame(g, i))}</ul>
+      )}
       {open !== null && <GalleryViewer items={items} start={open} onClose={() => setOpen(null)} />}
     </section>
   );
