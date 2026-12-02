@@ -345,7 +345,7 @@ export const HEROES: Hero[] = [
         id: 'hackathon',
         title: 'BUMBLEBEE HACKATHON',
         tag: 'AI / ML · Web & App · IoT & Hardware · Open Innovation',
-        team: '3 – 4 Members + Mentor',
+        team: '3 – 4 Members + Mentor (optional)',
         prize: '₹60,000',
         split: [30000, 20000, 10000],
         extra: [
@@ -1080,7 +1080,7 @@ export const PASSES: FestPass[] = [   // listed by price: ₹499 · ₹499 · �
   {
     id: 'hackathon', name: 'HACKATHON PASS', price: 499, theme: 'amber', badge: 'FLAGSHIP',
     blurb: 'Entry to the 24-hour Bumblebee Hackathon for your whole team.',
-    perks: ['24-hour hackathon · teams of 3 – 4 with a mentor', 'Lunch, dinner & breakfast: ₹100 food token', 'Refreshments day & night · Wi-Fi', '₹499 for each team member'],
+    perks: ['24-hour hackathon · teams of 3 – 4 (mentor optional)', 'Lunch, dinner & breakfast: ₹100 food token', 'Refreshments day & night · Wi-Fi', '₹499 for each team member'],
     valid: 'FEB 5 – 6 · 24 HOURS', team: { min: 3, max: 4 }, hackathon: true
   },
   {
@@ -9544,7 +9544,7 @@ export default function App() {
                     const p = passById(id);
                     const hex = CURSOR_HEX[p.theme];
                     const meta: Record<PassId, { term: string }> = {
-                      hackathon: { term: '24-HOUR · TEAMS OF 3 – 4 + MENTOR' },
+                      hackathon: { term: '24-HOUR · TEAMS OF 3 – 4 + MENTOR (OPTIONAL)' },
                       exclusive: { term: '2-DAY · ALL ACCESS' },
                       oneday: { term: '1-DAY · FEB 5 OR 6' },
                       twoday: { term: '2-DAY · FEB 5 & 6' }
