@@ -1118,7 +1118,7 @@ function EventPicker({ pass, day, selected, onChange, ring, text }: {
     <div className="space-y-4 lg:space-y-2.5">
       <p className="text-[11px] text-slate-400">
         Book your events now: you can only attend the events you pick, and your QR shows them at the door.
-        {pass === 'oneday' ? ` Only events on ${FEST_DAYS[day]} are listed.` : ' Pick any days; attendance is recorded for each day.'}
+        {pass === 'oneday' ? ` Only events on ${FEST_DAYS[day]} are listed.` : ` One of each kind per day: one presentation and one non-technical event on ${FEST_DAYS[0]}, and one of each on ${FEST_DAYS[1]}.`}
       </p>
       {PICK_KINDS.map((kind) => {
         const full = count(kind) >= quota[kind];
@@ -1132,7 +1132,9 @@ function EventPicker({ pass, day, selected, onChange, ring, text }: {
             <div className="grid gap-1.5 lg:grid-cols-2">
               {options.map(([id, s]) => {
                 const on = selected.includes(id);
-                const locked = !on && full;
+                // two-day pass: one of each kind per day, so another event of this kind on the same day locks it
+                const dayTaken = pass === 'twoday' && selected.some((x) => x !== id && EVENT_SCHEDULE[x]?.kind === kind && EVENT_SCHEDULE[x]?.day === s.day);
+                const locked = !on && (full || dayTaken);
                 return (
                   <button
                     key={id}

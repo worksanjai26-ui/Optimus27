@@ -164,6 +164,9 @@ test('one-day pass: pick events on your day, one of each kind', async () => {
 
 test('two-day pass: two of each kind; exclusive: everything but the hackathon', async () => {
   await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'presentation-4', 'paper']), /at most 2 presentation/);
+  // two-day: one of each kind per day (poster and presentation-4 are both on Feb 5; photography and quiz-fun too)
+  await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'presentation-4']), /one presentation event on each day/);
+  await fails(rpc('eli', 'submit_registration', 'twoday', null, null, null, ['paper', 'photography', 'quiz-fun']), /one non-technical event on each day/);
   const two = await rpc('eli', 'submit_registration', 'twoday', null, null, null, ['poster', 'paper', 'gaming', 'quiz-fun', 'workshop-core', 'workshop-track-2']);
   assert.equal(two.amount, 399);
   await addUser('fay', 'fay@x.test');

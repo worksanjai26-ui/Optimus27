@@ -412,6 +412,14 @@ begin
       if found then
         raise exception 'This pass allows at most % % event(s).', v_limit, case v_bad when 'nontech' then 'non-technical' else v_bad end;
       end if;
+      -- Two-day pass: its two of each kind are one on each day (one presentation and one non-technical event on Feb 5,
+      -- one of each on Feb 6), so no two events of the same kind on the same day.
+      if p_pass = 'twoday' then
+        select kind into v_bad from public.events where id = any (v_events) group by kind, day having count(*) > 1 limit 1;
+        if found then
+          raise exception 'The two-day pass allows one % event on each day.', case v_bad when 'nontech' then 'non-technical' else v_bad end;
+        end if;
+      end if;
     end if;
   end if;
 
