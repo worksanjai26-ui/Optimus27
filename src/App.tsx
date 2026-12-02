@@ -5045,8 +5045,8 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes trophyTwist { 0%,100% { transform: rotateY(-13deg); } 50% { transform: rotateY(13deg); } }
 @keyframes trLock { 0% { transform: scale(1); } 35% { transform: scale(1.06) translateY(-3px); } 70% { transform: scale(.98); } 100% { transform: none; } }
 /* Transformation, Autobot style: the base unfolds out of a compact block, the stem extends, the cup turns up from
-   upside down and lands on it, the handles swing out, everything locks with an energon flash, the star spins in */
-.tr-cup, .tr-hL, .tr-hR, .tr-base, .tr-stem, .tr-star, .tr-flash, .tr-sparks { opacity: 0; transform-box: fill-box; transform-origin: center; }
+   upside down and lands on it, the handles swing out, everything locks with a burst of sparks, the star spins in */
+.tr-cup, .tr-hL, .tr-hR, .tr-base, .tr-stem, .tr-star, .tr-sparks { opacity: 0; transform-box: fill-box; transform-origin: center; }
 .tr-base { transform-origin: 50% 0%; }
 .tr-stem { transform-origin: 50% 100%; }
 .tr-cup  { transform-origin: 50% 100%; }
@@ -5058,7 +5058,6 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .prize-in .tr-cup   { animation: trCup   .65s cubic-bezier(.3,1.25,.4,1) .65s both; }
 .prize-in .tr-hL    { animation: trHL    .45s cubic-bezier(.3,1.5,.4,1) 1.2s both; }
 .prize-in .tr-hR    { animation: trHR    .45s cubic-bezier(.3,1.5,.4,1) 1.2s both; }
-.prize-in .tr-flash { animation: trFlash .7s ease-out 1.62s both; }
 .prize-in .tr-sparks{ animation: trSparks .6s ease-out 1.62s both; }
 .prize-in .tr-star  { animation: trStar  .6s cubic-bezier(.2,1.7,.35,1) 1.75s both; }
 @keyframes trBase  { 0% { opacity: 0; transform: translateY(-26px) scale(.35, .25); } 40% { opacity: 1; } 100% { opacity: 1; transform: none; } }
@@ -5066,7 +5065,6 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes trCup   { 0% { opacity: 0; transform: translateY(70px) rotate(180deg) scale(.45); } 25% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 @keyframes trHL    { from { opacity: 1; transform: rotate(95deg) scale(.4); } to { opacity: 1; transform: none; } }
 @keyframes trHR    { from { opacity: 1; transform: rotate(-95deg) scale(.4); } to { opacity: 1; transform: none; } }
-@keyframes trFlash { 0% { opacity: .95; transform: scale(.35); } 100% { opacity: 0; transform: scale(1.15); } }
 @keyframes trSparks { 0% { opacity: 1; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.25); } }
 @keyframes trStar  { from { opacity: 0; transform: scale(0) rotate(-200deg); } to { opacity: 1; transform: none; } }
 .prize-sweep { transform: translateX(-80px); opacity: 0; }
@@ -5671,12 +5669,12 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   .gate-grid, .gate-beam, .gate-ring, .gate-ring-rev, .gate-sheen,
   .gate-rise, .emblem-in, .scene-in, .fade-in,
   .prize-glow, .prize-mote, .prize-sweep, .prize-rise, .prize-plus-on, .prize-heading-sweep,
-  .tr-3d, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star, .tr-flash, .tr-sparks, .eq-bar { animation: none !important; }
+  .tr-3d, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star, .tr-sparks, .eq-bar { animation: none !important; }
   .click-burst { display: none; }
   .pv-vault, .pv-conduit i { animation: none; }
   .tf-zap .tf-word { animation: none; }
   .prize-trophy, .prize-rise, .prize-plus, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star { opacity: 1 !important; transform: none !important; }
-  .tr-flash, .tr-sparks { display: none; }
+  .tr-sparks { display: none; }
   .lift-card:hover, .stat-tile:hover { transform: none; }
   .gate-mote, .gate-sheen { display: none; }
   .hud-flash { opacity: 0; }
@@ -8004,8 +8002,7 @@ function PrizePoolSection() {
                 <rect x="44" y="40" width="112" height="10" rx="5" fill="url(#goldRim)" />
                 <path d="M70 58 Q72 96 100 112" fill="none" stroke="#fff6cf" strokeWidth="4" strokeLinecap="round" opacity="0.65" />
               </g>
-              {/* lock flash: an energon ring and sparks when the last part clicks in */}
-              <circle className="tr-flash" cx="100" cy="96" r="78" fill="none" stroke="#67e8f9" strokeWidth="3" />
+              {/* lock flash: sparks when the last part clicks in */}
               <g className="tr-sparks" stroke="#fde68a" strokeWidth="3" strokeLinecap="round">
                 {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
                   const r = (a * Math.PI) / 180;
