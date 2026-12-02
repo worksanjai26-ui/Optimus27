@@ -349,6 +349,9 @@ declare
   m jsonb; v_id text; v_nm text; v_p public.profiles;
 begin
   if v_uid is null then raise exception 'Please sign in with Google first.'; end if;
+  if coalesce((select value = 'on' from public.settings where key = 'registrations_closed'), false) and not public.is_admin() then
+    raise exception 'Registrations are closed.';
+  end if;
   select * into v_me from public.profiles where user_id = v_uid;
   if not found then raise exception 'Get your Optimus ID first.'; end if;
 
@@ -1160,6 +1163,27 @@ begin
     from public.food_survey f join public.profiles p on p.user_id = f.user_id), '[]'::jsonb);
 end $$;
 
+/* --------------------------- site switches ---------------------------- */
+-- Two switches in the admin panel: maintenance mode (visitors see a "come back tomorrow" screen while the team works
+-- on the site at night; the admin panel and the scanner keep working) and closing registrations (the site says so
+-- and submit_registration refuses new ones). Stored in settings as 'on' / 'off'; everyone can read them.
+create or replace function public.site_status() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'maintenance', coalesce((select value = 'on' from public.settings where key = 'maintenance'), false),
+    'registrations_open', not coalesce((select value = 'on' from public.settings where key = 'registrations_closed'), false))
+$$;
+
+create or replace function public.admin_set_site_flag(p_flag text, p_on boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  if coalesce(p_flag, '') not in ('maintenance', 'registrations_closed') then raise exception 'Unknown setting.'; end if;
+  insert into public.settings (key, value) values (p_flag, case when p_on then 'on' else 'off' end)
+  on conflict (key) do update set value = excluded.value;
+  return public.site_status();
+end $$;
+
 /* ------------------------------ permissions ------------------------- */
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function
@@ -1203,7 +1227,9 @@ grant execute on function
   public.admin_list_stay(),
   public.submit_food_survey(text, text, boolean),
   public.food_answer(text, text),
-  public.admin_list_food()
+  public.admin_list_food(),
+  public.site_status(),
+  public.admin_set_site_flag(text, boolean)
 to authenticated;
 -- The gallery is public.
 grant execute on function public.gallery_list(), public.gallery_photo(uuid) to anon;
@@ -1215,5 +1241,6 @@ grant execute on function
   public.submit_stay_survey(text, text, boolean, text[], text),
   public.stay_answer(text, text),
   public.submit_food_survey(text, text, boolean),
-  public.food_answer(text, text)
+  public.food_answer(text, text),
+  public.site_status()
 to anon;

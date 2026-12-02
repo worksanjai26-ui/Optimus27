@@ -4,7 +4,7 @@ import {
   BACKEND_ENABLED, AuthUser, StaffInfo, Lookup, watchUser, signInWithGoogle, signOutUser, backendError,
   fetchMyStaff, lookupParticipant, markPresent, markAbsent
 } from './backend';
-import { openSite, markEntered } from './siteSwitch';
+import { openSite, markEntered, markStaffView } from './siteSwitch';
 import { EVENT_SCHEDULE } from './schedule';
 import { HEROES, FEST_DAYS } from './App';
 
@@ -56,6 +56,7 @@ function SignIn({ message }: { message?: string }) {
 }
 
 function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
+  useEffect(() => { markStaffView(); }, []);   // staff in this tab see the real site even during maintenance
   const eventOptions = staff.role === 'admin' || staff.role === 'scanner' ? Object.keys(EVENT_SCHEDULE) : staff.eventIds;
   const [mode, setMode] = useState<Mode>('entry');
   const [eventId, setEventId] = useState(eventOptions[0] ?? '');

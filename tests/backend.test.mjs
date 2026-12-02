@@ -651,3 +651,17 @@ test('food survey: ID and name checked, one answer per person that can change, a
   assert.equal(list[0].need, true);
   assert.ok(list[0].passes.includes('hackathon'));   // ben is on a hackathon team
 });
+
+test('site switches: anyone reads them, only admins flip them; closed registrations are refused', async () => {
+  assert.deepEqual(await rpc(null, 'site_status'), { maintenance: false, registrations_open: true });
+  await fails(rpc(null, 'admin_set_site_flag', 'maintenance', true), /permission denied/);
+  await fails(rpc('asha', 'admin_set_site_flag', 'maintenance', true), /Not allowed/);
+  await fails(rpc('admin', 'admin_set_site_flag', 'something_else', true), /Unknown setting/);
+  assert.equal((await rpc('admin', 'admin_set_site_flag', 'maintenance', true)).maintenance, true);
+  assert.equal((await rpc(null, 'site_status')).maintenance, true);
+  assert.equal((await rpc('admin', 'admin_set_site_flag', 'maintenance', false)).maintenance, false);
+  // closing registrations: participants are refused, the switch reopens them
+  assert.equal((await rpc('admin', 'admin_set_site_flag', 'registrations_closed', true)).registrations_open, false);
+  await fails(rpc('cara', 'submit_registration', 'oneday', 0, null, null, ['poster']), /Registrations are closed/);
+  assert.equal((await rpc('admin', 'admin_set_site_flag', 'registrations_closed', false)).registrations_open, true);
+});

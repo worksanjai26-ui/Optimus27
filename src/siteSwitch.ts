@@ -9,6 +9,11 @@ export const SKIP_GATE_KEY = 'optimus27.skipGate';
 export const ENTERED_KEY = 'optimus27.entered';
 export const markEntered = () => { try { sessionStorage.setItem(ENTERED_KEY, '1'); } catch { /* storage blocked */ } };
 export const SITE_EVENT = 'optimus27:site';
+// The admin panel's site switches, read when the site starts (main.tsx). staff: an admin opened the site in this tab,
+// so it shows the real site (with a reminder) even while maintenance mode is on.
+export const siteStatus = { maintenance: false, registrationsOpen: true, staff: false };
+export const STAFF_VIEW_KEY = 'optimus27.staffView';
+export const markStaffView = () => { try { sessionStorage.setItem(STAFF_VIEW_KEY, '1'); } catch { /* storage blocked */ } };
 export const PAGE_EVENT = 'optimus27:page';
 
 /** Opens the scanner or the admin panel in this page, as a new history entry: the browser's Back button returns to

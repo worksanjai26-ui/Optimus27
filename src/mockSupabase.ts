@@ -233,6 +233,17 @@ export const createMock = () => {
         const mine = readJson<Record<string, unknown>[]>(FOOD_KEY, []).find((r) => r.optimus_id === id);
         return ok({ optimus_id: id, name: nm, answer: mine ? { need: mine.need, updated_at: mine.updated_at } : null });
       }
+      case 'site_status':
+      case 'admin_set_site_flag': {
+        const cur = readJson<{ maintenance: boolean; registrations_open: boolean }>('optimus27.mock.site', { maintenance: false, registrations_open: true });
+        if (fn === 'admin_set_site_flag') {
+          if (a.p_flag === 'maintenance') cur.maintenance = !!a.p_on;
+          else if (a.p_flag === 'registrations_closed') cur.registrations_open = !a.p_on;
+          else return fail('Unknown setting.');
+          localStorage.setItem('optimus27.mock.site', JSON.stringify(cur));
+        }
+        return ok(cur);
+      }
       case 'admin_list_food':
         return ok(readJson(FOOD_KEY, []));
       // Gallery: kept in this browser (previews and large versions), like the certificate designs.

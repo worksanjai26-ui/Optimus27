@@ -222,6 +222,13 @@ export const submitFoodSurvey = (optimusId: string, name: string, need: boolean)
 export type FoodRow = { optimus_id: string; name: string; phone: string; email: string; college: string; need: boolean; passes: string[]; updated_at: string };
 export const adminListFood = () => rpc<FoodRow[]>('admin_list_food');
 
+/* --------------------------- site switches ----------------------------- */
+// Maintenance mode and closing registrations, set by admins; everyone can read them.
+export type SiteStatus = { maintenance: boolean; registrations_open: boolean };
+export const fetchSiteStatus = () => rpc<SiteStatus>('site_status');
+export const adminSetSiteFlag = (flag: 'maintenance' | 'registrations_closed', on: boolean) =>
+  rpc<SiteStatus>('admin_set_site_flag', { p_flag: flag, p_on: on });
+
 /* ------------------------------ gallery -------------------------------- */
 // The grid loads small previews only; a photo's large version is fetched when a visitor opens it.
 export type GalleryItem = { id: string; thumb: string; caption: string; tag: string };

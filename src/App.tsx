@@ -39,7 +39,7 @@ import {
   BedDouble,
   UtensilsCrossed
 } from 'lucide-react';
-import { peekSkipGate, clearSkipGate, openStaffPage, markEntered } from './siteSwitch';
+import { peekSkipGate, clearSkipGate, openStaffPage, markEntered, siteStatus } from './siteSwitch';
 import QRCode from 'qrcode';
 import { CertLayout, cleanLayout, loadImg, drawOnTemplate, certificatesPdf, certificatePage, type CertPage } from './certificate';
 import { listOverrides, listAnnouncements, addRegistration, recordVisit, Announcement, Overrides } from './adminData';
@@ -8464,6 +8464,8 @@ export default function App() {
   const passValid = pass.pickDay ? `${FEST_DAYS[formData.day]} ONLY` : pass.valid;
 
   const active = heroByKey(activeHero);
+  // closed from the admin panel (site switches); an admin in this tab can still register people
+  const regClosed = !siteStatus.registrationsOpen && !siteStatus.staff;
   // Theme of the register popup's frame: the leader page's colours on the "get your ID first" screen.
   const idT = !profile && !registerSuccess && active ? THEME[active.theme] : pt;
   // Content waits for the armour to lock in on a first visit; otherwise it just eases in.
@@ -9778,14 +9780,21 @@ export default function App() {
             aria-modal="true"
             aria-label="Registration"
             onClick={(e) => e.stopPropagation()}
-            className={`reg-hud hud-box hud-box-xl w-full ${profile && !registerSuccess ? 'max-w-lg lg:max-w-5xl' : 'max-w-lg'}`}
+            className={`reg-hud hud-box hud-box-xl w-full ${profile && !registerSuccess && !regClosed ? 'max-w-lg lg:max-w-5xl' : 'max-w-lg'}`}
           >
           <div className="hud-box-in reg-scroll p-6 sm:p-8 lg:px-9 lg:py-6 space-y-6 lg:space-y-4 relative max-h-[92vh] overflow-y-auto">
             <button onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }} aria-label="Close" className="reg-close absolute top-5 right-5 p-2 text-slate-300 hover:text-white">
               <X className="w-5 h-5" />
             </button>
 
-            {!profile && !registerSuccess ? (
+            {regClosed && !registerSuccess ? (
+              <div className="text-center space-y-5 py-4">
+                <HudLabel>Fest pass registration</HudLabel>
+                <h3 className="hud-title text-4xl sm:text-5xl">Registrations are closed</h3>
+                <p className="text-sm text-slate-300">Thank you for the response. Registration for OPTIMUS '27 has closed. If you already registered, your pass and QR are on My Pass.</p>
+                <button onClick={() => { setIsRegisterOpen(false); goMyPass(); }} className="tfb tfb-gold w-full py-4 text-xs tracking-[0.2em]">OPEN MY PASS</button>
+              </div>
+            ) : !profile && !registerSuccess ? (
               <div className="text-center space-y-5 py-4">
                 <div className={`mx-auto w-14 h-14 rounded-2xl border flex items-center justify-center ${idT.chip}`}>
                   <QrCode className="w-7 h-7" />

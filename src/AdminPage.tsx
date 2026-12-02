@@ -14,9 +14,9 @@ import {
   fetchCertificateTemplate, adminSaveCertificateTemplate, adminDeleteCertificateTemplate, adminCertificateTemplates,
   adminListFeedback, FeedbackRow,
   fetchGallery, adminGalleryAdd, adminGalleryUpdate, adminGalleryReorder, adminGalleryDelete, GalleryItem,
-  adminListStay, StayRow, adminListFood, FoodRow
+  adminListStay, StayRow, adminListFood, FoodRow, fetchSiteStatus, adminSetSiteFlag, SiteStatus
 } from './backend';
-import { openSite, openStaffPage, markEntered } from './siteSwitch';
+import { openSite, openStaffPage, markEntered, markStaffView } from './siteSwitch';
 import {
   CertLayout, TextSpot, DEFAULT_LAYOUT, LAYOUT_FIELDS, cleanLayout, loadImg, drawOnTemplate, prepareTemplateImage
 } from './certificate';
@@ -1798,6 +1798,72 @@ function StayTab() {
   );
 }
 
+/* ========================== SITE SWITCHES ========================= */
+// Maintenance mode (visitors see "under maintenance, come back tomorrow" while the team works on the site) and
+// closing registrations. Both ask before they change what visitors see.
+function SiteSwitches() {
+  const [st, setSt] = useState<SiteStatus | null>(null);
+  const [ask, setAsk] = useState<'' | 'maintenance-on' | 'close-reg'>('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => { fetchSiteStatus().then(setSt, () => setErr('Could not read the site switches.')); }, []);
+  const flip = async (flag: 'maintenance' | 'registrations_closed', on: boolean) => {
+    setBusy(true); setErr('');
+    try { setSt(await adminSetSiteFlag(flag, on)); setAsk(''); }
+    catch (e) { setErr(backendError(e)); }
+    finally { setBusy(false); }
+  };
+  const card = 'p-4 rounded-xl bg-slate-900 border border-slate-800 flex flex-col gap-3';
+  const pill = (on: boolean, yes: string, no: string, warn: boolean) => (
+    <span className={`px-2 py-0.5 text-[10px] font-mono font-black tracking-[0.2em] ${warn ? 'bg-amber-400 text-black' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'}`}>{on ? yes : no}</span>
+  );
+  return (
+    <div className="mb-6 space-y-2">
+      <div className="grid sm:grid-cols-2 gap-3">
+        {/* maintenance */}
+        <div className={card}>
+          <div className="flex items-center justify-between gap-3">
+            <span className={label + ' !mb-0'}>MAINTENANCE MODE</span>
+            {st && pill(st.maintenance, 'ON', 'OFF', st.maintenance)}
+          </div>
+          <p className="text-xs text-slate-400">While it is on, visitors see "Under maintenance, please come back tomorrow" instead of the site. This panel, the scanner and your own view of the site keep working.</p>
+          {st && (ask === 'maintenance-on' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-amber-300 font-bold">Turn on maintenance? Visitors will not see the site.</span>
+              <button disabled={busy} onClick={() => flip('maintenance', true)} className="px-3 py-2 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-60">YES, TURN ON</button>
+              <button disabled={busy} onClick={() => setAsk('')} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-mono">CANCEL</button>
+            </div>
+          ) : st.maintenance ? (
+            <button disabled={busy} onClick={() => flip('maintenance', false)} className="self-start px-4 py-2.5 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-60">{busy ? 'SAVING…' : 'TURN OFF MAINTENANCE'}</button>
+          ) : (
+            <button disabled={busy} onClick={() => setAsk('maintenance-on')} className="self-start px-4 py-2.5 rounded-lg bg-slate-800 text-slate-200 hover:text-white text-xs font-mono font-bold tracking-widest disabled:opacity-60">TURN ON MAINTENANCE</button>
+          ))}
+        </div>
+        {/* registrations */}
+        <div className={card}>
+          <div className="flex items-center justify-between gap-3">
+            <span className={label + ' !mb-0'}>REGISTRATIONS</span>
+            {st && pill(st.registrations_open, 'OPEN', 'CLOSED', !st.registrations_open)}
+          </div>
+          <p className="text-xs text-slate-400">Closing stops new registrations: the site tells visitors they are closed and the server refuses new ones. Passes already booked are not affected.</p>
+          {st && (ask === 'close-reg' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-amber-300 font-bold">Close registrations? Nobody can register until you reopen them.</span>
+              <button disabled={busy} onClick={() => flip('registrations_closed', true)} className="px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-black tracking-widest disabled:opacity-60">YES, CLOSE</button>
+              <button disabled={busy} onClick={() => setAsk('')} className="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-mono">CANCEL</button>
+            </div>
+          ) : st.registrations_open ? (
+            <button disabled={busy} onClick={() => setAsk('close-reg')} className="self-start px-4 py-2.5 rounded-lg bg-slate-800 text-slate-200 hover:text-white text-xs font-mono font-bold tracking-widest disabled:opacity-60">CLOSE REGISTRATIONS</button>
+          ) : (
+            <button disabled={busy} onClick={() => flip('registrations_closed', false)} className="self-start px-4 py-2.5 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest disabled:opacity-60">{busy ? 'SAVING…' : 'REOPEN REGISTRATIONS'}</button>
+          ))}
+        </div>
+      </div>
+      {err && <p role="alert" className="text-xs font-mono text-rose-400">{err}</p>}
+    </div>
+  );
+}
+
 const TABS = [
   { id: 'registrations', label: 'REGISTRATIONS', icon: Users },
   { id: 'attendance', label: 'ATTENDANCE', icon: UserCheck },
@@ -1828,6 +1894,8 @@ export default function AdminPage() {
   // Keyed on the account, not the user object: sign-in sends a fresh object on every token refresh (about
   // hourly, and when the tab is reopened), and re-checking then would blank the panel and lose unsaved input.
   const uid = user?.uid;
+  // an admin in this tab sees the real site even while maintenance mode is on
+  useEffect(() => { if (access === 'admin') markStaffView(); }, [access]);
   useEffect(() => {
     setAccess('checking');
     if (!uid) return;
@@ -1881,6 +1949,7 @@ export default function AdminPage() {
 
   return (
     <Shell onSignOut={() => signOutUser()}>
+      <SiteSwitches />
       <VisitorStats />
       <nav className="adm-tabs flex flex-wrap gap-2 mb-6">
         {TABS.map(({ id, label: l, icon: Icon }) => (
