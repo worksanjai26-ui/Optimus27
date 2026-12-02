@@ -663,7 +663,7 @@ const eventFacts = (ev: EventItem): EventFact[] => {
 // back, switching pages or coming back from the admin panel / scanner shows the final figure (no replay).
 const countedUp = new Set<string>();
 const markCounted = (id: string) => { countedUp.add(id); };
-function CountUp({ id, value, delay = 0, dur = 1600 }: { id: string; value: number; delay?: number; dur?: number }) {
+function CountUp({ id, value, delay = 0, dur = 800 }: { id: string; value: number; delay?: number; dur?: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -709,7 +709,7 @@ function EventPrize({ ev, compact = false }: { ev: EventItem; compact?: boolean 
             {ev.split.map((amt, k) => (
               <div key={k} className="min-w-[4.2rem]">
                 <span className="hud-rank">{['1st', '2nd', '3rd'][k]}</span>
-                <span className={`block text-sm sm:text-base font-black ${['pz-gold', 'pz-silver', 'pz-bronze'][k]}`}><CountUp id={`ev:${ev.id}:${k}`} value={amt} delay={150 + k * 120} /></span>
+                <span className={`block text-sm sm:text-base font-black ${['pz-gold', 'pz-silver', 'pz-bronze'][k]}`}><CountUp id={`ev:${ev.id}:${k}`} value={amt} delay={80 + k * 70} /></span>
                 <HudBar on={Math.max(1, Math.round((amt / max) * 5))} className="mt-1.5" />
               </div>
             ))}
@@ -5041,11 +5041,11 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .prize-trophy { perspective: 850px; filter: drop-shadow(0 14px 26px rgba(0,0,0,.6)) drop-shadow(0 0 22px rgba(250,204,21,.3)); }
 .tr-3d { transform-style: preserve-3d; }
 /* idle after the transformation: gentle float + a slow mechanical 3D twist */
-.prize-in .tr-3d { animation: trLock .25s ease-out .85s both, trophyFloat 5s ease-in-out 1.3s infinite, trophyTwist 7s ease-in-out 1.5s infinite; }
+.prize-in .tr-3d { animation: trLock .2s ease-out .58s both, trophyFloat 5s ease-in-out .95s infinite, trophyTwist 7s ease-in-out 1.1s infinite; }
 @keyframes trophyFloat { 0%,100% { transform: translateY(0) rotateY(0); } 50% { transform: translateY(-9px) rotateY(0); } }
 @keyframes trophyTwist { 0%,100% { transform: rotateY(-13deg); } 50% { transform: rotateY(13deg); } }
 @keyframes trLock { 0% { transform: scale(1); } 35% { transform: scale(1.06) translateY(-3px); } 70% { transform: scale(.98); } 100% { transform: none; } }
-/* Transformation, Autobot style (about 1 s): the base unfolds out of a compact block, the stem extends, the cup turns up from
+/* Transformation, Autobot style (about 0.7 s): the base unfolds out of a compact block, the stem extends, the cup turns up from
    upside down and lands on it, the handles swing out, everything locks with a burst of sparks, the star spins in */
 .tr-cup, .tr-hL, .tr-hR, .tr-base, .tr-stem, .tr-star, .tr-sparks { opacity: 0; transform-box: fill-box; transform-origin: center; }
 .tr-base { transform-origin: 50% 0%; }
@@ -5054,13 +5054,13 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .tr-hL   { transform-origin: 100% 15%; }
 .tr-hR   { transform-origin: 0% 15%; }
 .tr-sparks { transform-origin: 50% 50%; }
-.prize-in .tr-base  { animation: trBase  .28s cubic-bezier(.3,1.4,.4,1) 0s both; }
-.prize-in .tr-stem  { animation: trStem  .2s cubic-bezier(.3,1.3,.4,1) .2s both; }
-.prize-in .tr-cup   { animation: trCup   .35s cubic-bezier(.3,1.25,.4,1) .33s both; }
-.prize-in .tr-hL    { animation: trHL    .25s cubic-bezier(.3,1.5,.4,1) .62s both; }
-.prize-in .tr-hR    { animation: trHR    .25s cubic-bezier(.3,1.5,.4,1) .62s both; }
-.prize-in .tr-sparks{ animation: trSparks .4s ease-out .85s both; }
-.prize-in .tr-star  { animation: trStar  .35s cubic-bezier(.2,1.7,.35,1) .9s both; }
+.prize-in .tr-base  { animation: trBase  .2s cubic-bezier(.3,1.4,.4,1) 0s both; }
+.prize-in .tr-stem  { animation: trStem  .14s cubic-bezier(.3,1.3,.4,1) .14s both; }
+.prize-in .tr-cup   { animation: trCup   .25s cubic-bezier(.3,1.25,.4,1) .22s both; }
+.prize-in .tr-hL    { animation: trHL    .18s cubic-bezier(.3,1.5,.4,1) .42s both; }
+.prize-in .tr-hR    { animation: trHR    .18s cubic-bezier(.3,1.5,.4,1) .42s both; }
+.prize-in .tr-sparks{ animation: trSparks .35s ease-out .58s both; }
+.prize-in .tr-star  { animation: trStar  .25s cubic-bezier(.2,1.7,.35,1) .6s both; }
 @keyframes trBase  { 0% { opacity: 0; transform: translateY(-26px) scale(.35, .25); } 40% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 @keyframes trStem  { from { opacity: 1; transform: scaleY(0); } to { opacity: 1; transform: none; } }
 @keyframes trCup   { 0% { opacity: 0; transform: translateY(70px) rotate(180deg) scale(.45); } 25% { opacity: 1; } 100% { opacity: 1; transform: none; } }
@@ -5069,7 +5069,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes trSparks { 0% { opacity: 1; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.25); } }
 @keyframes trStar  { from { opacity: 0; transform: scale(0) rotate(-200deg); } to { opacity: 1; transform: none; } }
 .prize-sweep { transform: translateX(-80px); opacity: 0; }
-.prize-in .prize-sweep { animation: prizeSweep .9s ease-out 1.05s 1 both; }
+.prize-in .prize-sweep { animation: prizeSweep .8s ease-out .75s 1 both; }
 @keyframes prizeSweep { 0% { transform: translateX(-80px); opacity: 0; } 30% { opacity: .85; } 100% { transform: translateX(220px); opacity: 0; } }
 /* pass cards + stat tiles: lift, glow and a sheen on hover */
 .lift-card { transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s ease, border-color .25s ease; }
@@ -7896,7 +7896,7 @@ function PrizePoolSection() {
       cancelAnimationFrame(raf);
       if (reduce || countedUp.has('pool:overall')) { setCount(TARGET); return; }
       markCounted('pool:overall');
-      const DUR = 1800, t0 = performance.now();
+      const DUR = 900, t0 = performance.now();
       const tick = (now: number) => {
         const p = Math.min((now - t0) / DUR, 1);
         setCount(Math.round(TARGET * (1 - Math.pow(1 - p, 3))));   // easeOutCubic
@@ -8055,7 +8055,7 @@ function PrizePoolSection() {
                 <span className={`font-plex text-[10px] sm:text-xs font-bold tracking-[0.35em] ${pz.rank === 'WINNER' ? 'text-amber-300' : 'text-slate-300'}`}>{pz.rank}</span>
                 <span className="mt-1 mb-2 h-px w-10 sm:w-16 bg-gradient-to-r from-transparent via-amber-400/70 to-transparent" aria-hidden="true" />
                 <span className={`${pz.cls} font-black leading-none tabular-nums`} style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', fontSize: pz.size }}>
-                  <CountUp id={`pz:${pz.rank}`} value={pz.amt} delay={pz.rank === 'WINNER' ? 0 : 150} dur={1800} />
+                  <CountUp id={`pz:${pz.rank}`} value={pz.amt} delay={pz.rank === 'WINNER' ? 0 : 80} dur={900} />
                 </span>
               </div>
             ))}
@@ -8094,7 +8094,7 @@ function PrizePoolSection() {
                         className={`font-black leading-none tabular-nums ${['pz-gold', 'pz-silver', 'pz-bronze'][i]}`}
                         style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', fontSize: ['clamp(2.4rem, 5vw, 3.1rem)', 'clamp(1.7rem, 3.4vw, 2.1rem)', 'clamp(1.35rem, 2.6vw, 1.6rem)'][i] }}
                       >
-                        <CountUp id={`pz:${ev.title}:${i}`} value={amt} delay={i * 120} />
+                        <CountUp id={`pz:${ev.title}:${i}`} value={amt} delay={i * 70} />
                       </span>
                     </div>
                   ))}
