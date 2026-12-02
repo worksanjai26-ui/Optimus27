@@ -545,12 +545,18 @@ const heroByKey = (k: string | null) => HEROES.find((h) => h.key === k) || null;
 
 // Header jumps (PASSES, LEADERS, MEET THE LEADERS): straight to the section, no glide through the page in
 // between. The section's content then fades up briefly, so the jump reads as arriving on a new page.
+let jumpSeq = 0;   // the latest header jump: an earlier jump's follow-up checks stand down when a new one starts
 const jumpTo = (el: HTMLElement | null, offset?: number) => {
   if (!el) return;
+  const seq = ++jumpSeq;
   sceneGate.glide = false;
   sceneGate.gliding = false;
   const margin = offset ?? (parseFloat(getComputedStyle(el).scrollMarginTop) || 0);
-  const go = () => window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - margin), behavior: 'instant' as ScrollBehavior });
+  // The section's place in the page from its layout (offsetTop), not getBoundingClientRect: the arrival fade below
+  // slides the section up 18px, and reading its moving box made the checks "correct" the scroll mid-slide (a jerk).
+  const layoutTop = () => { let y = 0; for (let n: HTMLElement | null = el; n; n = n.offsetParent as HTMLElement | null) y += n.offsetTop; return y; };
+  const target = () => Math.max(0, layoutTop() - margin);
+  const go = () => window.scrollTo({ top: target(), behavior: 'instant' as ScrollBehavior });
   go();
   // Hold the landing for a moment: a scroll still running from an earlier tap, or a section above settling its
   // height, would otherwise leave the page short of (or past) the section. The visitor's own scrolling wins.
@@ -560,7 +566,7 @@ const jumpTo = (el: HTMLElement | null, offset?: number) => {
   window.addEventListener('wheel', yours, opts);
   window.addEventListener('touchstart', yours, opts);
   window.addEventListener('keydown', yours, opts);
-  const check = () => { if (mine && el.isConnected && Math.abs(el.getBoundingClientRect().top - margin) > 2) go(); };
+  const check = () => { if (mine && seq === jumpSeq && el.isConnected && Math.abs(window.scrollY - target()) > 2) go(); };
   requestAnimationFrame(() => requestAnimationFrame(check));
   window.setTimeout(check, 180);
   window.setTimeout(() => {
