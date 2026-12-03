@@ -4503,11 +4503,9 @@ const MOTION_CSS = `
 
 
 /* Chief guests: dark steel with a warm spotlight; portraits greyscale until pointed at, a scan line passing */
-.guests-sec { background: #03050b; }
-/* The edge fade is the top layer, over the glow and the grid: the section melts into the ones above and below
-   instead of starting on a hard line (the glow used to be drawn over the fade and was cut off at the edge). */
-.guests-glow { background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
-  radial-gradient(50rem 26rem at 70% 38%, rgba(250,204,21,.08), transparent 70%); }
+/* (see-through: the shared Cybertron scene, CybertronWorld, shows behind it; only its own warm spotlight stays) */
+.guests-sec { background: transparent; }
+.guests-glow { background: radial-gradient(50rem 26rem at 70% 38%, rgba(250,204,21,.08), transparent 70%); }
 .guest-name { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; text-transform: uppercase; line-height: .86;
   font-size: clamp(3.2rem, 9vw, 7.5rem); letter-spacing: .005em;
   background: linear-gradient(180deg, #fff7d6 0%, #fde047 35%, #f59e0b 70%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -4558,9 +4556,8 @@ const MOTION_CSS = `
 @media (prefers-reduced-motion: reduce) { .guest-scan, .guest-lock-b { animation: none; } .guest-photo, .guest-card { transition: none; } }
 
 /* Sponsors: tier name huge on the left, logos on chamfered white plates on the right; a convoy of logos below */
-.sponsors-sec { background: #03050b; }
-.sponsors-glow { background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
-  radial-gradient(46rem 24rem at 30% 28%, rgba(34,211,238,.07), transparent 70%); }
+.sponsors-sec { background: transparent; }
+.sponsors-glow { background: radial-gradient(46rem 24rem at 30% 28%, rgba(34,211,238,.07), transparent 70%); }
 /* compact tier cards (a small label, a number, the logo plates) */
 .sp-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
 .sp-card { --hc: 12px; position: relative; min-width: 10.5rem; padding: .75rem .9rem .85rem;
@@ -5210,7 +5207,12 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 @keyframes jumpIn { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 
 /* Allspark roster: armour wall + insignia, fading into plain dark steel at both ends */
-.roster-sec { background: #03050b; }
+.roster-sec { background: transparent; }
+/* the leaders' own light on the shared scene: a cool spotlight high up and a warm one low down */
+.roster-glow { background: radial-gradient(ellipse 60% 30% at 50% 18%, rgba(56,189,248,.06), transparent 70%),
+  radial-gradient(ellipse 70% 35% at 50% 80%, rgba(250,204,21,.05), transparent 70%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 calc(100% - 9rem), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 calc(100% - 9rem), transparent 100%); }
 .roster-bg { -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 15rem, #000 32rem, #000 calc(100% - 26vh), transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0, transparent 15rem, #000 32rem, #000 calc(100% - 26vh), transparent 100%); }
 /* plain dark steel behind the heading; the plates fade in below it */
@@ -5235,11 +5237,10 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .ann-yr { margin-top: .05rem; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .55rem; letter-spacing: .14em; margin-right: -.14em; color: #64748b; }
 
 /* Timeline: sticky title on the left, a rail on the right that fills as it scrolls past */
-.tl-sec { background: #03050b; }
+.tl-sec { background: transparent; }
 .tl-sec::before { content: ''; position: absolute; inset: 0; pointer-events: none;
-  /* the warm glow sits inside the section, under an edge fade, so the section has no visible top or bottom line */
-  background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
-    radial-gradient(60rem 30rem at 85% 22rem, rgba(245,158,11,.07), transparent 70%); }
+  /* a warm glow on the shared scene; no edges of its own, so the section has no visible top or bottom line */
+  background: radial-gradient(60rem 30rem at 85% 22rem, rgba(245,158,11,.07), transparent 70%); }
 .tl-block { display: grid; gap: 2.25rem; }
 .tl-block + .tl-block { margin-top: 5.5rem; }
 @media (min-width: 1024px) {
@@ -5258,10 +5259,9 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   font-size: clamp(1.15rem, 2.4vw, 1.6rem); line-height: 1.05;
   background: linear-gradient(180deg, #fde68a 0%, #f59e0b 60%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 /* Gallery: chamfered frames with a gold edge on the page's dark; the first photo is the feature */
-.gal-sec { background: #03050b; }
+.gal-sec { background: transparent; }
 .gal-sec::before { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
-    radial-gradient(56rem 28rem at 50% 30%, rgba(250,204,21,.06), transparent 70%); }
+  background: radial-gradient(56rem 28rem at 50% 30%, rgba(250,204,21,.06), transparent 70%); }
 .gal-row { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
 .gal-strip { position: relative; overflow: hidden; padding: .25rem 0;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
@@ -5477,14 +5477,48 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 
 /* Passes: access-vault backdrop */
 .pv2-bg { background: radial-gradient(ellipse 65% 45% at 50% 30%, rgba(250,204,21,.07), transparent 70%),
-  radial-gradient(ellipse 90% 60% at 50% 75%, rgba(34,211,238,.05), transparent 70%), linear-gradient(180deg, #03050b, #060a14 35%, #03050b); }
+  radial-gradient(ellipse 90% 60% at 50% 75%, rgba(34,211,238,.05), transparent 70%); }
 .pv2-grid { background-image: linear-gradient(rgba(148,163,184,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.06) 1px, transparent 1px);
   background-size: 56px 56px; -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 80%); mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 80%); }
 @media (prefers-reduced-motion: reduce) { .jump-in { animation: none; } }
 
 /* FAQ ("Intel briefing"): dark steel with a faint hex grid; chamfered panels that open with a cyan edge */
-.faq-bg { background: linear-gradient(180deg, #03050b 0, rgba(3,5,11,0) 9rem, rgba(3,5,11,0) calc(100% - 9rem), #03050b 100%),
-  radial-gradient(ellipse 60% 40% at 50% 18rem, rgba(34,211,238,.08), transparent 70%), linear-gradient(180deg, #03050b, #050913 40%, #03050b); }
+.faq-bg { background: radial-gradient(ellipse 60% 40% at 50% 18rem, rgba(34,211,238,.08), transparent 70%); }
+
+/* Each see-through section's own backdrop (glow, grid) fades to nothing at its top and bottom edges, so where one
+   section meets the next there is no line: only the shared scene runs across the join. */
+.pv2-bg, .guests-glow, .sponsors-glow, .tl-sec::before, .gal-sec::before, .faq-bg,
+.guests-sec .tf-hex, .sponsors-sec .tf-hex {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 calc(100% - 9rem), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 calc(100% - 9rem), transparent 100%); }
+
+/* ---- The shared scene from the passes down (CybertronWorld): Cybertron at night ---- */
+.cyb-world { position: relative; isolation: isolate; }
+/* sticky: it stays on screen while every section from the passes to the FAQ scrolls over it */
+.cyb-world-bg { position: sticky; top: 0; height: 100vh; margin-bottom: -100vh; z-index: 0; pointer-events: none; overflow: hidden; }
+.cyb-sky { background:
+  radial-gradient(ellipse 70% 38% at 50% 86%, rgba(250,204,21,.11), transparent 70%),
+  radial-gradient(ellipse 95% 50% at 50% 92%, rgba(34,211,238,.09), transparent 72%),
+  radial-gradient(ellipse 60% 45% at 15% 20%, rgba(56,189,248,.05), transparent 70%),
+  linear-gradient(180deg, #03050b 0%, #050a17 28%, #0a1428 60%, #0f1c36 80%, #0a1326 100%); }
+/* a faint Cybertron hex grid, strongest towards the horizon */
+.cyb-hex { opacity: .5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0l28 16.2v32.3L28 64.7 0 48.5V16.2zM28 64.7v32.3' fill='none' stroke='%2394a3b8' stroke-opacity='.10' stroke-width='1'/%3E%3C/svg%3E");
+  background-size: 56px 97px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.35) 40%, #000 80%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.35) 40%, #000 80%, transparent 100%); }
+.cyb-shards { opacity: .5; }
+.cyb-skyline { height: 34vh; min-height: 9rem; max-height: 22rem; filter: drop-shadow(0 -2px 10px rgba(250,204,21,.12)); }
+/* the glow at the foot of the towers, as if the city's streets were lit */
+.cyb-haze { height: 16vh; background: linear-gradient(180deg, transparent, rgba(250,204,21,.05) 55%, rgba(3,5,11,.85)); }
+.cyb-vignette { background: radial-gradient(ellipse 85% 75% at 50% 45%, transparent 55%, rgba(3,5,11,.65) 100%); }
+/* the leaders' armour wall above ends on dark steel: the scene rises out of it over a long fade, no edge */
+.cyb-world-in { position: absolute; inset: 0 0 auto 0; height: 70vh; z-index: 0; pointer-events: none;
+  background: linear-gradient(180deg, #03050b 0%, rgba(3,5,11,.85) 30%, rgba(3,5,11,0) 100%); }
+/* the footer carries the scene's last colours on, so the site ends without a seam */
+.cyb-footer { background: radial-gradient(ellipse 70% 60% at 50% 0%, rgba(250,204,21,.05), transparent 70%),
+  linear-gradient(180deg, #05080f 0%, #04070e 45%, #03050b 100%); }
+.tier-low .cyb-skyline { filter: none; }
 .faq-label { background: linear-gradient(90deg, #cffafe, #67e8f9 50%, #22d3ee); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 10px rgba(34,211,238,.35)); }
 .faq-item { --cut: 14px; position: relative; background: linear-gradient(180deg, rgba(148,163,184,.10) 0 1px, transparent 1px), linear-gradient(180deg, #0d1422, #090e19);
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
@@ -6715,7 +6749,7 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
 // so React never re-renders while scrolling.
 
 // Drifting energon shards: short diagonal streaks with a slight colour split (like a fast camera pass).
-function EnergonShards({ className }: { className?: string }) {
+function EnergonShards({ className, density = 1 }: { className?: string; density?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current;
@@ -6724,9 +6758,15 @@ function EnergonShards({ className }: { className?: string }) {
     if (!g) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const lowTier = document.documentElement.classList.contains('tier-low');
-    const COUNT = lowTier ? 26 : 60;
+    const COUNT = Math.max(6, Math.round((lowTier ? 26 : 60) * density));
     const COLORS = ['250,204,21', '251,191,36', '34,211,238', '148,197,255'];
     let w = 0, h = 0, raf = 0, visible = false, last = performance.now();
+    // The streaks fade in (instead of popping on at full brightness) whenever they start up again: when the
+    // section first shows, when it scrolls back into view, and when the EXPLORE glide that held them ends.
+    const FADE_IN = 0.9;                          // seconds
+    let fade = reduce ? 1 : 0, held = false;
+    // Also wipes the last frame, so streaks left over from an earlier visit don't flash up during the glide back in.
+    const restartFade = () => { if (reduce) return; fade = 0; if (w && h) g.clearRect(0, 0, w, h); };
     type Shard = { x: number; y: number; len: number; speed: number; alpha: number; c: string; thick: number };
     const shards: Shard[] = [];
     const spawn = (s: Partial<Shard> = {}): Shard => ({
@@ -6741,6 +6781,7 @@ function EnergonShards({ className }: { className?: string }) {
       // along one diagonal — a single long streak across the headline.
       const nw = cv.clientWidth, nh = cv.clientHeight;
       if (!nw || !nh) return;
+      if (!w || !h) restartFade();                // first real size: the section has just appeared
       // thin streaks: no need for more than ~1.6 million pixels, however big or dense the screen is
       const dpr = Math.min(window.devicePixelRatio || 1, lowTier ? 1 : 1.5, Math.sqrt(1.6e6 / (nw * nh)));
       w = nw; h = nh;
@@ -6754,6 +6795,10 @@ function EnergonShards({ className }: { className?: string }) {
     const draw = (dt: number) => {
       if (!w || !h) return;
       g.clearRect(0, 0, w, h);
+      fade = Math.min(1, fade + dt / FADE_IN);
+      const k = fade * fade * (3 - 2 * fade);     // ease in and out
+      if (k <= 0) return;
+      g.globalAlpha = k;
       g.globalCompositeOperation = 'lighter';
       g.lineCap = 'round';
       for (const s of shards) {
@@ -6771,21 +6816,25 @@ function EnergonShards({ className }: { className?: string }) {
         g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(x2, y2); g.stroke();
       }
       g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1;
     };
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min((t - last) / 1000, 0.05);
       last = t;
       // the streaks hold still while EXPLORE / the way back glides: that second's frame time goes to the page
-      if (tfDrive.on || sceneGate.glide) return;
+      if (tfDrive.on || sceneGate.glide) { held = true; return; }
+      if (held) { held = false; restartFade(); }  // the glide just ended: bring the streaks in gently
       draw(dt);
     };
     resize();
     draw(0);
     // Only animate while on screen.
     const io = new IntersectionObserver(([e]) => {
+      const wasVisible = visible;
       visible = e.isIntersecting;
       cancelAnimationFrame(raf);
+      if (visible && !wasVisible) restartFade();
       if (visible && !reduce) { last = performance.now(); raf = requestAnimationFrame(loop); }
     });
     io.observe(cv);
@@ -6794,6 +6843,73 @@ function EnergonShards({ className }: { className?: string }) {
     return () => { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); };
   }, []);
   return <canvas ref={ref} className={className} aria-hidden="true" />;
+}
+
+/* One continuous scene behind everything from the passes down to the FAQ: Cybertron at night. A navy sky with an
+   energon glow on the horizon, a faint hex grid, a distant city skyline and a few drifting energon streaks. It is
+   sticky (it stays put while the sections scroll over it), so the whole lower half of the site reads as one place
+   instead of a stack of black boxes; the sections themselves are see-through and keep only their own soft accents. */
+const SKYLINE = (() => {
+  // Deterministic, so the skyline is the same on every visit and on every device.
+  let seed = 27;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const layer = (minH: number, maxH: number, minW: number, maxW: number, windows: number) => {
+    let x = -20, d = 'M-20 300';
+    const lights: { x: number; y: number; c: number }[] = [];
+    while (x < 1620) {
+      const w = minW + rnd() * (maxW - minW);
+      const h = minH + rnd() * (maxH - minH);
+      const top = 300 - h;
+      const kind = rnd();
+      // flat roof, a chamfered (Cybertron-cut) roof, or a spire
+      if (kind < 0.45) d += ` L${x.toFixed(1)} ${top.toFixed(1)} L${(x + w).toFixed(1)} ${top.toFixed(1)}`;
+      else if (kind < 0.8) {
+        const c = Math.min(w * 0.35, 14);
+        d += ` L${x.toFixed(1)} ${(top + c).toFixed(1)} L${(x + c).toFixed(1)} ${top.toFixed(1)} L${(x + w - c).toFixed(1)} ${top.toFixed(1)} L${(x + w).toFixed(1)} ${(top + c).toFixed(1)}`;
+      } else {
+        const mid = x + w / 2, sp = 18 + rnd() * 34;
+        d += ` L${x.toFixed(1)} ${top.toFixed(1)} L${(mid - 2).toFixed(1)} ${top.toFixed(1)} L${mid.toFixed(1)} ${(top - sp).toFixed(1)} L${(mid + 2).toFixed(1)} ${top.toFixed(1)} L${(x + w).toFixed(1)} ${top.toFixed(1)}`;
+      }
+      d += ` L${(x + w).toFixed(1)} 300`;
+      for (let i = 0; i < windows; i++) {
+        if (rnd() < 0.55) lights.push({ x: x + 3 + rnd() * Math.max(1, w - 6), y: top + 8 + rnd() * Math.max(1, h - 16), c: rnd() < 0.7 ? 0 : 1 });
+      }
+      x += w + rnd() * 6;
+    }
+    return { d: d + ' L1620 300 Z', lights };
+  };
+  return { far: layer(60, 190, 26, 70, 2), near: layer(30, 120, 40, 110, 3) };
+})();
+
+function CybertronWorld() {
+  const lowTier = typeof document !== 'undefined' && document.documentElement.classList.contains('tier-low');
+  return (
+    <div className="cyb-world-bg" aria-hidden="true">
+      <div className="cyb-sky absolute inset-0" />
+      <div className="cyb-hex absolute inset-0" />
+      {!lowTier && <EnergonShards className="cyb-shards absolute inset-0 w-full h-full" density={0.45} />}
+      <svg className="cyb-skyline absolute inset-x-0 bottom-0 w-full" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice">
+        <defs>
+          <linearGradient id="cybFar" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#14223f" /><stop offset="1" stopColor="#0b1428" />
+          </linearGradient>
+          <linearGradient id="cybNear" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#0b1324" /><stop offset="1" stopColor="#05080f" />
+          </linearGradient>
+        </defs>
+        <path d={SKYLINE.far.d} fill="url(#cybFar)" opacity=".85" />
+        {SKYLINE.far.lights.map((l, i) => (
+          <rect key={`f${i}`} x={l.x} y={l.y} width="2.2" height="3" fill={l.c ? '#67e8f9' : '#fbbf24'} opacity=".35" />
+        ))}
+        <path d={SKYLINE.near.d} fill="url(#cybNear)" />
+        {SKYLINE.near.lights.map((l, i) => (
+          <rect key={`n${i}`} x={l.x} y={l.y} width="2.6" height="3.4" fill={l.c ? '#67e8f9' : '#fde68a'} opacity=".55" />
+        ))}
+      </svg>
+      <div className="cyb-haze absolute inset-x-0 bottom-0" />
+      <div className="cyb-vignette absolute inset-0" />
+    </div>
+  );
 }
 
 function TechnoFestSection({ full = false }: { full?: boolean }) {
@@ -7082,7 +7198,8 @@ function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
   return (
     <section id="sponsors" aria-labelledby="sponsors-title" className="sponsors-sec relative scroll-mt-20 overflow-hidden">
       <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
-        <div className="pv-glyphs absolute inset-0 opacity-[0.05]" />
+        {/* the same honeycomb as the chief guests above it */}
+        <div className="tf-hex absolute inset-0 opacity-[0.05]" />
         <div className="sponsors-glow absolute inset-0" />
       </div>
       <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
@@ -8312,7 +8429,7 @@ export default function App() {
     const assetsOk = () => { if (!assetsDone) { assetsDone = true; setAssetsReady(true); } };
     Promise.all([
       document.fonts?.ready.catch(() => undefined),
-      ...['assets/kpr-hd.png', 'assets/armour-tile.webp', 'assets/insignia-glow.webp',
+      ...['assets/kpr-hd.png',
         ...['bumblebee', 'megatron', 'ratchet', 'shockwave'].map((k) => `assets/bots/${k}.webp`)].map(decode)
     ]).then(assetsOk, assetsOk);
     const assetsCap = window.setTimeout(assetsOk, 4000);
@@ -9472,22 +9589,19 @@ export default function App() {
             {/* Overall prize-pool cinematic reveal */}
             <PrizePoolSectionMemo rev={contentRev} />
 
+            {/* From the leaders down to the FAQ, one continuous Cybertron-at-night scene sits behind every section
+                (CybertronWorld): the leaders stand in front of the city, and every section after them is a see-through
+                panel on the same scene, so the site keeps one theme to the end. */}
+            <div className="cyb-world">
+            <CybertronWorld />
+            <div className="cyb-world-in" aria-hidden="true" />
+
             {/* Events / roster: one row per leader. Boards alternate right / left; on laptops and desktops each
                 leader's picture stands in the open half beside its board (plain images: they scroll with the page). */}
             <section id="roster" className="roster-sec relative scroll-mt-24">
-              {/* Backdrop — an Autobot armour wall (plating, rivets, a few lit energon seams) with a giant insignia
-                  outlined in light that stays centred on screen while the boards scroll past. Both fade into plain
-                  dark steel at the top and bottom, the same colour the prize section ends on and the passes start
-                  on, so there is no seam either way. */}
-              <div className="roster-bg absolute inset-0 pointer-events-none" aria-hidden="true">
-                <div className="roster-wall absolute inset-0" style={{ backgroundImage: `url(${BASE}assets/armour-tile.webp)` }} />
-                {/* the insignia's sticky frame starts below the heading, so the two never touch */}
-                <div className="roster-ins-track absolute inset-0">
-                  <div className="sticky top-0 h-screen flex items-center justify-center">
-                    <img src={BASE + 'assets/insignia-glow.webp'} alt="" width={768} height={768} decoding="async" className="roster-insignia w-[min(76vh,84vw)] h-auto" />
-                  </div>
-                </div>
-              </div>
+              {/* Backdrop: the shared Cybertron night scene (CybertronWorld) — the leaders stand in front of the city.
+                  Only a soft glow of the section's own sits on it, faded out at the edges so nothing draws a line. */}
+              <div className="roster-glow absolute inset-0 pointer-events-none" aria-hidden="true" />
               {/* energon conduit from the prize section down to the label */}
               <div className="pv-conduit absolute left-1/2 z-20 -top-5 h-[6.25rem] sm:-top-7 sm:h-[6.75rem]" aria-hidden="true"><i /><i /></div>
               <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-20 pb-16">
@@ -9564,9 +9678,7 @@ export default function App() {
               {/* The pass rack: the passes' own backdrop (the 3D arena belongs to the home page only) is dark steel
                   with a blueprint grid; the four passes hang from a steel bar on lanyards */}
               <div className="pv2-bg absolute inset-0 pointer-events-none" aria-hidden="true">
-                <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-[#03050b] to-transparent" />
                 <div className="pv2-grid absolute inset-0" />
-                <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-[#03050b]" />
               </div>
               <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-20 sm:py-24" data-jump-in>
                 <div className="text-center max-w-3xl mx-auto mb-12 lg:mb-14 space-y-3">
@@ -9658,6 +9770,7 @@ export default function App() {
             <ContactSectionMemo rev={contentRev} />
 
             <FaqSectionMemo rev={contentRev} />
+            </div>
             </div>
             </div>
 
@@ -10064,7 +10177,7 @@ export default function App() {
       {/* ===================== FOOTER ===================== */}
       {/* Home page only, below the hero (not on a leader page, My Pass or the certificate page) */}
       {!active && !subPage && homePhase !== 'hero' && (
-      <footer className="border-t border-slate-800/80 bg-[#03050b] relative z-10 pt-14 pb-28 lg:pb-10 text-slate-400 overflow-hidden">
+      <footer className="cyb-footer relative z-10 pt-14 pb-28 lg:pb-10 text-slate-400 overflow-hidden">
         <div className="max-w-7xl mx-auto px-5 sm:px-8">
           {/* Link columns */}
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-10">
