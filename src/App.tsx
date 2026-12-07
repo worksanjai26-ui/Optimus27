@@ -1752,12 +1752,14 @@ const ThreeHeroBackground = ({
     // Pixel budget: how many pixels the GPU draws per frame, whatever the screen's density or size. A high-res
     // laptop (2560×1600 and up) or a big monitor would otherwise push 4–9 million pixels through MSAA and bloom
     // every frame, which is what made those screens stutter. Smoothness wins over the last bit of sharpness.
-    const PIX_BUDGET = lite ? 1.4e6 : isPhone ? 1.6e6 : tier === 'high' ? 2.6e6 : 2.0e6;
+    // Lite (weak) devices draw about a million pixels: the arena still reads fine behind the page, and the GPU
+    // keeps time for scrolling and the page's own animations.
+    const PIX_BUDGET = lite ? 1.1e6 : isPhone ? 1.6e6 : tier === 'high' ? 2.6e6 : 2.0e6;
     const budgetDpr = (s: { w: number; h: number }) => Math.sqrt(PIX_BUDGET / Math.max(1, s.w * s.h));
     // Never render below the screen's real pixels (0.85 on the weakest devices) unless the budget needs it: a lower
     // scale is what made the leaders look blurry. A slow device sheds effects (bloom, mirror floor, shadows) first.
     let DPR_MAX = Math.min(DPR_CAP, budgetDpr(size0));
-    let DPR_MIN = Math.min(DPR_MAX, lite ? 0.85 : 1);
+    let DPR_MIN = Math.min(DPR_MAX, lite ? 0.75 : 1);
     let dpr = DPR_MAX;
     renderer.setSize(size0.w, size0.h);
     renderer.setPixelRatio(dpr);
@@ -5749,6 +5751,15 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tier-low .prize-mote { display: none; }
 /* (the entry screen's floating dots stay on every tier: 26 small transform/opacity layers cost next to nothing) */
 .tier-low .lift-card::after { display: none; }
+/* Weak devices: no live background blur anywhere (it re-blurs everything behind it on every scroll frame), and
+   the purely decorative endless loops (glows, scan lines, cipher flicker, spinning dials, the footer bulb and T)
+   hold still. Moving content (ticker, gallery, sponsor convoy) and cues keep running. */
+.tier-low .mp-plate { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.tier-low .guest-scan, .tier-low .hud-scan { display: none; }
+.tier-low .guest-lock-b, .tier-low .pv-beam, .tier-low .prize-glow, .tier-low .prize-in .tr-3d,
+.tier-low .intel-ticks, .tier-low .intel-inner, .tier-low .fb-glass, .tier-low .fb-fil, .tier-low .fb-rays,
+.tier-low .ft-t-wl, .tier-low .ft-t-wr, .tier-low .ft-t-st, .tier-low .ft-t-core, .tier-low .ft-t-edge, .tier-low .ft-t-spark,
+.tier-low .hud-live { animation: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .hero-in, .hud-in, .hud-bar, .hud-flash, .hud-panel-in, .hud-scan,
@@ -9011,7 +9022,10 @@ export default function App() {
     const HOLD = 200, APPEAR = 300, FLY = 900;   // a short beat, not a pause that reads as a freeze
     setGate('leaving');
     const hero = heroTitleRef.current, burst = burstRef.current;
-    if (!hero || !burst) { setEntered(true); setTimeout(() => setGate('gone'), 400); return; }
+    // Weak devices skip the title's flight: the home renders while the entry screen simply fades, so the
+    // render work never lands in the middle of a moving animation (which is what read as lag).
+    const weak = document.documentElement.classList.contains('tier-low');
+    if (!hero || !burst || weak) { setEntered(true); setTimeout(() => setGate('gone'), 400); return; }
     // Measure the landing target now (the home hero title is already in the DOM behind the gate).
     burst.style.transition = 'none';
     burst.style.transform = 'none';
