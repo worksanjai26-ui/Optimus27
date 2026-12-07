@@ -4322,9 +4322,9 @@ const MOTION_CSS = `
 .guest-arrow:hover { background: rgba(250,204,21,.15); }
 .guest-arrow-l { left: -.5rem; } .guest-arrow-r { right: -.5rem; }
 .guest-card:hover { translate: 0 -6px; }
-.guest-card-text { position: relative; margin-top: -5.5rem; padding: 0 1.25rem 1.25rem; z-index: 1; }
-.guest-card .guest-frame::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, transparent 45%, rgba(3,5,11,.85) 80%, #03050b); }
+/* name block pinned inside the bottom of the frame, so a long or two-line name never spills out below it */
+.guest-card-text { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 1.25rem 1.4rem; z-index: 1; pointer-events: none; }.guest-card .guest-frame::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 35%, rgba(3,5,11,.8) 62%, #03050b 88%); }
 @media (prefers-reduced-motion: reduce) { .guest-scan, .guest-lock-b { animation: none; } .guest-photo, .guest-card { transition: none; } }
 
 /* Sponsors: tier name huge on the left, logos on chamfered white plates on the right; a convoy of logos below */
@@ -4409,7 +4409,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   .guest-row { margin: -.5rem -1rem -1rem; padding: .5rem 1rem 1rem; gap: .9rem; scroll-snap-type: x mandatory; scroll-padding: 0 1rem; }
   .guest-row > .guest-card { flex: 0 0 44%; min-width: 0; max-width: none; }
   .guest-arrow { display: none; }
-  .guest-card-text { margin-top: -4rem; padding: 0 .7rem .75rem; }
+  .guest-card-text { padding: 0 .7rem .9rem; }
   .guest-card .hud-lbl { font-size: .58rem; letter-spacing: .1em; }
   .guest-card .guest-lock-k { font-size: .5rem; letter-spacing: .16em; padding: .25rem .45rem; }
   .guest-card .guest-lock-b { font-size: .65rem; }
