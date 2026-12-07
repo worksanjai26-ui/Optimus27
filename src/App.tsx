@@ -4551,7 +4551,8 @@ const MOTION_CSS = `
 .guest-arrow-l { left: -.5rem; } .guest-arrow-r { right: -.5rem; }
 .guest-card:hover { translate: 0 -6px; }
 /* name block pinned inside the bottom of the frame, so a long or two-line name never spills out below it */
-.guest-card-text { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 1.25rem 1.4rem; z-index: 1; pointer-events: none; }.guest-card .guest-frame::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+.guest-card-text { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 1.25rem 1.4rem; z-index: 1; pointer-events: none; }
+.guest-card .guest-frame::after { content: ''; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, transparent 35%, rgba(3,5,11,.8) 62%, #03050b 88%); }
 @media (prefers-reduced-motion: reduce) { .guest-scan, .guest-lock-b { animation: none; } .guest-photo, .guest-card { transition: none; } }
 
