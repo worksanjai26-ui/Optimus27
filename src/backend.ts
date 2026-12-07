@@ -77,6 +77,10 @@ export const backendError = (e: unknown): string => {
   if (err?.code === 'P0001' && err.message) return err.message;           // raise exception '...'
   if (err?.code === '42501' || err?.status === 401 || err?.status === 403) return 'Please sign in with Google first.';
   if (/failed to fetch|network/i.test(err?.message ?? '')) return 'Cannot reach the server. Check your connection and try again.';
+  // The server does not have this feature yet: supabase/schema.sql has not been re-run since it was added.
+  if (err?.code === 'PGRST202' || err?.code === '42883' || err?.code === '42P01' || /could not find the function|does not exist/i.test(err?.message ?? '')) {
+    return 'This is not switched on on the server yet. Please try again later.';
+  }
   return 'Something went wrong. Please try again.';
 };
 
@@ -167,6 +171,87 @@ export type ScannerGrant = { optimus_id: string; name: string; email: string; co
 export const adminListScanners = () => rpc<ScannerGrant[]>('admin_list_scanners');
 export const adminGrantScanner = (optimusId: string) => rpc<{ optimus_id: string; name: string }>('admin_grant_scanner', { p_optimus_id: optimusId });
 export const adminRevokeScanner = (optimusId: string) => rpc<{ ok: true }>('admin_revoke_scanner', { p_optimus_id: optimusId });
+
+/* ------------------------------ certificates --------------------------- */
+// No sign-in needed: the server checks that the Optimus ID and name belong to the same person, then
+// lists the events of the passes they hold (exclusive: all but the hackathon; hackathon: the hackathon;
+// one-day / two-day: the events they chose). The events come only once the feedback form is sent.
+export type CertificateClaim = {
+  optimus_id: string; name: string; passes: string[];
+  feedback_done: boolean;
+  events: { event_id: string; title: string; day: number }[];
+};
+export const claimCertificates = (optimusId: string, name: string) =>
+  rpc<CertificateClaim>('claim_certificates', { p_optimus_id: optimusId, p_name: name });
+
+export type FeedbackAnswers = { rating: number; bestEvent: string; liked: string; improve: string; recommend: 'yes' | 'maybe' | 'no' };
+/** Sends the feedback form (checked against the ID and name again) and returns the certificate claim. */
+export const submitFeedback = (optimusId: string, name: string, f: FeedbackAnswers) =>
+  rpc<CertificateClaim>('submit_feedback', {
+    p_optimus_id: optimusId, p_name: name, p_rating: f.rating, p_best_event: f.bestEvent,
+    p_liked: f.liked, p_improve: f.improve, p_recommend: f.recommend
+  });
+
+export type FeedbackRow = {
+  optimus_id: string; name: string; email: string; college: string; passes: string[]; events: string[];
+  rating: number; best_event: string | null; liked: string; improve: string; recommend: 'yes' | 'maybe' | 'no'; created_at: string;
+};
+export const adminListFeedback = () => rpc<FeedbackRow[]>('admin_list_feedback');
+
+/* -------------------------- accommodation survey ------------------------ */
+// No sign-in: the Optimus ID and name are checked like for certificates. One answer per participant; sending it
+// again changes it.
+export type StayNight = 'feb4' | 'feb5' | 'feb6';
+export type StayAnswer = { need: boolean; nights: StayNight[]; room: 'men' | 'women' | null; updated_at: string };
+export type StayStatus = { optimus_id: string; name: string; answer: StayAnswer | null };
+export const stayAnswer = (optimusId: string, name: string) =>
+  rpc<StayStatus>('stay_answer', { p_optimus_id: optimusId, p_name: name });
+export const submitStaySurvey = (optimusId: string, name: string, need: boolean, nights: StayNight[], room: 'men' | 'women' | null) =>
+  rpc<StayStatus>('submit_stay_survey', { p_optimus_id: optimusId, p_name: name, p_need: need, p_nights: nights, p_room: room });
+export type StayRow = {
+  optimus_id: string; name: string; phone: string; email: string; college: string;
+  need: boolean; nights: StayNight[]; room: 'men' | 'women' | null; passes: string[]; updated_at: string;
+};
+export const adminListStay = () => rpc<StayRow[]>('admin_list_stay');
+
+// Food survey: who will take the hackathon food token (only for counting). Same ID + name check.
+export type FoodStatus = { optimus_id: string; name: string; answer: { need: boolean; updated_at: string } | null };
+export const foodAnswer = (optimusId: string, name: string) => rpc<FoodStatus>('food_answer', { p_optimus_id: optimusId, p_name: name });
+export const submitFoodSurvey = (optimusId: string, name: string, need: boolean) =>
+  rpc<FoodStatus>('submit_food_survey', { p_optimus_id: optimusId, p_name: name, p_need: need });
+export type FoodRow = { optimus_id: string; name: string; phone: string; email: string; college: string; need: boolean; passes: string[]; updated_at: string };
+export const adminListFood = () => rpc<FoodRow[]>('admin_list_food');
+
+/* --------------------------- site switches ----------------------------- */
+// Maintenance mode and closing registrations, set by admins; everyone can read them.
+export type SiteStatus = { maintenance: boolean; registrations_open: boolean };
+export const fetchSiteStatus = () => rpc<SiteStatus>('site_status');
+export const adminSetSiteFlag = (flag: 'maintenance' | 'registrations_closed', on: boolean) =>
+  rpc<SiteStatus>('admin_set_site_flag', { p_flag: flag, p_on: on });
+
+/* ------------------------------ gallery -------------------------------- */
+// The grid loads small previews only; a photo's large version is fetched when a visitor opens it.
+export type GalleryItem = { id: string; thumb: string; caption: string; tag: string };
+export const fetchGallery = () => rpc<GalleryItem[]>('gallery_list');
+export const fetchGalleryPhoto = (id: string) => rpc<string | null>('gallery_photo', { p_id: id });
+export const adminGalleryAdd = (thumb: string, image: string, caption: string, tag: string) =>
+  rpc<{ id: string }>('admin_gallery_add', { p_thumb: thumb, p_image: image, p_caption: caption, p_tag: tag });
+export const adminGalleryUpdate = (id: string, caption: string, tag: string) =>
+  rpc<{ ok: true }>('admin_gallery_update', { p_id: id, p_caption: caption, p_tag: tag });
+export const adminGalleryReorder = (ids: string[]) => rpc<{ ok: true }>('admin_gallery_reorder', { p_ids: ids });
+export const adminGalleryDelete = (id: string) => rpc<{ ok: true }>('admin_gallery_delete', { p_id: id });
+
+/** The certificate design uploaded for an event, or null when there is none (the built-in design is used). */
+export type CertificateTemplateRow = { event_id: string; image: string; layout: unknown; updated_at: string };
+export const fetchCertificateTemplate = (eventId: string) =>
+  rpc<CertificateTemplateRow | null>('certificate_template', { p_event_id: eventId });
+/** Which events have a design (no images). */
+export const adminCertificateTemplates = () =>
+  rpc<{ event_id: string; updated_at: string; updated_by: string | null }[]>('admin_certificate_templates');
+export const adminSaveCertificateTemplate = (eventId: string, image: string, layout: unknown) =>
+  rpc<{ ok: true }>('admin_save_certificate_template', { p_event_id: eventId, p_image: image, p_layout: layout });
+export const adminDeleteCertificateTemplate = (eventId: string) =>
+  rpc<{ ok: true }>('admin_delete_certificate_template', { p_event_id: eventId });
 
 /* ------------------------------ admins (admin) ------------------------- */
 export type AdminEntry = { email: string; optimus_id: string | null; name: string | null; me: boolean; super: boolean };

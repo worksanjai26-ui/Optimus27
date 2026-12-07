@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { toCreasedNormals, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -25,7 +26,6 @@ import {
   QrCode,
   Radio,
   Ticket,
-  Megaphone,
   Home,
   MapPin,
   CalendarPlus,
@@ -34,9 +34,14 @@ import {
   ScanLine,
   Youtube,
   Instagram,
-  Linkedin
+  Linkedin,
+  Phone,
+  BedDouble,
+  UtensilsCrossed
 } from 'lucide-react';
+import { peekSkipGate, clearSkipGate, openStaffPage, markEntered, siteStatus } from './siteSwitch';
 import QRCode from 'qrcode';
+import { CertLayout, cleanLayout, loadImg, drawOnTemplate, certificatesPdf, certificatePage, type CertPage } from './certificate';
 import { listOverrides, listAnnouncements, addRegistration, recordVisit, Announcement, Overrides } from './adminData';
 import {
   IDENTITY_DEMO, Profile, currentProfile, createProfile, signOutProfile, findProfile, qrPayload,
@@ -45,7 +50,10 @@ import {
 import {
   BACKEND_ENABLED, AuthUser, watchUser, signInWithGoogle, signOutUser, fetchMyProfile, createMyProfile,
   checkTeamMembers, submitRegistration, backendError, remoteOverrides, remoteAnnouncements, fetchMyPass, fetchQrToken,
-  cachedProfile, cacheProfile, cachedQr, cacheQr, clearLocalSession, fetchMyStaff, type StaffInfo
+  cachedProfile, cacheProfile, cachedQr, cacheQr, clearLocalSession, fetchMyStaff, type StaffInfo,
+  claimCertificates, fetchCertificateTemplate, submitFeedback, type CertificateClaim, type FeedbackAnswers,
+  fetchGallery, fetchGalleryPhoto, type GalleryItem,
+  stayAnswer, submitStaySurvey, type StayStatus, foodAnswer, submitFoodSurvey, type FoodStatus
 } from './backend';
 import { EVENT_SCHEDULE, KIND_LABEL, PASS_QUOTA, type EventKind, type MyPassData } from './schedule';
 // Public-folder files are served under the Vite base (the repo sub-path on GitHub Pages, '/' in dev).
@@ -297,6 +305,8 @@ export type EventItem = {
   tag: string;            // the event's domain, shown in its facts strip
   team: string; prize: string;
   desc: string; rules: string[]; placeholder?: boolean;
+  coordinators?: Contact[];   // student coordinators of this event (hackathon 4, others 2), set from the admin panel
+  venue?: string;             // where it runs, set from the admin panel; until then the site says it is to be announced
   split?: number[];       // 1st / 2nd / 3rd prize, in rupees
   extra?: { label: string; value: string }[];   // more facts (duration, format …)
 };
@@ -335,14 +345,18 @@ export const HEROES: Hero[] = [
         id: 'hackathon',
         title: 'BUMBLEBEE HACKATHON',
         tag: 'AI / ML · Web & App · IoT & Hardware · Open Innovation',
-        team: '3 – 4 Members + Mentor',
+        team: '3 – 4 Members + Mentor (optional)',
         prize: '₹60,000',
         split: [30000, 20000, 10000],
         extra: [
           { label: 'Duration', value: '24 Hours · Non-stop' },
           { label: 'Dates', value: 'Feb 5 – 6, 2027' },
           { label: 'Format', value: 'Screening → Build → Demo' },
-          { label: 'Support', value: 'Mentors all night' }
+          { label: 'Support', value: 'Mentors all night' },
+          { label: 'Meals', value: '₹100 · Lunch, dinner & breakfast' },
+          { label: 'Refreshments', value: 'Day & night' },
+          { label: 'Wi-Fi', value: 'Provided' },
+          { label: 'Prize winners', value: 'Internship opportunities' }
         ],
         desc: 'The national-level flagship of OPTIMUS \'27. Pick a domain track and take an idea to a working product in 24 non-stop hours — mentors are on the floor through the night, checkpoints keep every team on course, and the best builds face the jury in a final live demo and pitch.',
         rules: [
@@ -531,12 +545,18 @@ const heroByKey = (k: string | null) => HEROES.find((h) => h.key === k) || null;
 
 // Header jumps (PASSES, LEADERS, MEET THE LEADERS): straight to the section, no glide through the page in
 // between. The section's content then fades up briefly, so the jump reads as arriving on a new page.
+let jumpSeq = 0;   // the latest header jump: an earlier jump's follow-up checks stand down when a new one starts
 const jumpTo = (el: HTMLElement | null, offset?: number) => {
   if (!el) return;
+  const seq = ++jumpSeq;
   sceneGate.glide = false;
   sceneGate.gliding = false;
   const margin = offset ?? (parseFloat(getComputedStyle(el).scrollMarginTop) || 0);
-  const go = () => window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - margin), behavior: 'instant' as ScrollBehavior });
+  // The section's place in the page from its layout (offsetTop), not getBoundingClientRect: the arrival fade below
+  // slides the section up 18px, and reading its moving box made the checks "correct" the scroll mid-slide (a jerk).
+  const layoutTop = () => { let y = 0; for (let n: HTMLElement | null = el; n; n = n.offsetParent as HTMLElement | null) y += n.offsetTop; return y; };
+  const target = () => Math.max(0, layoutTop() - margin);
+  const go = () => window.scrollTo({ top: target(), behavior: 'instant' as ScrollBehavior });
   go();
   // Hold the landing for a moment: a scroll still running from an earlier tap, or a section above settling its
   // height, would otherwise leave the page short of (or past) the section. The visitor's own scrolling wins.
@@ -546,7 +566,7 @@ const jumpTo = (el: HTMLElement | null, offset?: number) => {
   window.addEventListener('wheel', yours, opts);
   window.addEventListener('touchstart', yours, opts);
   window.addEventListener('keydown', yours, opts);
-  const check = () => { if (mine && el.isConnected && Math.abs(el.getBoundingClientRect().top - margin) > 2) go(); };
+  const check = () => { if (mine && seq === jumpSeq && el.isConnected && Math.abs(window.scrollY - target()) > 2) go(); };
   requestAnimationFrame(() => requestAnimationFrame(check));
   window.setTimeout(check, 180);
   window.setTimeout(() => {
@@ -619,13 +639,25 @@ const TIME_BY_KIND: Record<EventKind, { value: string; sub: string }> = {
   hackathon: { value: '10:00 AM', sub: 'Feb 5 to 11 AM Feb 6' }
 };
 const TIME_LABEL = (id: string) => { const s = EVENT_SCHEDULE[id]; return s ? TIME_BY_KIND[s.kind] : null; };
-// The facts of an event, as label / value / sub: its day, time, team size and any extra facts (duration, format …).
-const eventFacts = (ev: EventItem) => {
+// Where an event runs: the venue set in the admin panel ("Hall · Block" shows the block underneath), or a note
+// that it is coming.
+const venueFact = (ev: EventItem): { label: string; value: string; sub?: string } => {
+  const v = typeof ev.venue === 'string' ? ev.venue.trim() : '';
+  if (!v) return { label: 'Venue', value: 'To be announced', sub: 'Updated soon' };
+  const [value, ...rest] = v.split(' · ');
+  return { label: 'Venue', value, ...(rest.length ? { sub: rest.join(' · ') } : {}) };
+};
+// The venue as one line, for the Time & venue box.
+const venueLine = (ev: EventItem) => (typeof ev.venue === 'string' && ev.venue.trim() ? ev.venue.trim() : 'Venue to be announced');
+type EventFact = { label: string; value: string; sub?: string; place?: string };
+// The facts of an event, as label / value / sub: its day, time and venue (one box), team size and any extra facts
+// (duration, format …).
+const eventFacts = (ev: EventItem): EventFact[] => {
   const day = DAY_LABEL(ev.id);
   const time = (ev.extra ?? []).some((f) => /^tim(e|ing)$/i.test(f.label)) ? null : TIME_LABEL(ev.id);
   return [
     ...(day ? [{ label: 'Day', ...day }] : []),
-    ...(time ? [{ label: 'Time', ...time }] : []),
+    ...(time ? [{ label: 'Time & venue', ...time, place: venueLine(ev) }] : [venueFact(ev)]),
     { label: 'Team', ...splitFact(ev.team) },
     ...(ev.extra ?? []).filter((f) => f.label !== 'Dates' && f.label !== 'Day').map((f) => ({ label: f.label, ...splitFact(f.value) }))
   ];
@@ -633,9 +665,11 @@ const eventFacts = (ev: EventItem) => {
 
 // A prize amount that counts up from ₹0 when it scrolls into view (and rises into place as it does), like a
 // scoreboard settling on the final figure. Writes the text directly each frame, so nothing else re-renders.
-// Each amount (named by `id`) counts up only the first time it is seen on a visit; after that it just shows.
+// Each amount (named by `id`) counts up once per visit: the first time it is seen after the site is opened. Scrolling
+// back, switching pages or coming back from the admin panel / scanner shows the final figure (no replay).
 const countedUp = new Set<string>();
-function CountUp({ id, value, delay = 0, dur = 1600 }: { id: string; value: number; delay?: number; dur?: number }) {
+const markCounted = (id: string) => { countedUp.add(id); };
+function CountUp({ id, value, delay = 0, dur = 800 }: { id: string; value: number; delay?: number; dur?: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -644,7 +678,7 @@ function CountUp({ id, value, delay = 0, dur = 1600 }: { id: string; value: numb
     let raf = 0, timer = 0;
     el.textContent = inr(0);
     const run = () => {
-      countedUp.add(id);
+      markCounted(id);
       el.classList.add('cu-on');
       const t0 = performance.now();
       const tick = (now: number) => {
@@ -681,7 +715,7 @@ function EventPrize({ ev, compact = false }: { ev: EventItem; compact?: boolean 
             {ev.split.map((amt, k) => (
               <div key={k} className="min-w-[4.2rem]">
                 <span className="hud-rank">{['1st', '2nd', '3rd'][k]}</span>
-                <span className={`block text-sm sm:text-base font-black ${['pz-gold', 'pz-silver', 'pz-bronze'][k]}`}><CountUp id={`ev:${ev.id}:${k}`} value={amt} delay={150 + k * 120} /></span>
+                <span className={`block text-sm sm:text-base font-black ${['pz-gold', 'pz-silver', 'pz-bronze'][k]}`}><CountUp id={`ev:${ev.id}:${k}`} value={amt} delay={80 + k * 70} /></span>
                 <HudBar on={Math.max(1, Math.round((amt / max) * 5))} className="mt-1.5" />
               </div>
             ))}
@@ -700,7 +734,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
   const cash = ev.prize.startsWith('₹');
   // Workshops: the reward joins the fact row and the resource person takes its place on the right.
   const resource = ev.extra?.find((f) => f.label === 'Resource person');
-  const facts = [
+  const facts: EventFact[] = [
     ...eventFacts(ev).filter((f) => f.label !== 'Resource person'),
     ...(cash ? [] : [{ label: 'Reward', value: 'Certificate', sub: 'Of completion' }])
   ];
@@ -723,6 +757,7 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
               <span className={`hud-val ${f.value.length > 12 ? 'text-lg sm:text-xl' : 'text-2xl sm:text-[1.7rem]'}`}>{f.value}</span>
               {f.sub && <span className="hud-sub">{f.sub}</span>}
             </div>
+            {f.place && <div className="hud-place"><MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />{f.place}</div>}
             <HudBar on={k + 1} of={boxes} className="mt-auto pt-3" />
           </HudBox>
         ))}
@@ -765,6 +800,12 @@ function EventBriefing({ ev, leader, btn, onRegister }: { ev: EventItem; leader:
                 </span>
               ))}
             </div>
+          </HudBox>
+          {/* Event coordinators, set in the admin panel (Events tab); until then the box says they are coming */}
+          <HudBox label="Event coordinators" inner="px-5 py-4">
+            {ev.coordinators?.length
+              ? <div className="mt-3"><ContactList people={ev.coordinators} accent="text-amber-300" /></div>
+              : <div className="mt-2.5 flex items-center gap-2.5 text-sm text-slate-300"><Phone className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />Contact details will be updated soon.</div>}
           </HudBox>
           <button onClick={onRegister} className={`w-full py-4 ${btn} font-black tracking-widest uppercase shadow-lg text-xs md:mt-auto`}>
             GET A PASS FOR THIS EVENT
@@ -886,15 +927,61 @@ function ArenaIntel({ hero, events, onPick }: { hero: Hero; events: EventItem[];
 }
 
 // Event fields the admin panel may override (see adminData.ts).
-export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder'] as const;
+export const EDITABLE_EVENT_FIELDS = ['title', 'tag', 'team', 'prize', 'desc', 'rules', 'placeholder', 'coordinators', 'venue'] as const;
+
+/* Coordinators: student coordinators per event (4 for the hackathon, 2 for the others) (stored with the event's edits), and the overall
+   student (3) and faculty (2) coordinators for the whole fest, shown on the main page. Set from the admin
+   panel, Events tab. */
+export type Contact = { name: string; phone: string; role?: string };
+export const COORDINATORS_KEY = 'site:coordinators';
+/** Student coordinators an event has: 4 for the hackathon, 2 for every other event. */
+export const eventCoordinatorLimit = (eventId: string) => (eventId === 'hackathon' ? 4 : 2);
+export const OVERALL_STUDENTS = 3;
+export const OVERALL_FACULTY = 2;
+/** A phone number as typed: digits, spaces, dashes and a leading +, 7 to 15 digits. */
+export const isPhone = (p: string) => /^\+?[0-9][0-9 -]*$/.test(p) && (p.match(/[0-9]/g) ?? []).length >= 7 && (p.match(/[0-9]/g) ?? []).length <= 15;
+/** Contacts from storage: trimmed, empty rows dropped, at most `max`. */
+export const cleanContacts = (raw: unknown, max: number): Contact[] =>
+  (Array.isArray(raw) ? raw : [])
+    .map((c) => {
+      const role = typeof c?.role === 'string' ? c.role.trim().replace(/\s+/g, ' ').slice(0, 40) : '';
+      return {
+        name: typeof c?.name === 'string' ? c.name.trim().replace(/\s+/g, ' ').slice(0, 60) : '',
+        phone: typeof c?.phone === 'string' ? c.phone.trim().slice(0, 20) : '',
+        ...(role ? { role } : {})   // only when set, so stored event coordinators keep their shape
+      };
+    })
+    .filter((c) => c.name)
+    .slice(0, max);
+const OVERALL: { students: Contact[]; faculty: Contact[] } = { students: [], faculty: [] };
+/** tel: link for a phone number as typed. */
+const telHref = (p: string) => `tel:${p.replace(/[^0-9+]/g, '')}`;
+
+// A list of coordinators with call links.
+function ContactList({ people, accent }: { people: Contact[]; accent: string }) {
+  return (
+    <ul className="space-y-2">
+      {people.map((c) => (
+        <li key={c.name + c.phone} className="flex items-center justify-between gap-3">
+          <span className="text-sm font-bold text-slate-100 truncate">{c.name}</span>
+          {c.phone && (
+            <a href={telHref(c.phone)} onClick={(e) => e.stopPropagation()} className={`shrink-0 inline-flex items-center gap-1.5 font-mono text-xs ${accent} hover:underline`}>
+              <Phone className="w-3.5 h-3.5" /> {c.phone}
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
 /* Chief guests and sponsors, managed from the admin panel (Guests & sponsors tab). Stored as two rows of the
    same shared edits table as the event edits ('site:guests', 'site:sponsors'), each { items: [...] }. */
 export const GUESTS_KEY = 'site:guests';
 export const SPONSORS_KEY = 'site:sponsors';
 export type Guest = { id: string; name: string; role: string; tag: string; photo: string; revealed: boolean };
-export type Sponsor = { id: string; name: string; tier: string; logo: string; url: string };
+export type Sponsor = { id: string; name: string; tier: string; logo: string; url: string; dark?: boolean };   // dark: a light logo shown on a navy plate
 // Tiers in the order the site lists them; any other tier an admin types comes after these.
-export const SPONSOR_TIERS = ['Title Sponsor', 'Presented By', 'Co-Sponsor', 'Associate Sponsor', 'Prize Sponsor', 'Technical Partner',
+export const SPONSOR_TIERS = ['Title Sponsor', 'Presented By', 'Co-Presented By', 'Co-Sponsor', 'Associate Sponsor', 'Prize Sponsor', 'Technical Partner',
   'Knowledge Partner', 'Hospitality Partner', 'Media Partner', 'Merchandise Partner', 'Partner'];
 export const GUEST_TAGS = ['Chief Guest', 'Guest of Honour', 'Special Guest', 'Keynote Speaker'];
 // Until the organisers announce them: five encrypted slots, the chief guest and four more.
@@ -960,6 +1047,11 @@ const applyOverrides = (overrides: Overrides) => {
       for (const n of SOCIAL_NETWORKS) SOCIAL[n.id] = cleanSocialUrl(n.id, data[n.id]);
       continue;
     }
+    if (id === COORDINATORS_KEY) {
+      OVERALL.students = cleanContacts(data.students, OVERALL_STUDENTS);
+      OVERALL.faculty = cleanContacts(data.faculty, OVERALL_FACULTY);
+      continue;
+    }
     if (id === GUESTS_KEY) { const g = readGuests(data); GUESTS = g.length ? g : GUESTS_DEFAULT; continue; }
     if (id === SPONSORS_KEY) { SPONSORS = readSponsors(data); continue; }
     if (id.startsWith('hero:')) {
@@ -970,6 +1062,7 @@ const applyOverrides = (overrides: Overrides) => {
     const ev = HEROES.flatMap((h) => h.events).find((e) => e.id === id);
     if (!ev) continue;
     for (const f of EDITABLE_EVENT_FIELDS) if (f in data) (ev as Record<string, unknown>)[f] = data[f];
+    if ('coordinators' in data) ev.coordinators = cleanContacts(data.coordinators, eventCoordinatorLimit(ev.id));
   }
 };
 
@@ -987,7 +1080,7 @@ export const PASSES: FestPass[] = [   // listed by price: ₹499 · ₹499 · �
   {
     id: 'hackathon', name: 'HACKATHON PASS', price: 499, theme: 'amber', badge: 'FLAGSHIP',
     blurb: 'Entry to the 24-hour Bumblebee Hackathon for your whole team.',
-    perks: ['24-hour flagship hackathon', 'Teams of 3 – 4 members with a mentor', '₹499 for each team member'],
+    perks: ['24-hour hackathon · teams of 3 – 4 (mentor optional)', 'Lunch, dinner & breakfast: ₹100 food token', 'Refreshments day & night · Wi-Fi', '₹499 for each team member'],
     valid: 'FEB 5 – 6 · 24 HOURS', team: { min: 3, max: 4 }, hackathon: true
   },
   {
@@ -1028,10 +1121,10 @@ function EventPicker({ pass, day, selected, onChange, ring, text }: {
   const count = (k: EventKind) => selected.filter((id) => EVENT_SCHEDULE[id]?.kind === k).length;
   const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:space-y-2.5">
       <p className="text-[11px] text-slate-400">
         Book your events now: you can only attend the events you pick, and your QR shows them at the door.
-        {pass === 'oneday' ? ` Only events on ${FEST_DAYS[day]} are listed.` : ' Pick any days; attendance is recorded for each day.'}
+        {pass === 'oneday' ? ` Only events on ${FEST_DAYS[day]} are listed.` : ` One of each kind per day: one presentation and one non-technical event on ${FEST_DAYS[0]}, and one of each on ${FEST_DAYS[1]}.`}
       </p>
       {PICK_KINDS.map((kind) => {
         const full = count(kind) >= quota[kind];
@@ -1042,10 +1135,12 @@ function EventPicker({ pass, day, selected, onChange, ring, text }: {
               <span className="text-xs font-mono text-slate-400">{KIND_PLURAL[kind]}</span>
               <span className={`text-[10px] font-mono font-bold tracking-widest ${full ? text : 'text-slate-500'}`}>{count(kind)} / {quota[kind]} PICKED</span>
             </div>
-            <div className="space-y-1.5">
+            <div className="grid gap-1.5 lg:grid-cols-2">
               {options.map(([id, s]) => {
                 const on = selected.includes(id);
-                const locked = !on && full;
+                // two-day pass: one of each kind per day, so another event of this kind on the same day locks it
+                const dayTaken = pass === 'twoday' && selected.some((x) => x !== id && EVENT_SCHEDULE[x]?.kind === kind && EVENT_SCHEDULE[x]?.day === s.day);
+                const locked = !on && (full || dayTaken);
                 return (
                   <button
                     key={id}
@@ -1053,7 +1148,7 @@ function EventPicker({ pass, day, selected, onChange, ring, text }: {
                     aria-pressed={on}
                     disabled={locked}
                     onClick={() => toggle(id)}
-                    className={`w-full flex items-center justify-between gap-3 text-left px-3 py-2.5 rounded-xl border transition-colors ${on ? `${ring} bg-slate-950` : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'} ${locked ? 'opacity-40 cursor-not-allowed' : ''}`}
+                    className={`w-full flex items-center justify-between gap-3 text-left px-3 py-2.5 lg:py-2 rounded-xl border transition-colors ${on ? `${ring} bg-slate-950` : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'} ${locked ? 'opacity-40 cursor-not-allowed' : ''}`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
                       <span className={`shrink-0 w-4 h-4 rounded border flex items-center justify-center ${on ? `${ring} ${text}` : 'border-slate-600'}`}>
@@ -1442,7 +1537,74 @@ export const boardFeed: { items: { message: string; date: string }[]; redraw: ((
 // so the section's own scroll handler stands aside.
 const tfDrive = { on: false };
 
-/* Smooth wheel scrolling (mouse and touchpad on desktop; phones already glide natively). Each wheel step moves
+/* User-scroll lock for the scripted switches (EXPLORE, the way back). A touchpad swipe is one gesture to the
+   browser: when its first event is not cancelled (the home page has nothing to scroll, so nothing cancels it), the
+   rest of the swipe, momentum included, can no longer be cancelled at all and keeps scrolling the page natively,
+   fighting the switch's own glide on every frame. That was the touchpad-only lag. overflow: hidden on the root stops
+   every kind of user scrolling (touchpad, wheel, touch, keys) while still letting the glide move the page with
+   scrollTo. Set inline on <html> only: cheap, and separate from the popups' lock on <body>. */
+const scrollLock = new Set<string>();
+// Phones and tablets: touch screens up to 1024 px, or any screen under 768 px.
+const touchSmall = () => window.matchMedia('(max-width: 767px), (pointer: coarse) and (max-width: 1024px)').matches;
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// EXPLORE (home -> techno-fest) glides everywhere (phones: a lighter, shorter glide) unless the visitor prefers less
+// motion. The way back glides on laptops only: on phones it jumps, because the reverse glide made scrolling back up stick.
+const exploreGlides = () => !reducedMotion();
+const backGlides = () => !reducedMotion() && !touchSmall();
+// High-pixel screens (a 1440p / 4K monitor, or 125–150 % scaling on one: over ~3.5 million physical pixels) glide
+// between the home page and the techno-fest page in a lighter mode: the full-screen layers the browser blends on
+// every frame of the 1 s switch cost in proportion to the pixels, which is what made big monitors stutter while
+// laptops stayed smooth. The full look comes back the moment the switch lands.
+const bigScreen = () => window.innerWidth * window.innerHeight * (window.devicePixelRatio || 1) ** 2 > 3.5e6;
+const lockUserScroll = (why: string, on: boolean) => {
+  if (on) scrollLock.add(why); else scrollLock.delete(why);
+  document.documentElement.style.overflow = scrollLock.size ? 'hidden' : '';
+  if (why === 'switch') document.documentElement.classList.toggle('glide-lite', on && (bigScreen() || touchSmall()));   // phones glide light too
+};
+
+/* A hard flick of the wheel or touchpad keeps sending scroll events for a moment after it ends (momentum). When a
+   switch lands mid-flick, those leftovers would scroll the new page on past where it should stop. This keeps the
+   page locked until the input has been quiet for a short moment (at most 1.5 s), then normal scrolling resumes.
+   lastInput: when the last wheel / touch event of the flick arrived. */
+const holdScrollMomentum = (lastInput: number) => {
+  const QUIET = 220, MAX = 1500;
+  const t0 = performance.now();
+  let last = lastInput;
+  if (t0 - last > QUIET) return;   // no flick going on (e.g. the switch came from a click)
+  const note = (e: Event) => {
+    last = performance.now();
+    if (e.cancelable) e.preventDefault();
+    e.stopImmediatePropagation();   // the site's own smooth-wheel and page handlers must not see it either
+  };
+  const opts = { capture: true, passive: false } as const;
+  window.addEventListener('wheel', note, opts);
+  window.addEventListener('touchmove', note, opts);
+  lockUserScroll('momentum', true);
+  const timer = window.setInterval(() => {
+    const now = performance.now();
+    if (now - last > QUIET || now - t0 > MAX) {
+      clearInterval(timer);
+      window.removeEventListener('wheel', note, opts);
+      window.removeEventListener('touchmove', note, opts);
+      lockUserScroll('momentum', false);
+    }
+  }, 50);
+};
+
+/* Touchpad or mouse wheel? Touchpads send a stream of small, often fractional steps (and their momentum keeps the
+   stream going); a mouse wheel sends whole notches (multiples of 120 in wheelDelta, about 100 px or more each).
+   Touchpad scrolling is already smooth, so the site leaves it to the browser's own fast scrolling. */
+let touchpadUntil = 0;
+const isTouchpad = (e: WheelEvent) => {
+  const now = performance.now();
+  if (e.deltaMode !== 0) return false;   // lines / pages: a classic mouse wheel
+  const wd = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY;
+  const notch = wd ? Math.abs(wd) >= 120 && wd % 120 === 0 : Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY);
+  if (!notch || e.deltaX !== 0) touchpadUntil = now + 350;   // the rest of this swipe (and its momentum) is the touchpad too
+  return now < touchpadUntil;
+};
+
+/* Smooth wheel scrolling (mouse wheels on desktop; touchpads and phones already glide natively). Each wheel step moves
    a target; the page eases towards it every frame. It steps aside whenever something else scrolls the page (a
    header jump, the keyboard, a page switch), inside popups and other inner scroll areas, while a scroll lock or a
    page transition is on, and for visitors who prefer less motion. */
@@ -1473,6 +1635,7 @@ const installSmoothWheel = () => {
   };
   const onWheel = (e: WheelEvent) => {
     if (e.defaultPrevented || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || tfDrive.on) return;
+    if (isTouchpad(e)) { if (raf) stop(); return; }   // touchpad: the browser's own (threaded) scrolling, untouched
     if (document.body.style.overflow === 'hidden' || root.style.overflow === 'hidden') return;
     const max = root.scrollHeight - window.innerHeight;
     if (max <= 2) return;   // nothing to scroll (the home screen: its own wheel handling opens the site)
@@ -1490,7 +1653,10 @@ const installSmoothWheel = () => {
 };
 // The second page (techno fest → footer) while the hero page is up: kept laid out but hidden (content-visibility),
 // so EXPLORE only reveals it. Nothing may measure it while hidden, or the browser lays it all out again.
-const page2 = { hidden: true };
+// restHidden: everything below the techno-fest headline, which also stays hidden while EXPLORE or the way back
+// glides (only the headline is on screen then). Scroll handlers that measure sections down there check it: a
+// measurement inside the hidden part makes the browser lay all of it out again, on every frame of the glide.
+const page2 = { hidden: true, restHidden: true };
 // The hero fade (--hero-out) and the arena dimmer (--scene-dim) are set on the one element that uses each,
 // not on the page root: a custom property on the root makes the browser restyle the entire page on every
 // frame of the EXPLORE / back transitions, which is what made them stutter.
@@ -1579,13 +1745,19 @@ const ThreeHeroBackground = ({
     // animate() still lowers it (and then the effects) on any device that runs slow, so this cannot cause lag
     // for long. Lite (weak) devices stay at 1.
     const strongDevice = (navigator.hardwareConcurrency || 4) >= 6;
-    const DPR_MAX = Math.min(
+    const DPR_CAP = Math.min(
       window.devicePixelRatio,
       lite ? 1 : isPhone ? (strongDevice ? 1.5 : 1.25) : tier === 'high' ? 1.5 : 1.25
     );
-    // Never render below the screen's real pixels (0.85 on the weakest devices): a lower scale is what made the
-    // leaders look blurry. A slow device now sheds effects (bloom, mirror floor, shadows) first, which keeps them sharp.
-    const DPR_MIN = Math.min(DPR_MAX, lite ? 0.85 : 1);
+    // Pixel budget: how many pixels the GPU draws per frame, whatever the screen's density or size. A high-res
+    // laptop (2560×1600 and up) or a big monitor would otherwise push 4–9 million pixels through MSAA and bloom
+    // every frame, which is what made those screens stutter. Smoothness wins over the last bit of sharpness.
+    const PIX_BUDGET = lite ? 1.4e6 : isPhone ? 1.6e6 : tier === 'high' ? 2.6e6 : 2.0e6;
+    const budgetDpr = (s: { w: number; h: number }) => Math.sqrt(PIX_BUDGET / Math.max(1, s.w * s.h));
+    // Never render below the screen's real pixels (0.85 on the weakest devices) unless the budget needs it: a lower
+    // scale is what made the leaders look blurry. A slow device sheds effects (bloom, mirror floor, shadows) first.
+    let DPR_MAX = Math.min(DPR_CAP, budgetDpr(size0));
+    let DPR_MIN = Math.min(DPR_MAX, lite ? 0.85 : 1);
     let dpr = DPR_MAX;
     renderer.setSize(size0.w, size0.h);
     renderer.setPixelRatio(dpr);
@@ -1996,7 +2168,7 @@ const ThreeHeroBackground = ({
       g.moveTo(60, 320);
       g.lineTo(964, 320);
       g.stroke();
-      section(398, 'TEMPORAL EVENT WINDOW', 'rgba(252,211,77,0.95)', '5.2.2027  —  6.2.2027', '#fef3c7', 'TWO-DAY DEPLOYMENT');
+      section(398, 'EVENT DATES', 'rgba(252,211,77,0.95)', 'FEB 5  —  FEB 6, 2027', '#fef3c7', 'FRIDAY & SATURDAY · KPRIET');
       spaced(g, 0);
       infoCv.t.needsUpdate = true;
     };
@@ -3540,6 +3712,14 @@ const ThreeHeroBackground = ({
       if (s.w < 2 || s.h < 2) return;
       camera.aspect = s.w / s.h;
       camera.updateProjectionMatrix();
+      // A bigger window (or the page moved to a bigger screen) gets a lower scale, so the pixel budget holds.
+      DPR_MAX = Math.min(DPR_CAP, budgetDpr(s));
+      DPR_MIN = Math.min(DPR_MAX, lite ? 0.85 : 1);
+      if (dpr > DPR_MAX) {
+        dpr = DPR_MAX;
+        renderer.setPixelRatio(dpr);
+        composer?.setPixelRatio(dpr);
+      }
       renderer.setSize(s.w, s.h);
       redrawOnce = true;   // resizing clears the canvas: draw a fresh frame even if the scene is idling
       composer?.setSize(s.w, s.h);
@@ -4216,6 +4396,46 @@ const MOTION_CSS = `
 .hud-dia { width: 6px; height: 6px; flex-shrink: 0; transform: rotate(45deg); background: #22d3ee; box-shadow: 0 0 6px rgba(34,211,238,.8); }
 .hud-val { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; line-height: 1; color: #fff; text-transform: uppercase;
   letter-spacing: .01em; word-spacing: .12em; }
+/* Registration popup in the event boxes' HUD look: chamfered corners everywhere, cyan diamond labels, gold-lit picks */
+.reg-hud .reg-scroll { scrollbar-width: thin; scrollbar-color: rgba(250,204,21,.6) transparent; }
+.reg-hud .rounded, .reg-hud .rounded-lg, .reg-hud .rounded-xl, .reg-hud .rounded-2xl, .reg-hud .rounded-3xl {
+  border-radius: 0 !important; clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px); }
+.reg-hud input, .reg-hud select, .reg-hud textarea { border-radius: 0 !important; background: #050913 !important; }
+.reg-hud input:focus, .reg-hud select:focus, .reg-hud textarea:focus { border-color: rgba(250,204,21,.75) !important; }
+.reg-hud .reg-lbl { display: flex; align-items: center; gap: .5rem; margin-bottom: .55rem; font-family: 'Archivo', sans-serif; font-stretch: 112%;
+  font-weight: 800; text-transform: uppercase; letter-spacing: .16em; font-size: .7rem; color: #a5f3fc; text-shadow: 0 0 12px rgba(34,211,238,.45); }
+.reg-hud .reg-lbl::before { content: ''; width: 6px; height: 6px; flex-shrink: 0; transform: rotate(45deg); background: #22d3ee; box-shadow: 0 0 6px rgba(34,211,238,.8); }
+/* a picked choice (pass, day, team size, event) is the site's gold key, like MY PASS and GENERATE PASS */
+.reg-hud button[aria-pressed="true"] { border-color: transparent !important; box-shadow: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px), linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b) !important; }
+.reg-hud button[aria-pressed="true"], .reg-hud button[aria-pressed="true"] * { color: #1a1200 !important; text-shadow: none !important; }
+.reg-hud button[aria-pressed="true"] .hud-val { color: #1a1200 !important; }
+.reg-hud button[aria-pressed="true"] [class*="border"] { border-color: rgba(26,18,0,.6) !important; }
+.reg-hud button[aria-pressed="false"] { background: rgba(3,7,18,.85); }
+.reg-hud .reg-tile { padding-top: .7rem; padding-bottom: .7rem; }
+.reg-hud .reg-close { background: linear-gradient(180deg, rgba(148,163,184,.14) 0 1px, transparent 1px), #111a2c;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); z-index: 2; }
+@media (min-width: 1024px) {
+  .reg-hud .hud-title { font-size: 2.6rem; }
+  .reg-hud input { padding-top: .55rem !important; padding-bottom: .55rem !important; }
+  .reg-hud .reg-tile { padding-top: .5rem; padding-bottom: .5rem; }
+  .reg-hud .reg-tile .hud-val { font-size: 1.35rem; }
+  .reg-hud .reg-tile > span:first-child { white-space: nowrap; letter-spacing: .06em; }
+  .reg-hud input { padding-left: .65rem !important; padding-right: .5rem !important; }
+  .reg-hud button[aria-pressed] { padding-top: .55rem; padding-bottom: .55rem; }
+  .reg-hud .reg-lbl { margin-bottom: .4rem; }
+  .reg-hud .hud-box-in.px-4 { padding-top: .6rem; padding-bottom: .65rem; }
+  .reg-hud .hud-box-in .hud-val.text-2xl { font-size: 1.3rem; }
+  .reg-hud .hud-box-in .hud-val.text-3xl { font-size: 1.6rem; }
+}
+/* the venue line under the time in the Time & venue box */
+.hud-place { margin-top: .55rem; display: flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 600; color: #cbd5e1; }
+.hud-place svg { color: #67e8f9; }
+/* a leader page's event details wait for the transformation sequence, then fade up */
+.intro-wait { visibility: hidden; opacity: 0; }
+.intro-show { animation: introShow .6s ease-out both; }
+@keyframes introShow { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .intro-show { animation: none; } }
 .hud-sub { font-family: 'IBM Plex Sans', ui-sans-serif, sans-serif; font-size: .68rem; font-weight: 700; letter-spacing: .14em;
   text-transform: uppercase; color: #fcd34d; }
 .hud-title { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; line-height: .95; text-transform: uppercase; letter-spacing: .01em; color: #fff; }
@@ -4246,33 +4466,46 @@ const MOTION_CSS = `
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 .ft-mark-b { background: linear-gradient(180deg, #fde68a 0%, #f59e0b 45%, rgba(180,83,9,.35) 78%, rgba(15,23,42,0) 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* The footer's apostrophe is an idea bulb, drawn: glass, filament and screw base. Every 5 s it flickers twice like a
+   bulb catching, then lights gold with a white-hot filament, a halo and rays, holds, and switches off again. */
+.ft-bulb { position: relative; display: inline-block; vertical-align: top; width: .42em; height: .62em; margin: .02em .02em 0 -.02em; isolation: isolate; }
+.ft-bulb::after { content: ''; position: absolute; z-index: -1; left: 50%; top: 32%; width: 1.3em; height: 1.3em; transform: translate(-50%, -50%) scale(.4);
+  border-radius: 50%; background: radial-gradient(circle, rgba(253,224,71,.5) 0%, rgba(250,204,21,.2) 38%, transparent 70%);
+  opacity: 0; animation: ftHalo 5s ease-in-out infinite; animation-delay: 1.2s; pointer-events: none; }
+.ft-bulb-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.fb-glass { fill: #1b2333; stroke: #b8860b; stroke-width: 2; animation: fbGlass 5s ease-in-out infinite; animation-delay: 1.2s; }
+.fb-fil { fill: none; stroke: #475569; stroke-width: 1.8; stroke-linejoin: round; animation: fbFil 5s ease-in-out infinite; animation-delay: 1.2s; }
+.fb-base { fill: #64748b; }
+.fb-rays line { stroke: #fde047; stroke-width: 3.2; }
+.fb-rays { opacity: 0; transform-origin: 20px 18px; animation: fbRays 5s ease-in-out infinite; animation-delay: 1.2s; }
+@keyframes fbGlass {
+  0%, 50%, 56%, 61%, 92%, 100% { fill: #1b2333; stroke: #b8860b; filter: none; }
+  53%, 59% { fill: #fde047; stroke: #facc15; filter: drop-shadow(0 0 6px rgba(253,224,71,.9)); }
+  65%, 88% { fill: #fde047; stroke: #fef3c7; filter: drop-shadow(0 0 8px rgba(253,224,71,.95)) drop-shadow(0 0 22px rgba(250,204,21,.6)); }
+}
+@keyframes fbFil {
+  0%, 50%, 56%, 61%, 92%, 100% { stroke: #475569; }
+  53%, 59%, 65%, 88% { stroke: #ffffff; }
+}
+@keyframes fbRays {
+  0%, 62%, 92%, 100% { opacity: 0; transform: scale(.7); }
+  68%, 88% { opacity: 1; transform: scale(1); }
+}
+@keyframes ftHalo {
+  0%, 62%, 92%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(.4); }
+  66%, 88% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+/* reduced motion: the bulb stays lit, no flicker */
+@media (prefers-reduced-motion: reduce) {
+  .ft-bulb::after, .fb-glass, .fb-fil, .fb-rays { animation: none; }
+  .fb-glass { fill: #fde047; stroke: #fef3c7; } .fb-fil { stroke: #fff; } .fb-rays { opacity: 1; }
+}
 
-/* The footer's T: three armour pieces. Every 5 s the wings tilt up and out and the stem drops, energon shows
-   through the seams, then everything slams back together (small overshoot) with an outline flash and a spark. */
-.ft-t { display: inline-block; width: .475em; height: .69em; vertical-align: baseline; overflow: visible; }
-.ft-t-wl, .ft-t-wr, .ft-t-st { transform-box: fill-box; animation: 5s cubic-bezier(.5,0,.2,1) infinite; }
-.ft-t-wl { transform-origin: 100% 100%; animation-name: ftTWl; }
-.ft-t-wr { transform-origin: 0 100%; animation-name: ftTWr; }
-.ft-t-st { transform-origin: 50% 0; animation-name: ftTSt; }
-.ft-t-core { opacity: 0; animation: ftTCore 5s ease infinite; }
-.ft-t-edge { opacity: 0; animation: ftTEdge 5s ease-out infinite; filter: drop-shadow(0 0 4px rgba(250,204,21,.9)); }
-.ft-t-spark { transform-box: fill-box; transform-origin: center; opacity: 0; animation: ftTSpark 5s ease-out infinite;
-  filter: drop-shadow(0 0 6px #facc15); }
-@keyframes ftTWl { 0%, 50% { transform: none; } 62%, 74% { transform: translate(-7px, -9px) rotate(-11deg); }
-  80% { transform: translate(1px, 1px) rotate(1deg); } 84%, 100% { transform: none; } }
-@keyframes ftTWr { 0%, 50% { transform: none; } 62%, 74% { transform: translate(7px, -9px) rotate(11deg); }
-  80% { transform: translate(-1px, 1px) rotate(-1deg); } 84%, 100% { transform: none; } }
-@keyframes ftTSt { 0%, 52% { transform: none; } 64%, 74% { transform: translateY(10px) scaleY(.94); }
-  80% { transform: translateY(-1px); } 84%, 100% { transform: none; } }
-@keyframes ftTCore { 0%, 52% { opacity: 0; } 62%, 74% { opacity: 1; } 80%, 100% { opacity: 0; } }
-@keyframes ftTEdge { 0%, 78% { opacity: 0; } 81% { opacity: 1; } 93%, 100% { opacity: 0; } }
-@keyframes ftTSpark { 0%, 78% { opacity: 0; transform: scale(.2); } 81% { opacity: 1; transform: scale(1.6); } 87% { opacity: .6; transform: scale(.8); } 93%, 100% { opacity: 0; transform: scale(.2); } }
-@media (prefers-reduced-motion: reduce) { .ft-t-wl, .ft-t-wr, .ft-t-st, .ft-t-core, .ft-t-edge, .ft-t-spark { animation: none; } }
 
 /* Chief guests: dark steel with a warm spotlight; portraits greyscale until pointed at, a scan line passing */
-.guests-sec { background: #03050b; }
-.guests-glow { background: radial-gradient(50rem 26rem at 70% 30%, rgba(250,204,21,.08), transparent 70%),
-  linear-gradient(180deg, #03050b 0, transparent 8rem, transparent calc(100% - 8rem), #03050b 100%); }
+/* (see-through: the shared Cybertron scene, CybertronWorld, shows behind it; only its own warm spotlight stays) */
+.guests-sec { background: transparent; }
+.guests-glow { background: radial-gradient(50rem 26rem at 70% 38%, rgba(250,204,21,.08), transparent 70%); }
 .guest-name { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; text-transform: uppercase; line-height: .86;
   font-size: clamp(3.2rem, 9vw, 7.5rem); letter-spacing: .005em;
   background: linear-gradient(180deg, #fff7d6 0%, #fde047 35%, #f59e0b 70%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -4311,11 +4544,6 @@ const MOTION_CSS = `
 .guest-card-name { font-size: clamp(1.15rem, 1.7vw, 1.6rem); }
 .guest-card-name-lead { background: linear-gradient(180deg, #fff7d6, #fde047 45%, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .guest-card-lead .guest-frame { background: linear-gradient(135deg, #fde047, #f59e0b 50%, #fde047); box-shadow: 0 0 30px rgba(250,204,21,.25); }
-.guest-rail::before, .guest-rail::after { content: ''; position: absolute; top: 0; bottom: 0; width: 3rem; z-index: 2; pointer-events: none;
-  opacity: 0; transition: opacity .25s ease; }
-.guest-rail::before { left: -1px; background: linear-gradient(90deg, #03050b, transparent); }
-.guest-rail::after { right: -1px; background: linear-gradient(270deg, #03050b, transparent); }
-.guest-rail.g-more-l::before, .guest-rail.g-more-r::after { opacity: 1; }
 .guest-arrow { position: absolute; top: 38%; z-index: 3; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; color: #fde047;
   background: rgba(3,5,11,.85); border: 1px solid rgba(250,204,21,.5); transform: translateY(-50%) rotate(45deg); transition: background .2s ease; }
 .guest-arrow > * { transform: rotate(-45deg); }
@@ -4328,9 +4556,39 @@ const MOTION_CSS = `
 @media (prefers-reduced-motion: reduce) { .guest-scan, .guest-lock-b { animation: none; } .guest-photo, .guest-card { transition: none; } }
 
 /* Sponsors: tier name huge on the left, logos on chamfered white plates on the right; a convoy of logos below */
-.sponsors-sec { background: #03050b; }
-.sponsors-glow { background: radial-gradient(46rem 24rem at 30% 20%, rgba(34,211,238,.07), transparent 70%),
-  linear-gradient(180deg, #03050b 0, transparent 8rem, transparent calc(100% - 8rem), #03050b 100%); }
+.sponsors-sec { background: transparent; }
+.sponsors-glow { background: radial-gradient(46rem 24rem at 30% 28%, rgba(34,211,238,.07), transparent 70%); }
+/* compact tier cards (a small label, a number, the logo plates) */
+.sp-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.sp-card { --hc: 12px; position: relative; min-width: 10.5rem; padding: .75rem .9rem .85rem;
+  background: linear-gradient(180deg, rgba(15,23,42,.75), rgba(3,7,18,.75)); box-shadow: inset 0 0 0 1px rgba(250,204,21,.22);
+  clip-path: polygon(var(--hc) 0, 100% 0, 100% calc(100% - var(--hc)), calc(100% - var(--hc)) 100%, 0 100%, 0 var(--hc)); }
+.sp-card-num { position: absolute; top: .6rem; right: .85rem; font-family: ui-monospace, monospace; font-size: .68rem; font-weight: 700; color: #475569; letter-spacing: .1em; }
+.sp-card-tier { text-align: center; font-family: 'Archivo', sans-serif; font-stretch: 112%; font-weight: 800; font-size: .62rem; letter-spacing: .22em;
+  text-transform: uppercase; color: #67e8f9; text-shadow: 0 0 10px rgba(34,211,238,.35); padding: 0 1.2rem; }
+.sp-card-logos { margin-top: .6rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
+.sp-card .sp-item { width: 8rem; gap: .4rem; }
+.sp-card .sp-plate { --k: 9px; aspect-ratio: 16 / 9; padding: .45rem .65rem; }
+.sp-card .sp-cap { font-size: .55rem; letter-spacing: .14em; }
+.sp-card-open { min-width: 10.5rem; border: 0; box-shadow: inset 0 0 0 1px rgba(34,211,238,.3); }
+/* phones: two cards side by side; a tier with several logos takes the full row and lays them out three across */
+@media (max-width: 639px) {
+  .sp-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .sp-card, .sp-card-open { min-width: 0; padding: .65rem .6rem .7rem; }
+  .sp-card-num { top: .45rem; right: .55rem; font-size: .55rem; }
+  .sp-card-tier { font-size: .52rem; letter-spacing: .14em; padding: 0 .9rem; }
+  .sp-card .sp-item { width: 100%; }
+  .sp-card-multi { grid-column: 1 / -1; }
+  .sp-card-multi .sp-card-logos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sp-card-open .sp-slot { font-size: 1rem !important; }
+}
+/* the register popup's ID badge: the insignia on a chamfered plate */
+.reg-badge { --hc: 10px; width: 4rem; height: 4rem; margin: 0 auto; display: grid; place-items: center; padding: 2px;
+  background: linear-gradient(135deg, #fde047, #f59e0b 55%, #fde047);
+  clip-path: polygon(var(--hc) 0, 100% 0, 100% calc(100% - var(--hc)), calc(100% - var(--hc)) 100%, 0 100%, 0 var(--hc)); }
+.reg-badge > span { width: 100%; height: 100%; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #13295c, #050913 75%);
+  clip-path: polygon(calc(var(--hc) - 1px) 0, 100% 0, 100% calc(100% - var(--hc) + 1px), calc(100% - var(--hc) + 1px) 100%, 0 100%, 0 calc(var(--hc) - 1px)); }
+.reg-badge img { width: 70%; height: auto; filter: drop-shadow(0 0 8px rgba(250,204,21,.45)); }
 .sp-tier { display: grid; gap: 1.25rem; padding: 2rem 0; border-top: 1px solid rgba(51,65,85,.6); }
 .sp-tier:last-child { border-bottom: 1px solid rgba(51,65,85,.6); }
 @media (min-width: 1024px) { .sp-tier { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem; align-items: center; } }
@@ -4345,6 +4603,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background: linear-gradient(180deg, #ffffff, #e2e8f0);
   clip-path: polygon(var(--k) 0, 100% 0, 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, 0 100%, 0 var(--k));
   box-shadow: inset 0 -3px 0 rgba(250,204,21,.85); transition: box-shadow .3s ease, filter .3s ease; }
+.sp-plate-dark { background: radial-gradient(ellipse 80% 70% at 50% 40%, #13295c 0%, #0a1838 60%, #060f26 100%); }
 .sp-item:hover .sp-plate { box-shadow: inset 0 -3px 0 #fde047, inset 0 0 0 2px rgba(250,204,21,.7); filter: drop-shadow(0 0 14px rgba(250,204,21,.35)); }
 .sp-plate img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .sp-grid-lead .sp-plate { aspect-ratio: 2 / 1; padding: 1.25rem 2rem; }
@@ -4557,6 +4816,11 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 2px 0 rgba(0,0,0,.55)) drop-shadow(0 0 22px rgba(148,197,255,.18));
 }
+/* '27 in the section titles' gold-to-orange (the same gradient as KEY DATES, CONTACT THE ORGANISERS ...) */
+.yr-text {
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 55%, #ea580c 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(0,0,0,.55)) drop-shadow(0 0 20px rgba(245,158,11,.3)); }
 .gold-text {
   background: linear-gradient(180deg, #fff8c4 0%, #fde047 34%, #facc15 56%, #f59e0b 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -4609,6 +4873,45 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   background: linear-gradient(90deg, #fde68a, #facc15 50%, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 10px rgba(250,204,21,.35)); }
 .lead-hatch-r { transform: scaleX(-1); }
+/* My Pass sits on the live arena: a soft dark pool behind its heading, and the label on a dark chamfered plate */
+.mp-head::before { content: ''; position: absolute; inset: -2.5rem -3rem; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 60% 62% at 50% 50%, rgba(3,5,11,.82), rgba(3,5,11,.55) 55%, transparent 78%); }
+.mp-plate { padding: .55rem 1.1rem; background: rgba(3,5,11,.88); box-shadow: inset 0 0 0 1px rgba(250,204,21,.28);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+/* header navigation: the bold wide Archivo of the section labels and the hero date line */
+.nav-type { font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 115%; }
+/* section number in front of a section's label (01 · THE LEADERS) */
+.sec-n { margin-right: .9em; padding-right: .9em; border-right: 1px solid rgba(250,204,21,.45); }
+/* section titles: the fest's condensed gold type, the same on every section (the timeline's .tl-big is its larger sibling) */
+.sec-title { margin-top: .55rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase;
+  font-size: clamp(2.5rem, 6.4vw, 4.6rem); line-height: .92; letter-spacing: .01em;
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 55%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Hazard-tape ticker under the techno-fest headline: the key facts scroll by on a slanted gold-and-black tape */
+/* The strip the tape lies in: tall enough for the slant at any screen width (no part of the tape is ever covered or
+   cut), clipped only at the screen's left and right edges, above the sections around it. */
+.tape-wrap { position: relative; z-index: 20; overflow: hidden; padding: 2.25rem 0; margin: -.5rem 0;
+  background: #03050b; }   /* the same dark as the sections either side: the 3D arena never shows through */
+.tape { position: relative; width: 104%; margin-left: -2%; transform: rotate(-1.1deg); overflow: hidden;
+  background: linear-gradient(180deg, #fde047, #facc15 55%, #f59e0b); box-shadow: 0 10px 30px -10px rgba(250,204,21,.45);
+  border-top: 5px solid transparent; border-bottom: 5px solid transparent;
+  border-image: repeating-linear-gradient(-45deg, #0b0f17 0 10px, #facc15 10px 20px) 5; }
+.tape-run { display: flex; width: max-content; animation: tapeRun 38s linear infinite; will-change: transform; }
+.tape-run span { display: inline-flex; align-items: center; gap: 1.1rem; padding: .7rem 0 .65rem 1.1rem; white-space: nowrap;
+  font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 70%; font-size: clamp(1rem, 1.6vw, 1.35rem); letter-spacing: .06em;
+  text-transform: uppercase; color: #0b0f17; }
+.tape-run span::after { content: ''; width: .55rem; height: .55rem; background: #0b0f17; transform: rotate(45deg); }
+@keyframes tapeRun { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .tape-run { animation: none; } }
+
+/* How to join: four numbered steps */
+.join-step { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.1rem; align-items: start; padding: 1.1rem 0; }
+.join-step + .join-step { border-top: 1px solid rgba(51,65,85,.6); }
+.join-n { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; font-size: 2.6rem; line-height: .85;
+  background: linear-gradient(180deg, #fde047 0%, #fbbf24 45%, #f97316 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.join-t { font-family: 'Archivo', sans-serif; font-weight: 800; font-stretch: 85%; font-size: 1.2rem; color: #f8fafc; }
+.join-d { margin-top: .25rem; color: #94a3b8; font-size: .92rem; line-height: 1.6; }
 /* Leader cards: lift, light sweep and corner brackets on hover (transform / opacity only) */
 .leader-card { transition: transform .4s cubic-bezier(.2,.8,.2,1), border-color .3s ease, box-shadow .3s ease; }
 .leader-card:hover { transform: translateY(-6px) scale(1.012); }
@@ -4663,9 +4966,21 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes certScan { 0% { transform: translateY(-100%); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateY(460%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cert-plate, .cert-in, .cert-scan { animation: none; } }
 .cert-corner::after { content: ''; position: absolute; inset: 7px; border: inherit; border-color: rgba(34,211,238,.18); }
-.pass-deck { display: grid; grid-template-columns: 1fr; grid-auto-rows: 1fr; gap: 1.25rem; }   /* every pass the same height */
+.pass-deck { position: relative; display: grid; grid-template-columns: 1fr; grid-auto-rows: 1fr; gap: 1.25rem; }   /* every pass the same height */
+/* Each pass hangs on a lanyard (in its colour) with a steel clip; on phones / tablets from its own short bar */
+.pass-slot { --c: #f5c518; --strap: 3rem; position: relative; min-width: 0; display: flex; flex-direction: column; padding-top: var(--strap); }
+.pass-slot > .pass-card { flex: 1; }
+.pass-slot::before { content: ''; position: absolute; top: 0; left: 18%; right: 18%; height: 9px; border-radius: 5px;
+  background: linear-gradient(180deg, #cbd5e1, #64748b 45%, #1e293b); box-shadow: 0 3px 8px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.5); }
+.pass-strap { position: absolute; z-index: 1; top: 2px; left: 50%; width: 16px; height: calc(var(--strap) + 4px); transform: translateX(-50%);
+  background: repeating-linear-gradient(180deg, var(--c) 0 6px, color-mix(in srgb, var(--c) 55%, #000) 6px 8px);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), 50% 100%, 0 calc(100% - 12px)); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 40%, transparent); }
+.pass-strap b { position: absolute; left: 50%; bottom: 10px; width: 22px; height: 12px; transform: translateX(-50%); border-radius: 3px;
+  background: linear-gradient(180deg, #f1f5f9, #94a3b8 60%, #475569); box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.pass-rail { display: none; }
 @media (min-width: 768px) { .pass-deck { grid-template-columns: 1fr 1fr; } }
-.pass-card { --c: #f5c518; position: relative; min-width: 0; cursor: pointer; padding: 1px;
+/* the pass colour (--c) is set on its hanger (.pass-slot) and inherited by the card and the strap */
+.pass-card { position: relative; min-width: 0; cursor: pointer; padding: 1px;
   background: linear-gradient(160deg, var(--c), color-mix(in srgb, var(--c) 18%, transparent) 45%, color-mix(in srgb, var(--c) 45%, transparent));
   clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
   transition: transform .45s cubic-bezier(.2,.8,.2,1), filter .35s ease; }
@@ -4687,16 +5002,28 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 .pass-card:hover .pass-book { text-decoration: underline; text-underline-offset: 5px; }
 @media (min-width: 1024px) {
   .pass-deck { display: flex; justify-content: center; align-items: stretch; perspective: 1400px; padding: 1.75rem 0; }
-  .pass-card { flex: 0 0 min(25.5rem, 33vw); filter: brightness(.62) saturate(.8);
-    transform: translateY(14px) rotateY(-9deg) scale(.93); }
-  .pass-card + .pass-card { margin-left: -9.5rem; }
-  .pass-card.pass-on { filter: none; transform: translateY(-14px) rotateY(0) scale(1.03); }
-  .pass-card.pass-on ~ .pass-card { transform: translateY(14px) rotateY(9deg) scale(.93); }
-  .pass-deck.is-rest .pass-card { filter: none; transform: none; }
+  /* one long bar across the rack, held up by two rods; every pass hangs from it on a longer strap */
+  .pass-rail { display: block; position: absolute; z-index: 30; left: 6%; right: 6%; top: 1.75rem; height: 14px; border-radius: 7px; pointer-events: none;
+    background: linear-gradient(180deg, #e2e8f0, #94a3b8 35%, #334155 70%, #1e293b); box-shadow: 0 6px 18px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.6); }
+  .pass-rail::before, .pass-rail::after { content: ''; position: absolute; top: 2px; width: 22px; height: 10px; border-radius: 5px;
+    background: repeating-linear-gradient(115deg, #facc15 0 4px, #0b0b0b 4px 8px); }
+  .pass-rail::before { left: -4px; } .pass-rail::after { right: -4px; }
+  .pass-rail i { position: absolute; bottom: 100%; width: 6px; height: 12rem;
+    background: linear-gradient(0deg, #64748b, rgba(100,116,139,0)); }
+  .pass-rail i:first-child { left: 7%; } .pass-rail i:last-child { right: 7%; }
+  .pass-slot { --strap: 4.25rem; flex: 0 0 min(25.5rem, 33vw); filter: brightness(.62) saturate(.8);
+    transform: rotateY(-9deg) scale(.93); transform-origin: 50% 0;
+    transition: transform .45s cubic-bezier(.2,.8,.2,1), filter .35s ease; }
+  .pass-slot::before { display: none; }
+  .pass-strap { top: 6px; height: calc(var(--strap) - 2px); }   /* starts inside the bar: nothing shows above it */
+  .pass-slot + .pass-slot { margin-left: -9.5rem; }
+  .pass-slot.pass-on { filter: none; transform: translateY(-6px) rotateY(0) scale(1.03); }
+  .pass-slot.pass-on ~ .pass-slot { transform: rotateY(9deg) scale(.93); }
+  .pass-deck.is-rest .pass-slot { filter: none; transform: none; }
 }
-@media (prefers-reduced-motion: reduce) { .pass-card { transition: none; } }
-.pv-vault-wrap { -webkit-mask-image: linear-gradient(180deg, #000 0, #000 15rem, transparent 25rem); mask-image: linear-gradient(180deg, #000 0, #000 15rem, transparent 25rem); }
-@media (min-width: 640px) { .pv-vault-wrap { -webkit-mask-image: linear-gradient(180deg, #000 0, #000 18rem, transparent 29rem); mask-image: linear-gradient(180deg, #000 0, #000 18rem, transparent 29rem); } }
+@media (prefers-reduced-motion: reduce) { .pass-card, .pass-slot { transition: none; } }
+.pv-vault-wrap { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 8rem, #000 15rem, transparent 25rem); mask-image: linear-gradient(180deg, transparent 0, #000 8rem, #000 15rem, transparent 25rem); }
+@media (min-width: 640px) { .pv-vault-wrap { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 18rem, transparent 29rem); mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 18rem, transparent 29rem); } }
 .pv-vault { transform: translate(-50%, -50%); animation: pvTurn 90s linear infinite; will-change: transform; }
 .pv-vault-in { animation-duration: 60s; animation-direction: reverse; }
 @keyframes pvTurn { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
@@ -4739,24 +5066,36 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes prizeMote { 0% { transform: translateY(14px); opacity: 0; } 15% { opacity: .85; } 80% { opacity: .5; } 100% { transform: translateY(-60px); opacity: 0; } }
 .prize-trophy { perspective: 850px; filter: drop-shadow(0 14px 26px rgba(0,0,0,.6)) drop-shadow(0 0 22px rgba(250,204,21,.3)); }
 .tr-3d { transform-style: preserve-3d; }
-/* idle after the parts assemble: gentle float + a slow mechanical 3D twist */
-.prize-in .tr-3d { animation: trophyFloat 5s ease-in-out 1.4s infinite, trophyTwist 7s ease-in-out 1.6s infinite; }
+/* idle after the transformation: gentle float + a slow mechanical 3D twist */
+.prize-in .tr-3d { animation: trLock .2s ease-out .58s both, trophyFloat 5s ease-in-out .95s infinite, trophyTwist 7s ease-in-out 1.1s infinite; }
 @keyframes trophyFloat { 0%,100% { transform: translateY(0) rotateY(0); } 50% { transform: translateY(-9px) rotateY(0); } }
 @keyframes trophyTwist { 0%,100% { transform: rotateY(-13deg); } 50% { transform: rotateY(13deg); } }
-/* transformer-style assembly: each part flies/snaps into place, staggered, with a slight overshoot */
-.tr-cup, .tr-hL, .tr-hR, .tr-base, .tr-star { opacity: 0; transform-box: fill-box; transform-origin: center; }
-.prize-in .tr-cup  { animation: trCup  .7s cubic-bezier(.2,1.5,.35,1) .05s both; }
-.prize-in .tr-base { animation: trBase .6s cubic-bezier(.2,1.5,.35,1) .22s both; }
-.prize-in .tr-hL   { animation: trHL   .55s cubic-bezier(.2,1.6,.35,1) .42s both; }
-.prize-in .tr-hR   { animation: trHR   .55s cubic-bezier(.2,1.6,.35,1) .42s both; }
-.prize-in .tr-star { animation: trStar .6s cubic-bezier(.2,1.7,.35,1) .62s both; }
-@keyframes trCup  { from { opacity: 0; transform: translateY(-26px) scale(.5) rotate(-12deg); } to { opacity: 1; transform: none; } }
-@keyframes trBase { from { opacity: 0; transform: translateY(32px) scale(.55); } to { opacity: 1; transform: none; } }
-@keyframes trHL   { from { opacity: 0; transform: translateX(-36px) rotate(-38deg); } to { opacity: 1; transform: none; } }
-@keyframes trHR   { from { opacity: 0; transform: translateX(36px) rotate(38deg); } to { opacity: 1; transform: none; } }
-@keyframes trStar { from { opacity: 0; transform: scale(0) rotate(-200deg); } to { opacity: 1; transform: none; } }
+@keyframes trLock { 0% { transform: scale(1); } 35% { transform: scale(1.06) translateY(-3px); } 70% { transform: scale(.98); } 100% { transform: none; } }
+/* Transformation, Autobot style (about 0.7 s): the base unfolds out of a compact block, the stem extends, the cup turns up from
+   upside down and lands on it, the handles swing out, everything locks with a burst of sparks, the star spins in */
+.tr-cup, .tr-hL, .tr-hR, .tr-base, .tr-stem, .tr-star, .tr-sparks { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.tr-base { transform-origin: 50% 0%; }
+.tr-stem { transform-origin: 50% 100%; }
+.tr-cup  { transform-origin: 50% 100%; }
+.tr-hL   { transform-origin: 100% 15%; }
+.tr-hR   { transform-origin: 0% 15%; }
+.tr-sparks { transform-origin: 50% 50%; }
+.prize-in .tr-base  { animation: trBase  .2s cubic-bezier(.3,1.4,.4,1) 0s both; }
+.prize-in .tr-stem  { animation: trStem  .14s cubic-bezier(.3,1.3,.4,1) .14s both; }
+.prize-in .tr-cup   { animation: trCup   .25s cubic-bezier(.3,1.25,.4,1) .22s both; }
+.prize-in .tr-hL    { animation: trHL    .18s cubic-bezier(.3,1.5,.4,1) .42s both; }
+.prize-in .tr-hR    { animation: trHR    .18s cubic-bezier(.3,1.5,.4,1) .42s both; }
+.prize-in .tr-sparks{ animation: trSparks .35s ease-out .58s both; }
+.prize-in .tr-star  { animation: trStar  .25s cubic-bezier(.2,1.7,.35,1) .6s both; }
+@keyframes trBase  { 0% { opacity: 0; transform: translateY(-26px) scale(.35, .25); } 40% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes trStem  { from { opacity: 1; transform: scaleY(0); } to { opacity: 1; transform: none; } }
+@keyframes trCup   { 0% { opacity: 0; transform: translateY(70px) rotate(180deg) scale(.45); } 25% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes trHL    { from { opacity: 1; transform: rotate(95deg) scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes trHR    { from { opacity: 1; transform: rotate(-95deg) scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes trSparks { 0% { opacity: 1; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.25); } }
+@keyframes trStar  { from { opacity: 0; transform: scale(0) rotate(-200deg); } to { opacity: 1; transform: none; } }
 .prize-sweep { transform: translateX(-80px); opacity: 0; }
-.prize-in .prize-sweep { animation: prizeSweep 1.1s ease-out .75s 1 both; }
+.prize-in .prize-sweep { animation: prizeSweep .8s ease-out .75s 1 both; }
 @keyframes prizeSweep { 0% { transform: translateX(-80px); opacity: 0; } 30% { opacity: .85; } 100% { transform: translateX(220px); opacity: 0; } }
 /* pass cards + stat tiles: lift, glow and a sheen on hover */
 .lift-card { transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s ease, border-color .25s ease; }
@@ -4788,7 +5127,7 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
 @keyframes prizeHeadSweep { 0% { background-position: 150% 0; opacity: 1; } 100% { background-position: -50% 0; opacity: 0; } }
 
 /* Transformers-style hero buttons: chamfered armour plates (top-left and bottom-right corners cut).
-   Gold = action (REGISTER, EXPLORE); gunmetal with a cyan energon edge = MEET THE LEADERS.
+   Gold = action (REGISTER, EXPLORE); Ratchet's energon blue = the second action (MEET THE LEADERS, MY PASS).
    All motion is transform / opacity, so nothing repaints over the 3D canvas. */
 .tfb { --cut: 12px; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   font-weight: 900; text-transform: uppercase; overflow: hidden; isolation: isolate;
@@ -4796,11 +5135,26 @@ a.sp-item:hover, .sp-item:hover { translate: 0 -4px; }
   transition: transform .2s ease, filter .2s ease; }
 .tfb:hover { transform: translateY(-2px); filter: brightness(1.08); }
 .tfb:active { transform: translateY(0) scale(.98); }
+/* "← SITE" cover: the insignia and a thin gold line on the arena's dark, fading into the home page once the 3D is built */
+.site-cover { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4rem;
+  background: radial-gradient(ellipse 60% 50% at 50% 45%, #0b1730, #03050b 70%); transition: opacity .6s ease, visibility .6s; }
+.site-cover.is-off { opacity: 0; visibility: hidden; }
+.site-cover-bar { position: relative; width: 9rem; height: 2px; overflow: hidden; background: rgba(148,163,184,.2); }
+.site-cover-bar i { position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, #facc15, transparent); animation: coverRun 1.1s ease-in-out infinite; }
+@keyframes coverRun { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 /* gold plate with a lit top edge */
 .tfb-gold { color: #1a1200;
   background:
     linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px),
     linear-gradient(180deg, #fde047, #fbbf24 55%, #f59e0b); }
+/* Ratchet's energon-blue plate with a lit top edge: REGISTER NOW's twin for the second action (MEET THE LEADERS, MY PASS) */
+.tfb-blue { color: #031820;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.55) 0 1px, transparent 1px),
+    linear-gradient(180deg, #7ee8fb, #3fe0ff 50%, #0aa5c7); }
+/* Google's G on a small white chamfered badge inside a gold key */
+.g-badge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; background: #fff;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); box-shadow: inset 0 -1px 0 rgba(0,0,0,.15); }
 /* steel plate: 1px cyan edge (outer layer) around a gunmetal face */
 .tfb-steel { padding: 1px; color: #e2e8f0; font-family: 'IBM Plex Mono', ui-monospace, monospace;
   background: linear-gradient(135deg, #22d3ee, rgba(34,211,238,.25) 45%, #67e8f9); }
@@ -4853,7 +5207,12 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 @keyframes jumpIn { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 
 /* Allspark roster: armour wall + insignia, fading into plain dark steel at both ends */
-.roster-sec { background: #03050b; }
+.roster-sec { background: transparent; }
+/* the leaders' own light on the shared scene: a cool spotlight high up and a warm one low down */
+.roster-glow { background: radial-gradient(ellipse 60% 30% at 50% 18%, rgba(56,189,248,.06), transparent 70%),
+  radial-gradient(ellipse 70% 35% at 50% 80%, rgba(250,204,21,.05), transparent 70%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 calc(100% - 9rem), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 calc(100% - 9rem), transparent 100%); }
 .roster-bg { -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 15rem, #000 32rem, #000 calc(100% - 26vh), transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0, transparent 15rem, #000 32rem, #000 calc(100% - 26vh), transparent 100%); }
 /* plain dark steel behind the heading; the plates fade in below it */
@@ -4865,21 +5224,124 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 
 /* Announcements: plain dark steel between the techno-fest page and the prizes (both meet it on #03050b) */
 .ann-sec { background: #03050b; }
+/* comms panel: cyan glow and scan lines, faded out at the top and bottom so the section has no hard edge */
+.ann-bg { background: radial-gradient(ellipse 55% 60% at 50% 45%, rgba(34,211,238,.08), transparent 72%),
+    repeating-linear-gradient(180deg, rgba(63,224,255,.045) 0 1px, transparent 1px 5px);
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 25%, #000 70%, transparent); mask-image: linear-gradient(180deg, transparent, #000 25%, #000 70%, transparent); }
+/* announcement date tile: dark steel, gold top edge, chamfered like the rest of the site */
+.ann-date { flex: none; display: flex; flex-direction: column; align-items: center; width: 3.6rem; padding: .5rem 0 .45rem;
+  background: linear-gradient(180deg, #141d30, #0a111e); box-shadow: inset 0 2px 0 #facc15, inset 0 0 0 1px rgba(148,163,184,.22);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
+.ann-day { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; font-size: 1.85rem; line-height: 1; color: #f8fafc; }
+.ann-mon { margin-top: .25rem; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .62rem; font-weight: 700; letter-spacing: .2em; margin-right: -.2em; color: #fbbf24; }
+.ann-yr { margin-top: .05rem; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .55rem; letter-spacing: .14em; margin-right: -.14em; color: #64748b; }
 
 /* Timeline: sticky title on the left, a rail on the right that fills as it scrolls past */
-.tl-sec { background: #03050b; }
+.tl-sec { background: transparent; }
 .tl-sec::before { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(60rem 30rem at 85% 0%, rgba(245,158,11,.07), transparent 70%); }
+  /* a warm glow on the shared scene; no edges of its own, so the section has no visible top or bottom line */
+  background: radial-gradient(60rem 30rem at 85% 22rem, rgba(245,158,11,.07), transparent 70%); }
 .tl-block { display: grid; gap: 2.25rem; }
 .tl-block + .tl-block { margin-top: 5.5rem; }
 @media (min-width: 1024px) {
-  .tl-block { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: start; }
-  .tl-head { position: sticky; top: 7rem; }
+  .tl-block { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 2.5rem; align-items: start; }
+
 }
 .tl-num { font-family: ui-monospace, monospace; font-size: .75rem; font-weight: 700; color: #fbbf24; letter-spacing: .2em;
   padding-bottom: 2px; border-bottom: 2px solid rgba(251,191,36,.6); }
+/* The heading column scrolls with the page (it no longer sticks), and the big titles are sized from the column's own
+   width (cqi), not the screen's: the longest word (HACKATHON) always fits, at any screen size. */
+.tl-head, .sec-col { container-type: inline-size; }
+/* prize section: the internship note under the hackathon podium */
+.intern-title { font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase; letter-spacing: .02em; word-spacing: .2em;
+  font-size: clamp(1.6rem, 3.4vw, 2.3rem); line-height: 1; color: #f8fafc; }
+.intern-sub { margin-top: .3rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase; letter-spacing: .02em; word-spacing: .2em;
+  font-size: clamp(1.15rem, 2.4vw, 1.6rem); line-height: 1.05;
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 60%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Gallery: chamfered frames with a gold edge on the page's dark; the first photo is the feature */
+.gal-sec { background: transparent; }
+.gal-sec::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(56rem 28rem at 50% 30%, rgba(250,204,21,.06), transparent 70%); }
+.gal-row { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
+.gal-strip { position: relative; overflow: hidden; padding: .25rem 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+/* each photo carries its own gap (margin) so the two copies are exactly equal and the loop has no seam */
+.gal-track { display: flex; width: max-content; animation: galRun var(--dur, 40s) linear infinite; will-change: transform; }
+.gal-track .gal-item { margin-right: 1rem; }
+.gal-strip:hover .gal-track, .gal-strip:focus-within .gal-track { animation-play-state: paused; }
+@keyframes galRun { from { transform: translateX(-50%); } to { transform: translateX(0); } }   /* moves rightward */
+@media (prefers-reduced-motion: reduce) {
+  .gal-strip { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+  .gal-track { animation: none; }
+  .gal-track .gal-item[aria-hidden="true"] { display: none; }
+}
+.gal-item { flex: none; }
+.gal-frame { --cut: 16px; --gh: clamp(220px, 28vw, 340px); position: relative; display: block; height: var(--gh); overflow: hidden; cursor: zoom-in;
+  background: #0b1220;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.gal-frame img { display: block; height: 100%; width: auto; max-width: none; transition: transform .6s cubic-bezier(.2,.8,.2,1), filter .4s ease; filter: saturate(.92); }
+.gal-frame::after { content: ''; position: absolute; inset: 0; pointer-events: none; clip-path: inherit;
+  box-shadow: inset 0 0 0 1px rgba(250,204,21,.35), inset 0 -70px 60px -40px rgba(3,5,11,.85); transition: box-shadow .3s ease; }
+.gal-frame:hover img, .gal-frame:focus-visible img { transform: scale(1.06); filter: saturate(1.05); }
+.gal-frame:hover::after, .gal-frame:focus-visible::after { box-shadow: inset 0 0 0 2px rgba(250,204,21,.85), inset 0 -70px 60px -40px rgba(3,5,11,.85); }
+.gal-cap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; text-align: left; }
+.gal-tag { flex: none; padding: .18rem .5rem; font-family: 'Archivo', sans-serif; font-stretch: 115%; font-weight: 800; font-size: .6rem; letter-spacing: .2em;
+  text-transform: uppercase; color: #0b0f17; background: linear-gradient(180deg, #fde047, #f59e0b); }
+.gal-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: .85rem; color: #f8fafc; }
+/* the viewer */
+.gal-view { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 3.5rem 1rem; background: rgba(3,5,11,.94); }
+.gal-view-frame { --cut: 22px; position: relative; max-width: min(1200px, 100%); max-height: 100%; display: flex; flex-direction: column;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  background: #0b1220; box-shadow: inset 0 0 0 1px rgba(250,204,21,.45); }
+.gal-view-frame img { display: block; max-width: 100%; max-height: calc(100dvh - 10rem); object-fit: contain; }
+.gal-view-cap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; }
+.gal-view-cap > span:first-child { display: flex; align-items: center; gap: .6rem; }
+.gal-count { flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .75rem; letter-spacing: .2em; color: #fbbf24; }
+.gal-nav, .gal-close { position: absolute; display: flex; align-items: center; justify-content: center; color: #f8fafc;
+  background: rgba(15,23,42,.85); box-shadow: inset 0 0 0 1px rgba(250,204,21,.45); transition: background .2s ease, color .2s ease; }
+.gal-nav { top: 50%; width: 2.75rem; height: 2.75rem; transform: translateY(-50%); }
+.gal-prev { left: .75rem; } .gal-next { right: .75rem; }
+.gal-close { top: .9rem; right: .9rem; width: 2.5rem; height: 2.5rem; }
+.gal-nav:hover, .gal-close:hover { background: #facc15; color: #0b0f17; }
+@media (prefers-reduced-motion: reduce) { .gal-frame img { transition: none; } }
+
+/* Contact dossier: a chamfered dark-steel panel with a gold edge and corner brackets; person cards with a call key */
+.dossier { --cut: 22px; position: relative; padding: 2rem 1.25rem 1.5rem; background: linear-gradient(180deg, rgba(250,204,21,.07) 0 1px, transparent 1px), linear-gradient(180deg, #0c1322, #070b14);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  box-shadow: inset 0 0 0 1px rgba(250,204,21,.28); }
+@media (min-width: 640px) { .dossier { padding: 2.5rem 2.5rem 1.75rem; } }
+.dossier .sec-title { margin-top: .5rem; }
+.dos-sub { margin-top: .7rem; font-family: 'Archivo', sans-serif; font-stretch: 112%; font-weight: 600; font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: #94a3b8; line-height: 1.7; }
+.dos-rule { height: 1px; margin: 1.6rem 0; background: linear-gradient(90deg, rgba(250,204,21,.55), rgba(34,211,238,.25) 50%, transparent); }
+.dos-group { display: flex; align-items: center; gap: .6rem; margin-bottom: .9rem; font-family: 'Archivo', sans-serif; font-stretch: 125%; font-weight: 800;
+  font-size: .78rem; letter-spacing: .3em; text-transform: uppercase; }
+.dos-group i { width: 8px; height: 8px; transform: rotate(45deg); }
+.dos-group.dos-gold { color: #fbbf24; } .dos-group.dos-gold i { background: #facc15; box-shadow: 0 0 8px rgba(250,204,21,.8); }
+.dos-group.dos-cyan { color: #67e8f9; } .dos-group.dos-cyan i { background: #22d3ee; box-shadow: 0 0 8px rgba(34,211,238,.8); }
+.dos-grid { display: grid; gap: .85rem; }
+@media (min-width: 768px) {
+  .dos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dos-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - .43rem); }
+}
+.dos-card { --cut: 12px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.05rem 1.15rem;
+  background: linear-gradient(180deg, rgba(148,163,184,.08) 0 1px, transparent 1px), linear-gradient(180deg, #111a2b, #0a101c);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  box-shadow: inset 0 0 0 1px rgba(71,85,105,.55), inset 3px 0 0 var(--edge); }
+.dos-card.dos-gold { --edge: #facc15; } .dos-card.dos-cyan { --edge: #22d3ee; }
+.dos-name { font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; font-size: 1.3rem; line-height: 1.05; text-transform: uppercase; color: #f8fafc;
+  overflow-wrap: anywhere; }
+.dos-role { margin-top: .3rem; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; color: #94a3b8; }
+.dos-call { --cut: 8px; flex: none; display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .8rem; white-space: nowrap;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace; font-weight: 700; font-size: .85rem; letter-spacing: .04em; color: #fde68a;
+  background: rgba(250,204,21,.1); box-shadow: inset 0 0 0 1px rgba(250,204,21,.55);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); transition: background .2s ease, color .2s ease; }
+.dos-card.dos-cyan .dos-call { color: #a5f3fc; background: rgba(34,211,238,.1); box-shadow: inset 0 0 0 1px rgba(34,211,238,.55); }
+.dos-call:hover { background: rgba(250,204,21,.22); color: #fff; }
+.dos-card.dos-cyan .dos-call:hover { background: rgba(34,211,238,.22); }
+@media (max-width: 420px) { .dos-card { flex-direction: column; align-items: flex-start; } }
+.sec-col .sec-title { font-size: clamp(2.4rem, 17.5cqi, 4.6rem); }
 .tl-big { margin-top: .9rem; font-family: 'Archivo', sans-serif; font-weight: 900; font-stretch: 62%; text-transform: uppercase;
-  font-size: clamp(3.4rem, 9vw, 6.25rem); line-height: .9; letter-spacing: .01em;
+  font-size: clamp(3.4rem, 9vw, 6.25rem); font-size: clamp(2.6rem, 20cqi, 6.25rem); line-height: .9; letter-spacing: .01em;
   background: linear-gradient(180deg, #fde68a 0%, #f59e0b 55%, #ea580c 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 18px rgba(245,158,11,.25)); }
 .tl-sub { margin-top: 1.1rem; color: #94a3b8; font-size: .95rem; max-width: 24rem; }
@@ -4899,8 +5361,8 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   box-shadow: 0 0 10px rgba(245,158,11,.55); transition: height .25s ease-out; }
 .tl-item { position: relative; padding-bottom: 2.6rem; }
 .tl-item:last-child { padding-bottom: 0; }
-.tl-compact .tl-item { padding-bottom: 1.9rem; }
-.tl-compact .tl-item:last-child { padding-bottom: 0; }
+.tl-compact { display: grid; grid-auto-rows: 1fr; }   /* every row as tall as the tallest: equal gaps between the nodes */
+.tl-compact .tl-item, .tl-compact .tl-item:last-child { padding-bottom: 1.9rem; }
 .tl-node { position: absolute; left: -2.25rem; top: 0; width: 16px; height: 16px; z-index: 1;
   background: #0b1220; border: 2px solid #475569; transform: rotate(45deg) scale(.8);
   transition: background .3s ease, border-color .3s ease, transform .3s ease, box-shadow .3s ease; }
@@ -4920,8 +5382,11 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   .tl-title { margin-top: -4px; }
 }
 .tl-times { margin-top: .8rem; display: grid; gap: .35rem; }
-.tl-times li { color: #e2e8f0; font-size: .95rem; }
-.tl-t { display: inline-block; min-width: 5.6rem; font-family: ui-monospace, monospace; font-size: .8rem; color: #fbbf24; }
+.tl-times li { display: flex; align-items: center; gap: .9rem; color: #e2e8f0; font-size: .95rem; }
+/* each time as a small gold tag, in the same condensed type as the timeline's dates */
+.tl-t { flex: none; min-width: 6.4rem; padding: .22rem .6rem .2rem; font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 800;
+  font-size: .98rem; letter-spacing: .05em; color: #fde68a; background: linear-gradient(90deg, rgba(250,204,21,.16), rgba(250,204,21,.03));
+  border-left: 2px solid #facc15; }
 .tl-row { display: grid; gap: .45rem 1rem; padding: .9rem 0; }
 .tl-row + .tl-row { border-top: 1px solid rgba(51,65,85,.6); }
 @media (min-width: 640px) { .tl-row { grid-template-columns: 10.5rem minmax(0, 1fr); align-items: baseline; } }
@@ -4931,27 +5396,129 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tl-name::before { content: ''; position: absolute; left: 0; top: .42em; width: 5px; height: 5px; transform: rotate(45deg); background: #facc15;
   box-shadow: 0 0 6px rgba(250,204,21,.7); }
 .tl-note { margin-top: .3rem; color: #94a3b8; font-size: .85rem; line-height: 1.5; }
+/* laptops: a day's box is short so the Key Dates column beside it does not run on: the workshop takes a full row
+   (label left), the technical and non-technical events sit side by side under it, label on top */
+@media (min-width: 1024px) {
+  .tl-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.25rem; }
+  .tl-groups .tl-row:first-child { grid-column: 1 / -1; }
+  .tl-groups .tl-row:not(:first-child) { grid-template-columns: none; align-content: start; gap: .5rem; }
+  .tl-groups .tl-row:nth-child(3) { border-top: 1px solid rgba(51,65,85,.6); }
+  .tl-groups .tl-row:nth-child(n+2) { border-top: 1px solid rgba(51,65,85,.6); }
+  .tl-groups .tl-row:nth-child(3) { position: relative; }
+  .tl-groups .tl-row:nth-child(3)::before { content: ''; position: absolute; left: -.65rem; top: .85rem; bottom: .85rem; width: 1px; background: rgba(51,65,85,.6); }
+  .tl-groups .tl-name { font-size: 1.1rem; }
+}
 @media (prefers-reduced-motion: reduce) { .tl-rail::after, .tl-node, .tl-when, .tl-title { transition: none; } }
+
+/* Food & Stay: base-camp blueprint (cyan, left) meets an energon-cube stack (gold, right) */
+.fs-bg { background: radial-gradient(ellipse 70% 60% at 50% 40%, rgba(250,204,21,.07), transparent 70%), linear-gradient(180deg, #03050b, #060a14 45%, #03050b); }
+.fs-blueprint { background-image: linear-gradient(rgba(63,224,255,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(63,224,255,.08) 1px, transparent 1px),
+    linear-gradient(rgba(63,224,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(63,224,255,.035) 1px, transparent 1px);
+  background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, #000 30%, transparent 85%); mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, #000 30%, transparent 85%); }
+.fs-cubes { opacity: .09;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='96' viewBox='0 0 84 96' fill='none' stroke='%23facc15' stroke-width='1.3'%3E%3Cpath d='M42 8 70 24v32L42 72 14 56V24z'/%3E%3Cpath d='M14 24l28 16 28-16M42 40v32'/%3E%3Cpath d='M42 40 56 32M42 40 28 32' stroke-opacity='.5'/%3E%3C/svg%3E");
+  background-size: 84px 96px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 50% 50%, #000 25%, transparent 85%); mask-image: radial-gradient(ellipse 85% 80% at 50% 50%, #000 25%, transparent 85%); }
+.fs-card { --cut: 22px; position: relative; padding: 1px;
+  background: linear-gradient(140deg, var(--a), rgba(51,65,85,.45) 35%, rgba(51,65,85,.3) 70%, var(--a2));
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.fs-card-in { height: 100%; display: flex; flex-direction: column; padding: 1.5rem; background: linear-gradient(180deg, rgba(11,18,32,.96), rgba(6,10,20,.96));
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+@media (min-width: 640px) { .fs-card-in { padding: 1.75rem 2rem; } }
+/* laptops: the page is one screen, so the heading and the boxes are a little more compact */
+@media (min-width: 1024px) {
+  .fs-page .sec-title { margin-top: .3rem; font-size: clamp(2rem, 3vw, 2.8rem); }
+  .fs-card-in { padding: 1.1rem 1.6rem 1.2rem; }
+  .fs-h { margin-top: .45rem; font-size: 1.65rem; }
+  .fs-page .fs-input { padding: .6rem .9rem; }
+  .fs-page .fs-choice, .fs-page .fs-choice-lg { padding: .62rem .6rem; }
+  .fs-page .fs-lbl { margin-bottom: .35rem; }
+  .fs-page .fs-price { font-size: 4.2rem; }
+  .fs-meals li { padding: .45rem 0; }
+}
+/* short laptop screens: drop the intro line under the title so both boxes still fit without scrolling */
+@media (min-width: 1024px) and (max-height: 760px) { .fs-page .fs-sub { display: none; } }
+.fs-stay { --a: rgba(63,224,255,.75); --a2: rgba(250,204,21,.3); --acc: #3fe0ff; }
+.fs-food { --a: rgba(250,204,21,.85); --a2: rgba(251,146,60,.4); --acc: #facc15; }
+.fs-step { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; font-size: 1.6rem; line-height: 1; color: var(--acc); }
+.fs-kicker { display: inline-flex; align-items: center; gap: .45rem; font-size: 11px; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; color: var(--acc); }
+.fs-h { margin-top: 1rem; font-family: 'Archivo', sans-serif; font-stretch: 70%; font-weight: 900; text-transform: uppercase; line-height: .95;
+  font-size: clamp(1.9rem, 4.2vw, 2.6rem); color: #f8fafc; letter-spacing: .01em; }
+.fs-lbl { display: block; margin-bottom: .45rem; font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; letter-spacing: .2em; color: #94a3b8; }
+.fs-input { width: 100%; padding: .8rem 1rem; font-size: .9rem; color: #f8fafc; background: #050913; border: 1px solid rgba(51,65,85,.9);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); outline: none; transition: border-color .2s; }
+.fs-input:focus { border-color: var(--acc); }
+.fs-input::placeholder { color: #475569; }
+.fs-choice { position: relative; padding: .8rem .6rem; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: .14em; color: #cbd5e1;
+  background: #050913; border: 1px solid rgba(51,65,85,.9); transition: color .2s, border-color .2s, background-color .2s;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.fs-choice:hover { color: #fff; border-color: rgba(148,163,184,.8); }
+.fs-choice.is-on { color: #e0fbff; border-color: var(--acc); background: rgba(63,224,255,.12); box-shadow: inset 0 0 0 1px rgba(63,224,255,.35); }
+.fs-choice-lg { padding: 1rem .6rem; }
+.fs-done { padding: 1.1rem 1.25rem; border: 1px solid rgba(16,185,129,.45); background: rgba(16,185,129,.06);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+.fs-only { margin-top: 1.1rem; padding: .3rem .6rem; font-size: 10px; font-weight: 900; letter-spacing: .2em; color: #0b0b0b; background: #facc15; white-space: nowrap;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+.fs-price { font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; line-height: .85; font-size: clamp(4rem, 9vw, 5.5rem);
+  background: linear-gradient(180deg, #fff7d6 0%, #fde047 35%, #f59e0b 75%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 18px rgba(245,158,11,.25)); }
+.fs-meals { border-top: 1px solid rgba(51,65,85,.6); }
+.fs-meal-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.fs-meal-row li { display: flex; flex-direction: column; gap: .15rem; padding: .5rem .7rem; background: rgba(250,204,21,.05); box-shadow: inset 0 0 0 1px rgba(250,204,21,.18);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+.fs-poll { margin-top: auto; padding: .85rem 1rem .9rem; background: rgba(3,7,16,.7); box-shadow: inset 0 0 0 1px rgba(250,204,21,.28);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.fs-count-tag { padding: .15rem .45rem; font-size: 9px; font-weight: 900; letter-spacing: .18em; color: #fde68a; box-shadow: inset 0 0 0 1px rgba(250,204,21,.45); white-space: nowrap; }
+.fs-choice-gold.is-on { color: #fff7d6; border-color: #facc15; background: rgba(250,204,21,.14); box-shadow: inset 0 0 0 1px rgba(250,204,21,.4); }
+.fs-meals li { display: flex; align-items: baseline; gap: .75rem; padding: .7rem 0; border-bottom: 1px solid rgba(51,65,85,.6); }
+.fs-meal { font-family: 'Archivo', sans-serif; font-stretch: 80%; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #f8fafc; }
+.fs-dots { flex: 1; border-bottom: 1px dashed rgba(148,163,184,.25); transform: translateY(-3px); }
 
 /* Passes: access-vault backdrop */
 .pv2-bg { background: radial-gradient(ellipse 65% 45% at 50% 30%, rgba(250,204,21,.07), transparent 70%),
-  radial-gradient(ellipse 90% 60% at 50% 75%, rgba(34,211,238,.05), transparent 70%), linear-gradient(180deg, #03050b, #060a14 35%, #03050b); }
+  radial-gradient(ellipse 90% 60% at 50% 75%, rgba(34,211,238,.05), transparent 70%); }
 .pv2-grid { background-image: linear-gradient(rgba(148,163,184,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.06) 1px, transparent 1px);
   background-size: 56px 56px; -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 80%); mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 80%); }
-.pv2-dial { opacity: .9; }
-.pv2-dial-outer { transform-origin: 200px 200px; animation: pv2Turn 90s linear infinite; }
-@keyframes pv2Turn { to { transform: rotate(360deg); } }
-.pv2-scan i { position: absolute; left: 0; right: 0; top: 0; height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(34,211,238,.55) 30%, rgba(165,243,252,.8) 50%, rgba(34,211,238,.55) 70%, transparent);
-  box-shadow: 0 0 18px 2px rgba(34,211,238,.25); }
-.pv2-scan { animation: pv2Scan 7s cubic-bezier(.45,0,.55,1) infinite; }
-@keyframes pv2Scan { 0% { transform: translateY(0); opacity: 0; } 8% { opacity: .8; } 85% { opacity: .8; } 100% { transform: translateY(100%); opacity: 0; } }
-.tier-low .pv2-dial-outer, .tier-low .pv2-scan { animation: none; }
-.tier-low .pv2-scan { display: none; }
-@media (prefers-reduced-motion: reduce) { .pv2-dial-outer, .pv2-scan { animation: none; } .pv2-scan { display: none; } .jump-in { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .jump-in { animation: none; } }
 
 /* FAQ ("Intel briefing"): dark steel with a faint hex grid; chamfered panels that open with a cyan edge */
-.faq-bg { background: radial-gradient(ellipse 60% 40% at 50% 0%, rgba(34,211,238,.08), transparent 70%), linear-gradient(180deg, #03050b, #050913 40%, #03050b); }
+.faq-bg { background: radial-gradient(ellipse 60% 40% at 50% 18rem, rgba(34,211,238,.08), transparent 70%); }
+
+/* Each see-through section's own backdrop (glow, grid) fades to nothing at its top and bottom edges, so where one
+   section meets the next there is no line: only the shared scene runs across the join. */
+.pv2-bg, .guests-glow, .sponsors-glow, .tl-sec::before, .gal-sec::before, .faq-bg,
+.guests-sec .tf-hex, .sponsors-sec .tf-hex {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 calc(100% - 9rem), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 9rem, #000 calc(100% - 9rem), transparent 100%); }
+
+/* ---- The shared scene from the passes down (CybertronWorld): Cybertron at night ---- */
+.cyb-world { position: relative; isolation: isolate; }
+/* sticky: it stays on screen while every section from the passes to the FAQ scrolls over it */
+.cyb-world-bg { position: sticky; top: 0; height: 100vh; margin-bottom: -100vh; z-index: 0; pointer-events: none; overflow: hidden; }
+.cyb-sky { background:
+  radial-gradient(ellipse 70% 38% at 50% 86%, rgba(250,204,21,.11), transparent 70%),
+  radial-gradient(ellipse 95% 50% at 50% 92%, rgba(34,211,238,.09), transparent 72%),
+  radial-gradient(ellipse 60% 45% at 15% 20%, rgba(56,189,248,.05), transparent 70%),
+  linear-gradient(180deg, #03050b 0%, #050a17 28%, #0a1428 60%, #0f1c36 80%, #0a1326 100%); }
+/* a faint Cybertron hex grid, strongest towards the horizon */
+.cyb-hex { opacity: .5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0l28 16.2v32.3L28 64.7 0 48.5V16.2zM28 64.7v32.3' fill='none' stroke='%2394a3b8' stroke-opacity='.10' stroke-width='1'/%3E%3C/svg%3E");
+  background-size: 56px 97px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.35) 40%, #000 80%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.35) 40%, #000 80%, transparent 100%); }
+.cyb-shards { opacity: .5; }
+.cyb-skyline { height: 34vh; min-height: 9rem; max-height: 22rem; filter: drop-shadow(0 -2px 10px rgba(250,204,21,.12)); }
+/* the glow at the foot of the towers, as if the city's streets were lit */
+.cyb-haze { height: 16vh; background: linear-gradient(180deg, transparent, rgba(250,204,21,.05) 55%, rgba(3,5,11,.85)); }
+.cyb-vignette { background: radial-gradient(ellipse 85% 75% at 50% 45%, transparent 55%, rgba(3,5,11,.65) 100%); }
+/* the leaders' armour wall above ends on dark steel: the scene rises out of it over a long fade, no edge */
+.cyb-world-in { position: absolute; inset: 0 0 auto 0; height: 70vh; z-index: 0; pointer-events: none;
+  background: linear-gradient(180deg, #03050b 0%, rgba(3,5,11,.85) 30%, rgba(3,5,11,0) 100%); }
+/* the footer carries the scene's last colours on, so the site ends without a seam */
+.cyb-footer { background: radial-gradient(ellipse 70% 60% at 50% 0%, rgba(250,204,21,.05), transparent 70%),
+  linear-gradient(180deg, #05080f 0%, #04070e 45%, #03050b 100%); }
+.tier-low .cyb-skyline { filter: none; }
 .faq-label { background: linear-gradient(90deg, #cffafe, #67e8f9 50%, #22d3ee); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 10px rgba(34,211,238,.35)); }
 .faq-item { --cut: 14px; position: relative; background: linear-gradient(180deg, rgba(148,163,184,.10) 0 1px, transparent 1px), linear-gradient(180deg, #0d1422, #090e19);
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
@@ -4962,10 +5529,11 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 /* Big condensed gold-to-ember numbers, the same gradient as the section headlines (KEY DATES etc.) */
 .faq-num { flex-shrink: 0; width: 2.5rem; font-family: 'Archivo', sans-serif; font-stretch: 62%; font-weight: 900; font-size: 2.4rem;
   line-height: .9; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
-  background: linear-gradient(180deg, #fde047 0%, #fbbf24 45%, #f97316 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-  opacity: .85; transition: opacity .3s ease, filter .3s ease; }
-.faq-item:hover .faq-num { opacity: 1; }
-.faq-item.is-open .faq-num { opacity: 1; filter: drop-shadow(0 0 10px rgba(251,191,36,.45)); }
+  /* closed: dim steel; only the open question's number lights up in gold */
+  background: linear-gradient(180deg, #64748b 0%, #475569 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  transition: filter .3s ease; }
+.faq-item:hover .faq-num { background-image: linear-gradient(180deg, #94a3b8 0%, #64748b 100%); }
+.faq-item.is-open .faq-num { background-image: linear-gradient(180deg, #fde047 0%, #fbbf24 45%, #f97316 100%); }
 @media (min-width: 640px) { .faq-num { width: 3.1rem; font-size: 3rem; } }
 .faq-key { --c: 8px; position: relative; flex: none; width: 36px; height: 36px; color: #cbd5e1;
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
@@ -5053,8 +5621,9 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 
 /* Hero → techno-fest hand-off (vars set by TechnoFestSection on scroll): the hero HUD lifts and fades,
    the fixed 3D arena dims into dark steel. */
-.hero-band { opacity: calc(1 - var(--hero-out, 0) * 0.95); transform: translateY(calc(var(--hero-out, 0) * -7vh)); }
-.scene-dim { background: #03050b; opacity: calc(var(--scene-dim, 0) * 0.82); }
+.hero-band { opacity: calc(1 - var(--hero-out, 0) * 0.95); transform: translateY(calc(var(--hero-out, 0) * -7vh));
+  will-change: opacity, transform; }   /* own layer: the fades in the switches cost no repaint */
+.scene-dim { background: #03050b; opacity: calc(var(--scene-dim, 0) * 0.82); will-change: opacity; }
 .tf-horizon { --d: clamp(0, calc(var(--p) * 1.6 - 0.1), 1); }
 .tf-hz-line { fill: none; stroke: url(#tfHz); stroke-width: 2.2; vector-effect: non-scaling-stroke;
   stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--d)); filter: drop-shadow(0 0 6px rgba(34,211,238,.9)); }
@@ -5087,7 +5656,8 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 }
 .tf-kicker {
   --q: clamp(0, calc((var(--p) - 0.6) * 6), 1);
-  opacity: var(--q); transform: translateY(calc((1 - var(--q)) * 18px)); letter-spacing: calc(0.06em + (1 - var(--q)) * 0.3em);
+  /* opacity and transform only: an animated letter-spacing re-lays out the text on every frame of EXPLORE */
+  opacity: var(--q); transform: translateY(calc((1 - var(--q)) * 18px)) scaleX(calc(1 + (1 - var(--q)) * 0.12));
 }
 .tf-stat {
   --q: clamp(0, calc((var(--p) - 0.72) * 8 - var(--k) * 0.3), 1);
@@ -5110,7 +5680,17 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   30% { filter: brightness(1.9) drop-shadow(0 0 18px rgba(103,232,249,.85)); }
   100% { filter: brightness(1); }
 }
-.tf-emblem { transform: translate(-50%, -50%) scale(calc(0.75 + var(--p) * 0.35)) rotate(calc((1 - var(--p)) * -20deg)); }
+.tf-emblem { transform: translate(-50%, -50%) scale(calc(0.75 + var(--p) * 0.35)) rotate(calc((1 - var(--p)) * -20deg)); will-change: transform; }
+/* Big screens while the switch glides (html.glide-lite, see lockUserScroll): no fade mask over the full-screen section
+   (it makes the browser re-blend the whole section every frame), no shard canvas and no glow filter on the horizon */
+.glide-lite .tf-sec { -webkit-mask-image: none; mask-image: none; }
+.glide-lite .tf-sec canvas { visibility: hidden; }
+.glide-lite .tf-hz-line { filter: none; }
+/* Every part that moves while EXPLORE (or the way back) assembles the headline sits on its own layer. The section has
+   a fade mask, so a part painted into it would make the browser repaint the whole full-screen section on every
+   frame of the switch, which on high-resolution screens is millions of pixels per frame. */
+.tf-sec .tf-kicker, .tf-sec .tf-stat { will-change: transform, opacity; }
+.tf-horizon { will-change: transform; }
 .tf-metal { background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 45%, #94a3b8 60%, #e2e8f0 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .tf-gold { background: linear-gradient(180deg, #fff6b8 0%, #fde047 35%, #facc15 60%, #f59e0b 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .tf-hex {
@@ -5158,7 +5738,7 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
 .tier-low .tf-hz-line { filter: none; stroke-width: 2.6; }
 .tier-low .tf-hz-core { box-shadow: 0 0 10px 3px rgba(250,204,21,.7); }
 .tier-low .pass-card { filter: none !important; transition: transform .4s cubic-bezier(.2,.8,.2,1), opacity .3s ease; }
-.tier-low .pass-deck:not(.is-rest) .pass-card:not(.pass-on) { opacity: .72; }
+.tier-low .pass-deck:not(.is-rest) .pass-slot:not(.pass-on) { opacity: .72; }
 .tier-low .cert-plate { animation-name: certUnfoldLite; }
 @keyframes certUnfoldLite { 0% { transform: scale(.02, .006); opacity: 0; } 12% { opacity: 1; } 48% { transform: scale(1, .006); } 100% { transform: scale(1, 1); } }
 .tier-low .backdrop-blur-sm { -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -5174,11 +5754,12 @@ html.custom-scroll::-webkit-scrollbar { display: none; }
   .gate-grid, .gate-beam, .gate-ring, .gate-ring-rev, .gate-sheen,
   .gate-rise, .emblem-in, .scene-in, .fade-in,
   .prize-glow, .prize-mote, .prize-sweep, .prize-rise, .prize-plus-on, .prize-heading-sweep,
-  .tr-3d, .tr-cup, .tr-base, .tr-hL, .tr-hR, .tr-star, .eq-bar { animation: none !important; }
+  .tr-3d, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star, .tr-sparks, .eq-bar { animation: none !important; }
   .click-burst { display: none; }
   .pv-vault, .pv-conduit i { animation: none; }
   .tf-zap .tf-word { animation: none; }
-  .prize-trophy, .prize-rise, .prize-plus, .tr-cup, .tr-base, .tr-hL, .tr-hR, .tr-star { opacity: 1 !important; transform: none !important; }
+  .prize-trophy, .prize-rise, .prize-plus, .tr-cup, .tr-base, .tr-stem, .tr-hL, .tr-hR, .tr-star { opacity: 1 !important; transform: none !important; }
+  .tr-sparks { display: none; }
   .lift-card:hover, .stat-tile:hover { transform: none; }
   .gate-mote, .gate-sheen { display: none; }
   .hud-flash { opacity: 0; }
@@ -5235,12 +5816,26 @@ function Countdown() {
   );
 }
 
+/* The techno-fest page's sections take no props that change when the page switches (hero <-> techno-fest), so they
+   are memoised: the switch re-renders the app, and re-rendering every section with it made the frame where the glide
+   lands take long enough to stutter on big screens. */
+const PrizePoolSectionMemo = React.memo(PrizePoolSection as React.ComponentType<any>) as React.ComponentType<any>;
+const TimelineSectionMemo = React.memo(TimelineSection as React.ComponentType<any>) as React.ComponentType<any>;
+const GuestsSectionMemo = React.memo(GuestsSection as React.ComponentType<any>) as React.ComponentType<any>;
+const SponsorsSectionMemo = React.memo(SponsorsSection as React.ComponentType<any>) as React.ComponentType<any>;
+const GallerySectionMemo = React.memo(GallerySection as React.ComponentType<any>) as React.ComponentType<any>;
+const FaqSectionMemo = React.memo(FaqSection as React.ComponentType<any>) as React.ComponentType<any>;
+const ContactSectionMemo = React.memo(ContactSection as React.ComponentType<any>) as React.ComponentType<any>;
+const TechnoFestSectionMemo = React.memo(TechnoFestSection as React.ComponentType<any>) as React.ComponentType<any>;
+const FactTapeMemo = React.memo(FactTape as React.ComponentType<any>) as React.ComponentType<any>;
+
 /* ===================== SUB-PAGES (certificate, my pass) ===================== */
 // Each lives at its own hash so Back/Forward and shared links work.
-type SubPage = 'certificate' | 'mypass' | null;
+type SubPage = 'certificate' | 'mypass' | 'food' | null;
 const subPageFromHash = (): SubPage => {
   const h = window.location.hash;
   if (h.startsWith('#certificate')) return 'certificate';
+  if (h === '#food') return 'food';
   if (h === '#mypass') return 'mypass';
   return null;
 };
@@ -5253,9 +5848,10 @@ const heroFromHash = (): string | null => {
 // Every event across the four arenas, for certificate titles.
 const ALL_EVENTS = HEROES.flatMap((h) => h.events.map((ev) => ({ ...ev, heroName: h.name, theme: h.theme })));
 
-// Certificates unlock once the fest is over (end of Feb 6, 2027). On the dev server,
-// add ?certdemo to the URL to preview them early with sample attendance.
-const CERTIFICATES_OPEN = new Date('2027-02-07T00:00:00');
+// Certificates unlock once the fest is over: Feb 7, 2027, 12:00 AM India time, the same moment for every
+// visitor whatever their time zone (the server enforces the same date). On the dev server, add ?certdemo
+// to the URL to preview them early.
+const CERTIFICATES_OPEN = new Date('2027-02-07T00:00:00+05:30');
 const certificatesOpen = () =>
   (import.meta.env.DEV && new URLSearchParams(window.location.search).has('certdemo')) || Date.now() >= CERTIFICATES_OPEN.getTime();
 
@@ -5266,8 +5862,9 @@ const loadImage = (src: string) => new Promise<HTMLImageElement | null>((res) =>
   im.src = src;
 });
 
-// Draws one event's certificate onto a 2000×1414 canvas (A4 landscape ratio).
-async function drawCertificate(name: string, id: string, eventTitle: string) {
+// The built-in certificate (used for an event with no uploaded design), on a 2000×1414 canvas (A4 landscape
+// ratio). Like the uploaded designs, it prints only the participant's name.
+async function drawCertificate(name: string) {
   const W = 2000, H = 1414;
   const cv = document.createElement('canvas');
   cv.width = W;
@@ -5371,25 +5968,11 @@ async function drawCertificate(name: string, id: string, eventTitle: string) {
   g.strokeStyle = 'rgba(148,163,184,0.5)';
   g.beginPath(); g.moveTo(W / 2 - 520, 740); g.lineTo(W / 2 + 520, 740); g.stroke();
 
-  spaced(8);
-  g.font = "600 28px 'IBM Plex Mono', monospace";
-  g.fillStyle = '#facc15';
-  g.fillText(`OPTIMUS ID · ${id}`, W / 2, 792);
-
   spaced(1);
   g.font = "400 34px 'Inter', sans-serif";
   g.fillStyle = '#cbd5e1';
-  g.fillText('has participated in', W / 2, 880);
-  // The event this certificate is for.
-  spaced(6);
-  fit(eventTitle, 700, "'Inter', sans-serif", 50, 30, W - 500);
-  g.fillStyle = '#facc15';
-  g.fillText(eventTitle, W / 2, 950);
-  spaced(1);
-  g.font = "400 34px 'Inter', sans-serif";
-  g.fillStyle = '#cbd5e1';
-  g.fillText("at OPTIMUS '27, the National Level Techno Fest held at KPR Institute of", W / 2, 1020);
-  g.fillText('Engineering and Technology, Coimbatore, on 5 – 6 February 2027.', W / 2, 1068);
+  g.fillText("has participated in OPTIMUS '27, the National Level Techno Fest held at KPR Institute of", W / 2, 860);
+  g.fillText('Engineering and Technology, Coimbatore, on 5 – 6 February 2027.', W / 2, 912);
 
   // Signature lines
   spaced(6);
@@ -5417,16 +6000,13 @@ async function drawCertificate(name: string, id: string, eventTitle: string) {
   return cv;
 }
 
-const canvasUrl = (cv: HTMLCanvasElement) => new Promise<string>((res, rej) =>
-  cv.toBlob((b) => (b ? res(URL.createObjectURL(b)) : rej(new Error('canvas'))), 'image/png'));
-
 const DemoNote = ({ children }: { children: React.ReactNode }) => (
   <p className="max-w-xl mx-auto mt-6 rounded-xl border border-dashed border-slate-700 bg-slate-950/70 px-4 py-3 text-[11px] font-mono text-slate-400 text-center">
     DEMO · {children}
   </p>
 );
 
-type CertResult = { eventId: string; title: string; arena: string; url: string; file: string };
+type CertResult = { eventId: string; title: string; arena: string; url: string; pdf: string; file: string };
 
 // Certificate page backdrop — "Autobot records": a blueprint grid, a projector beam rising from below
 // and HUD corner brackets. Fixed behind the page content (and over the 3D scene). The certificate itself
@@ -5463,7 +6043,7 @@ function CertBackdrop() {
 function CertFrame({ children }: { children: React.ReactNode }) {
   const signature = (d: string, role: string) => (
     <div className="flex-1 min-w-0 max-w-[13rem] text-center">
-      <svg viewBox="0 0 200 40" className="w-full h-8 sm:h-10" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 200 40" className="w-full h-8 sm:h-10 lg:h-7" fill="none" aria-hidden="true">
         <path d={d} stroke="rgba(165,243,252,.75)" strokeWidth="1.8" strokeLinecap="round" />
       </svg>
       <div className="h-px bg-cyan-300/50" />
@@ -5471,19 +6051,19 @@ function CertFrame({ children }: { children: React.ReactNode }) {
     </div>
   );
   return (
-    <div className="cert-plate relative mt-6">
-      <div className="cert-plate-in relative overflow-hidden px-5 sm:px-12 lg:px-16 pt-10 sm:pt-12 pb-8 sm:pb-10">
+    <div className="cert-plate relative mt-6 lg:mt-0">
+      <div className="cert-plate-in relative overflow-hidden px-5 sm:px-12 lg:px-16 pt-10 sm:pt-12 lg:pt-7 pb-8 sm:pb-10 lg:pb-5">
         {['top-3 left-3 border-t-2 border-l-2', 'top-3 right-3 border-t-2 border-r-2', 'bottom-3 left-3 border-b-2 border-l-2', 'bottom-3 right-3 border-b-2 border-r-2'].map((c) => (
           <span key={c} className={`absolute w-8 h-8 sm:w-12 sm:h-12 border-amber-400/70 pointer-events-none ${c}`} aria-hidden="true" />
         ))}
         <span className="cert-scan" aria-hidden="true" />
         <div className="relative">{children}</div>
         {/* Signatures and the seal, like the foot of a printed certificate */}
-        <div className="cert-in relative mt-8 sm:mt-10 flex items-end justify-between gap-3 sm:gap-8" style={{ animationDelay: '.7s' }} aria-hidden="true">
+        <div className="cert-in relative mt-8 sm:mt-10 lg:mt-5 flex items-end justify-between gap-3 sm:gap-8" style={{ animationDelay: '.7s' }} aria-hidden="true">
           {signature('M10 30 C30 8 45 34 62 18 S92 10 104 24 S140 28 150 14 S180 20 190 26', 'FEST CONVENOR')}
-          <div className="relative shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full border-2 border-amber-400/70 flex items-center justify-center">
+          <div className="relative shrink-0 w-20 h-20 sm:w-24 sm:h-24 lg:w-16 lg:h-16 rounded-full border-2 border-amber-400/70 flex items-center justify-center">
             <span className="absolute inset-1.5 rounded-full border border-dashed border-amber-300/50" />
-            <img src={BASE + 'assets/logo-hd.webp'} alt="" className="w-11 h-11 sm:w-14 sm:h-14 object-contain opacity-80" />
+            <img src={BASE + 'assets/logo-hd.webp'} alt="" className="w-11 h-11 sm:w-14 sm:h-14 lg:w-10 lg:h-10 object-contain opacity-80" />
           </div>
           {signature('M12 26 C26 12 40 30 56 20 S80 6 98 22 C110 32 128 10 146 20 S176 28 188 16', 'PRINCIPAL · KPRIET')}
         </div>
@@ -5498,10 +6078,17 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<null | 'locked' | 'none'>(null);
   // missed = booked events the person was never scanned at: no certificate, and the page says so.
-  const [results, setResults] = useState<{ name: string; id: string; certs: CertResult[]; missed: { id: string; title: string; arena: string }[] } | null>(null);
+  const [results, setResults] = useState<{ name: string; id: string; certs: CertResult[]; missed: { id: string; title: string; arena: string }[]; allPdf: string | null } | null>(null);
   const [onResults, setOnResults] = useState(false);
+  // Details checked by the server, waiting for the feedback form before the certificates are issued.
+  const [pending, setPending] = useState<CertificateClaim | null>(null);
+  const [fb, setFb] = useState<Omit<FeedbackAnswers, 'recommend'> & { recommend: FeedbackAnswers['recommend'] | '' }>(
+    { rating: 0, bestEvent: '', liked: '', improve: '', recommend: '' });
 
-  useEffect(() => () => results?.certs.forEach((c) => URL.revokeObjectURL(c.url)), [results]);
+  useEffect(() => () => {
+    results?.certs.forEach((c) => { URL.revokeObjectURL(c.url); URL.revokeObjectURL(c.pdf); });
+    if (results?.allPdf) URL.revokeObjectURL(results.allPdf);
+  }, [results]);
   // The results view is its own history entry (#certificate/results): Back returns to the form.
   useEffect(() => {
     if (window.location.hash === '#certificate/results') history.replaceState(null, '', '#certificate');
@@ -5511,6 +6098,52 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
     return () => window.removeEventListener('popstate', onPop);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  type CertEvent = { id: string; title: string; heroName: string };
+  type Tpl = { img: HTMLImageElement; layout: CertLayout } | null;
+  const find = (eid: string) => ALL_EVENTS.find((ev) => ev.id === eid);
+
+  // Draws every certificate (the event's uploaded design, or the built-in one) and makes the PDFs.
+  const render = async (id: string, nm: string, events: CertEvent[], tpls: Tpl[], missed: { id: string; title: string; arena: string }[] = []) => {
+    try {
+      const certs: CertResult[] = [];
+      const pages: CertPage[] = [];
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i], t = tpls[i];
+        const cv = t ? await drawOnTemplate(t.img, t.layout, { name: nm }) : await drawCertificate(nm);
+        // Encoded once: the preview image, this event's PDF and the all-in-one PDF share the bytes.
+        const page = await certificatePage(cv);
+        pages.push(page);
+        const url = URL.createObjectURL(new Blob([page.jpeg], { type: 'image/jpeg' }));
+        const pdf = URL.createObjectURL(certificatesPdf([page], `OPTIMUS 27 - ${ev.title} - ${nm}`));
+        certs.push({ eventId: ev.id, title: ev.title, arena: ev.heroName, url, pdf, file: `OPTIMUS27-${id}-${ev.id}.pdf` });
+      }
+      const allPdf = pages.length > 1 ? URL.createObjectURL(certificatesPdf(pages, `OPTIMUS 27 certificates - ${nm}`)) : null;
+      setResults({ name: nm, id, certs, missed, allPdf });
+      setOnResults(true);
+      history.pushState(null, '', '#certificate/results');
+      window.scrollTo({ top: 0 });
+    } catch {
+      window.alert('Sorry, the certificates could not be created on this browser. Please try another browser.');
+    }
+  };
+
+  // A claim the server has cleared (details verified, feedback sent): fetch each event's design and draw.
+  const issue = async (claim: CertificateClaim) => {
+    // Titles as shown on the site (admin edits included), falling back to the server's.
+    const events = claim.events.map((e) => {
+      const ev = find(e.event_id);
+      return { id: e.event_id, title: ev?.title ?? e.title.toUpperCase(), heroName: ev?.heroName ?? '' };
+    });
+    if (!events.length) {
+      setNotice('none');
+      return;
+    }
+    const tpls = await Promise.all(events.map((ev) => fetchCertificateTemplate(ev.id)
+      .then(async (t) => (t?.image ? { img: await loadImg(t.image), layout: cleanLayout(t.layout) } : null))
+      .catch(() => null)));
+    await render(claim.optimus_id, claim.name, events, tpls);
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
@@ -5518,70 +6151,71 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
       setNotice('locked');
       return;
     }
-    const find = (eid: string) => ALL_EVENTS.find((ev) => ev.id === eid);
-    let id: string, nm: string;
-    let attended: (typeof ALL_EVENTS)[number][];
-    let missed: { id: string; title: string; arena: string }[] = [];
+    const id = optimusId.trim().toUpperCase();
+    const nm = normalizeName(name);
+    if (!isOptimusId(id)) {
+      window.alert('Please enter a valid Optimus ID, e.g. OPT27-4821.');
+      return;
+    }
+    if (!nm) {
+      window.alert('Please enter your full name.');
+      return;
+    }
+    if (!isCapsName(nm)) {
+      window.alert('Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).');
+      return;
+    }
     if (BACKEND_ENABLED) {
-      // The signed-in account decides who you are (no typing an ID or name); the server decides what you attended.
-      if (!profile) return;
-      id = profile.id;
-      nm = profile.name;
+      // The server checks the ID and name belong to the same person and which passes they hold. Certificates
+      // come after the feedback form.
       setBusy(true);
       try {
-        const mine = await fetchMyPass();
-        const known = mine.events.map((b) => ({ b, ev: find(b.eventId) })).filter((x): x is { b: typeof x.b; ev: (typeof ALL_EVENTS)[number] } => !!x.ev);
-        attended = known.filter((x) => x.b.attended).map((x) => x.ev);
-        missed = known.filter((x) => !x.b.attended).map((x) => ({ id: x.ev.id, title: x.ev.title, arena: x.ev.heroName }));
+        const claim = await claimCertificates(id, nm);
+        if (!claim.passes.length) setNotice('none');
+        else if (!claim.feedback_done) {
+          setPending(claim);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else await issue(claim);
       } catch (err) {
-        setBusy(false);
         window.alert(backendError(err));
-        return;
-      }
-      if (!attended.length && !missed.length) {
+      } finally {
         setBusy(false);
-        setNotice('none');
-        return;
       }
-    } else {
-      id = optimusId.trim().toUpperCase();
-      nm = normalizeName(name);
-      if (!isOptimusId(id)) {
-        window.alert('Please enter a valid Optimus ID, e.g. OPT27-4821.');
-        return;
-      }
-      if (!nm) {
-        window.alert('Please enter your name.');
-        return;
-      }
-      if (!isCapsName(nm)) {
-        window.alert('Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).');
-        return;
-      }
-      const owner = findProfile(id);
-      if (owner && owner.name !== nm) {
-        window.alert('This name does not match the name registered for this Optimus ID.');
-        return;
-      }
-      attended = attendedEvents(id).map(find).filter((ev): ev is (typeof ALL_EVENTS)[number] => !!ev);
-      if (!attended.length) {
-        setNotice('none');
-        return;
-      }
-      setBusy(true);
+      return;
     }
+    const owner = findProfile(id);
+    if (owner && owner.name !== nm) {
+      window.alert('This name does not match the name registered for this Optimus ID.');
+      return;
+    }
+    const attended = attendedEvents(id).map(find).filter((ev): ev is (typeof ALL_EVENTS)[number] => !!ev);
+    if (!attended.length) {
+      setNotice('none');
+      return;
+    }
+    setBusy(true);
+    await render(id, nm, attended, attended.map(() => null));
+    setBusy(false);
+  };
+
+  const feedbackComplete = !!fb.rating && !!fb.bestEvent && !!fb.liked.trim() && !!fb.improve.trim() && !!fb.recommend;
+
+  const sendFeedback = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pending) return;
+    // Every question must be answered before the certificates are made (the server checks the same).
+    if (!fb.rating) { window.alert('Please rate OPTIMUS \'27 from 1 to 5 stars.'); return; }
+    if (!fb.bestEvent) { window.alert('Please pick your favourite event.'); return; }
+    if (!fb.liked.trim()) { window.alert('Please tell us what you liked most.'); return; }
+    if (!fb.improve.trim()) { window.alert('Please tell us what we can do better.'); return; }
+    if (!fb.recommend) { window.alert('Please say whether you would recommend OPTIMUS to a friend.'); return; }
+    setBusy(true);
     try {
-      const certs: CertResult[] = [];
-      for (const ev of attended) {
-        const url = await canvasUrl(await drawCertificate(nm, id, ev.title));
-        certs.push({ eventId: ev.id, title: ev.title, arena: ev.heroName, url, file: `OPTIMUS27-${id}-${ev.id}.png` });
-      }
-      setResults({ name: nm, id, certs, missed });
-      setOnResults(true);
-      history.pushState(null, '', '#certificate/results');
-      window.scrollTo({ top: 0 });
-    } catch {
-      window.alert('Sorry, the certificates could not be created on this browser. Please try another browser.');
+      const claim = await submitFeedback(pending.optimus_id, pending.name, { ...fb, liked: fb.liked.trim(), improve: fb.improve.trim(), recommend: fb.recommend });
+      setPending(null);
+      await issue(claim);
+    } catch (err) {
+      window.alert(backendError(err));
     } finally {
       setBusy(false);
     }
@@ -5593,14 +6227,23 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
         <CertBackdrop />
         <div className="text-center max-w-2xl mx-auto mt-8 mb-10 space-y-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-mono font-bold border bg-amber-500/80 text-white border-amber-300">
-            <Award className="w-3.5 h-3.5" /> ATTENDANCE VERIFIED
+            <Award className="w-3.5 h-3.5" /> {BACKEND_ENABLED ? 'DETAILS VERIFIED' : 'ATTENDANCE VERIFIED'}
           </div>
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-cyan-400">
             Your Certificates
           </h1>
           <p className="text-slate-300 text-sm sm:text-base">
-            <span className="font-bold text-white">{results.name}</span> · <span className="font-mono">{results.id}</span> · {results.certs.length} event{results.certs.length === 1 ? '' : 's'} attended
+            <span className="font-bold text-white">{results.name}</span> · <span className="font-mono">{results.id}</span> · {results.certs.length} certificate{results.certs.length === 1 ? '' : 's'}
           </p>
+          {results.allPdf && (
+            <a
+              href={results.allPdf}
+              download={`OPTIMUS27-${results.id}-certificates.pdf`}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-[11px] font-black tracking-widest"
+            >
+              <Download className="w-4 h-4" /> DOWNLOAD ALL ({results.certs.length}) AS ONE PDF
+            </a>
+          )}
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {results.certs.map((c) => (
@@ -5612,11 +6255,11 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
                   <p className="text-[11px] font-mono tracking-widest text-slate-400">{c.arena} ARENA</p>
                 </div>
                 <a
-                  href={c.url}
+                  href={c.pdf}
                   download={c.file}
                   className="shrink-0 inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-[11px] font-black tracking-widest"
                 >
-                  <Download className="w-4 h-4" /> DOWNLOAD
+                  <Download className="w-4 h-4" /> DOWNLOAD PDF
                 </a>
               </div>
             </div>
@@ -5638,43 +6281,99 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
   }
 
   return (
-    <section className="min-h-[calc(100vh-5rem)] px-4 sm:px-6 lg:px-8 pt-8 pb-28 sm:py-14 max-w-5xl mx-auto">
+    <section className="min-h-[calc(100vh-5rem)] px-4 sm:px-6 lg:px-8 pt-8 pb-28 sm:py-14 lg:py-2 lg:min-h-[calc(100dvh-5rem)] lg:flex lg:flex-col lg:justify-center max-w-5xl mx-auto">
       <CertBackdrop />
 
       <CertFrame>
-      <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10 space-y-3">
+      <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10 lg:mb-5 space-y-3 lg:space-y-2">
         {/* same label as FEST PASSES: gold hazard hatches either side */}
         <div className="cert-in inline-flex items-center gap-3 sm:gap-4" style={{ animationDelay: '.32s' }}>
           <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
           <span className="lead-label text-xs sm:text-sm">Participation certificate</span>
           <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
         </div>
-        <h1 className="cert-in text-4xl sm:text-6xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-cyan-400" style={{ animationDelay: '.4s' }}>
-          Get Your Certificate
+        <h1 className="cert-in text-4xl sm:text-6xl lg:text-5xl font-black tracking-tight uppercase bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-cyan-400" style={{ animationDelay: '.4s' }}>
+          {pending ? 'Quick Feedback' : 'Get Your Certificate'}
         </h1>
         <p className="cert-in text-slate-300 text-sm sm:text-base" style={{ animationDelay: '.48s' }}>
-          {BACKEND_ENABLED
-            ? 'Sign in with the Google account you registered with. You get one certificate for every event where your QR was scanned.'
-            : 'Enter your Optimus ID and your name in capital letters. You get one certificate for every event your attendance was recorded at.'}
+          {pending
+            ? 'Your details are verified. Tell us how OPTIMUS \'27 went, and your certificates are ready as PDFs right after.'
+            : 'Enter your Optimus ID and your full name in capital letters, exactly as registered. After a short feedback form you get a PDF certificate for every event of your pass.'}
         </p>
       </div>
 
-      <form onSubmit={submit} noValidate className="cert-in max-w-xl mx-auto rounded-3xl tf-plate bg-slate-950/85 border border-cyan-400/30 shadow-[0_30px_80px_-30px_rgba(34,211,238,.35)] p-6 sm:p-8 space-y-5" style={{ animationDelay: '.56s' }}>
-        {BACKEND_ENABLED && (profile ? (
-          <div className="p-4 rounded-2xl tf-plate tf-plate-sm bg-slate-950 border border-slate-800 text-center">
-            <p className="text-[10px] font-mono tracking-widest text-slate-500">CERTIFICATE FOR</p>
-            <p className="text-lg font-black tracking-wide text-white">{profile.name}</p>
-            <p className="text-xs font-mono text-amber-300">{profile.id}</p>
+      {pending ? (
+      <form onSubmit={sendFeedback} noValidate className="max-w-xl mx-auto rounded-3xl tf-plate bg-slate-950/85 border border-cyan-400/30 shadow-[0_30px_80px_-30px_rgba(34,211,238,.35)] p-6 sm:p-8 space-y-5">
+        <div className="p-4 rounded-2xl tf-plate tf-plate-sm bg-slate-950 border border-emerald-500/40 text-center">
+          <p className="text-[10px] font-mono tracking-widest text-emerald-400">VERIFIED PARTICIPANT</p>
+          <p className="text-lg font-black tracking-wide text-white">{pending.name}</p>
+          <p className="text-xs font-mono text-amber-300">{pending.optimus_id} · {pending.passes.map((p) => PASSES.find((x) => x.id === p)?.name ?? p).join(' + ')}</p>
+        </div>
+        <fieldset>
+          <legend className="text-xs font-mono font-bold tracking-widest text-slate-400 mb-1.5">OVERALL, HOW WAS OPTIMUS '27? <span className="text-rose-400">*</span></legend>
+          <div className="flex gap-2" role="radiogroup">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                role="radio"
+                aria-checked={fb.rating === n}
+                aria-label={`${n} star${n === 1 ? '' : 's'}`}
+                onClick={() => setFb((f) => ({ ...f, rating: n }))}
+                className={`flex-1 py-2.5 rounded-xl border text-2xl leading-none ${n <= fb.rating ? 'border-amber-400/70 bg-amber-400/15 text-amber-300' : 'border-slate-800 bg-slate-950 text-slate-600 hover:text-slate-400'}`}
+              >
+                ★
+              </button>
+            ))}
           </div>
-        ) : (
-          <div className="text-center space-y-4">
-            <p className="text-sm text-slate-300">Sign in first so the certificates are issued to the right person.</p>
-            <button type="button" onClick={onMyPass} className="w-full py-3.5 rounded-xl bg-white text-slate-900 text-xs font-black tracking-widest">
-              SIGN IN WITH GOOGLE
-            </button>
+        </fieldset>
+        <div>
+          <label htmlFor="fb-best" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">FAVOURITE EVENT <span className="text-rose-400">*</span></label>
+          <select
+            id="fb-best"
+            value={fb.bestEvent}
+            onChange={(e) => setFb((f) => ({ ...f, bestEvent: e.target.value }))}
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400"
+          >
+            <option value="" disabled>Choose an event</option>
+            {ALL_EVENTS.map((ev) => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="fb-liked" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">WHAT DID YOU LIKE MOST? <span className="text-rose-400">*</span></label>
+          <textarea id="fb-liked" rows={3} maxLength={1000} required value={fb.liked} onChange={(e) => setFb((f) => ({ ...f, liked: e.target.value }))}
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400" />
+        </div>
+        <div>
+          <label htmlFor="fb-improve" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">WHAT CAN WE DO BETTER? <span className="text-rose-400">*</span></label>
+          <textarea id="fb-improve" rows={3} maxLength={1000} required value={fb.improve} onChange={(e) => setFb((f) => ({ ...f, improve: e.target.value }))}
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400" />
+        </div>
+        <fieldset>
+          <legend className="text-xs font-mono font-bold tracking-widest text-slate-400 mb-1.5">WOULD YOU RECOMMEND OPTIMUS TO A FRIEND? <span className="text-rose-400">*</span></legend>
+          <div className="grid grid-cols-3 gap-2">
+            {(['yes', 'maybe', 'no'] as const).map((v) => (
+              <label key={v} className={`text-center py-2.5 rounded-xl border text-xs font-mono font-bold tracking-widest cursor-pointer ${fb.recommend === v ? 'border-cyan-400 bg-cyan-400/15 text-cyan-200' : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'}`}>
+                <input type="radio" name="fb-recommend" value={v} checked={fb.recommend === v} onChange={() => setFb((f) => ({ ...f, recommend: v }))} className="sr-only" />
+                {v.toUpperCase()}
+              </label>
+            ))}
           </div>
-        ))}
-        {!BACKEND_ENABLED && <>
+        </fieldset>
+        <button
+          type="submit"
+          disabled={busy || !feedbackComplete}
+          className="w-full py-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 hover:from-amber-300 hover:to-yellow-400 text-black text-xs font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-60"
+        >
+          <Award className="w-4 h-4" /> {busy ? 'CREATING CERTIFICATES…' : feedbackComplete ? 'SUBMIT & GET CERTIFICATES' : 'ANSWER ALL QUESTIONS TO CONTINUE'}
+        </button>
+        <button type="button" onClick={() => setPending(null)} disabled={busy} className="w-full text-xs font-mono text-slate-400 hover:text-white">
+          Not you? Change the details
+        </button>
+      </form>
+      ) : (
+      <form onSubmit={submit} noValidate className="cert-in max-w-xl lg:max-w-2xl mx-auto rounded-3xl tf-plate bg-slate-950/85 border border-cyan-400/30 shadow-[0_30px_80px_-30px_rgba(34,211,238,.35)] p-6 sm:p-8 lg:p-5 space-y-5 lg:space-y-4" style={{ animationDelay: '.56s' }}>
+        <div className="grid gap-5 lg:gap-4 lg:grid-cols-2">
         <div>
           <label htmlFor="cert-id" className="text-xs font-mono font-bold tracking-widest text-slate-400 block mb-1.5">OPTIMUS ID</label>
           <input
@@ -5701,31 +6400,34 @@ function CertificatePage({ profile, onMyPass }: { profile: Profile | null; onMyP
             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm tracking-wide focus:outline-none focus:border-cyan-400"
           />
         </div>
-        </>}
+        </div>
         <button
           type="submit"
-          disabled={busy || (BACKEND_ENABLED && !profile)}
-          className="w-full py-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 hover:from-amber-300 hover:to-yellow-400 text-black text-xs font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-60"
+          disabled={busy}
+          className="tfb tfb-gold w-full py-4 lg:py-3.5 text-xs tracking-[0.2em] disabled:opacity-60"
         >
           <Award className="w-4 h-4" /> {busy ? 'CREATING CERTIFICATES…' : 'GET CERTIFICATE'}
         </button>
         {notice === 'locked' && (
-          <div role="status" className="rounded-2xl tf-plate tf-plate-sm border border-amber-500/40 bg-amber-500/10 px-5 py-4 text-center space-y-1.5">
+          <div role="status" className="rounded-2xl tf-plate tf-plate-sm border border-amber-500/40 bg-amber-500/10 px-5 py-4 lg:py-2.5 text-center space-y-1.5 lg:space-y-1">
             <p className="text-sm font-black tracking-widest text-amber-300">CERTIFICATES OPEN AFTER THE EVENT</p>
-            <p className="text-sm text-slate-300">
+            <p className="text-sm lg:text-xs text-slate-300">
               Participate in OPTIMUS '27 on Feb 5 – 6, 2027, then come back here after the fest to get your certificate.
             </p>
           </div>
         )}
         {notice === 'none' && (
-          <div role="status" className="rounded-2xl tf-plate tf-plate-sm border border-rose-500/40 bg-rose-500/10 px-5 py-4 text-center space-y-1.5">
-            <p className="text-sm font-black tracking-widest text-rose-300">{BACKEND_ENABLED ? "YOU DIDN'T ATTEND ANY EVENT" : 'NO ATTENDANCE FOUND'}</p>
-            <p className="text-sm text-slate-300">
-              Certificates are issued only for events where your QR was scanned. Contact the organisers if this looks wrong.
+          <div role="status" className="rounded-2xl tf-plate tf-plate-sm border border-rose-500/40 bg-rose-500/10 px-5 py-4 lg:py-2.5 text-center space-y-1.5 lg:space-y-1">
+            <p className="text-sm font-black tracking-widest text-rose-300">{BACKEND_ENABLED ? 'NO PASS FOUND' : 'NO ATTENDANCE FOUND'}</p>
+            <p className="text-sm lg:text-xs text-slate-300">
+              {BACKEND_ENABLED
+                ? 'This Optimus ID has no registered pass, so there are no certificates. Contact the organisers if this looks wrong.'
+                : 'Certificates are issued only for events where your QR was scanned. Contact the organisers if this looks wrong.'}
             </p>
           </div>
         )}
       </form>
+      )}
       </CertFrame>
     </section>
   );
@@ -5769,11 +6471,18 @@ function PassStatus({ data }: { data: MyPassData | null }) {
   );
 }
 
-// The scanner and admin panel are separate pages chosen when the site first loads, so switch with a reload.
-const openStaffPage = (hash: '#scan' | '#admin') => {
-  window.location.hash = hash;
-  window.location.reload();
-};
+
+// The Google "G" in its own colours, on a small white chamfered badge, for the sign-in key.
+const GoogleMark = () => (
+  <span className="g-badge" aria-hidden="true">
+    <svg viewBox="0 0 48 48" className="w-[18px] h-[18px]">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  </span>
+);
 
 function MyPassPage({ profile, onProfile, authUser, authReady }: {
   profile: Profile | null; onProfile: (p: Profile | null) => void;
@@ -5859,9 +6568,10 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
   return (
     <section className="min-h-[calc(100vh-5rem)] px-4 sm:px-6 lg:px-8 pt-8 pb-28 sm:py-14 max-w-5xl mx-auto">
 
-      <div className="text-center max-w-2xl mx-auto mt-8 mb-10 space-y-3">
-        {/* Label: wide display type between energon hazard stripes (same as "Fest passes") */}
-        <div className="inline-flex items-center gap-3 sm:gap-4">
+      <div className="mp-head relative text-center max-w-2xl mx-auto mt-8 mb-10 space-y-3">
+        {/* Label: wide display type between energon hazard stripes (same as "Fest passes"), on a dark plate so the
+            arena behind it (rings, lights) never runs through the letters */}
+        <div className="mp-plate inline-flex items-center gap-3 sm:gap-4">
           <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
           <span className="lead-label text-xs sm:text-sm">My pass</span>
           <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
@@ -5902,17 +6612,11 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
             <div className="rounded-2xl tf-plate tf-plate-sm border border-amber-500/30 bg-amber-500/5 p-4 space-y-3 text-left">
               <p className="text-[10px] font-mono font-bold tracking-widest text-amber-300">{staff.role === 'scanner' ? 'ATTENDANCE PORTAL ACCESS' : `STAFF TOOLS · ${staff.role.toUpperCase()}`}</p>
               <div className={`grid gap-3 ${staff.role === 'admin' ? 'sm:grid-cols-2' : ''}`}>
-                <button
-                  onClick={() => openStaffPage('#scan')}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-xs font-black tracking-widest"
-                >
+                <button onClick={() => openStaffPage('#scan')} className="tfb tfb-gold w-full px-4 py-3.5 text-xs tracking-[0.2em]">
                   <ScanLine className="w-4 h-4" /> {staff.role === 'scanner' ? 'OPEN ATTENDANCE PORTAL' : 'OPEN SCANNER'}
                 </button>
                 {staff.role === 'admin' && (
-                  <button
-                    onClick={() => openStaffPage('#admin')}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl border border-amber-500/50 text-amber-300 hover:bg-amber-500/10 text-xs font-black tracking-widest"
-                  >
+                  <button onClick={() => openStaffPage('#admin')} className="tfb tfb-blue w-full px-4 py-3.5 text-xs tracking-[0.2em]">
                     <Shield className="w-4 h-4" /> OPEN ADMIN PANEL
                   </button>
                 )}
@@ -5924,21 +6628,21 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
               <a
                 href={qr}
                 download={`${profile.id}-QR.png`}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-xs font-black tracking-widest"
+                className="tfb tfb-gold px-6 py-3.5 text-xs tracking-[0.2em]"
               >
                 <Download className="w-4 h-4" /> DOWNLOAD QR
               </a>
             )}
             <button
               onClick={() => { if (BACKEND_ENABLED) signOutUser(); else { signOutProfile(); onProfile(null); } }}
-              className="px-6 py-3 rounded-xl border border-slate-700 text-slate-300 hover:text-white text-xs font-mono font-bold tracking-widest"
+              className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em]"
             >
               SIGN OUT
             </button>
           </div>
         </div>
       ) : BACKEND_ENABLED ? (
-        <div className="max-w-xl mx-auto rounded-3xl tf-plate bg-slate-900/90 border border-slate-800 p-6 sm:p-8 space-y-5">
+        <div className="max-w-xl mx-auto rounded-3xl tf-plate bg-slate-950/90 border border-amber-400/30 p-6 sm:p-8 space-y-5">
           {!authReady ? (
             <p className="text-center text-sm font-mono text-slate-400">Checking your sign-in…</p>
           ) : !authUser ? (
@@ -5947,9 +6651,9 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
                 type="button"
                 onClick={googleSignIn}
                 disabled={busy}
-                className="w-full py-3.5 rounded-xl bg-white text-slate-900 text-xs font-black tracking-widest flex items-center justify-center gap-2 disabled:opacity-60"
+                className="tfb tfb-gold w-full py-3.5 text-xs tracking-[0.18em] gap-3 disabled:opacity-60"
               >
-                <span className="text-base leading-none font-black">G</span> {busy ? 'OPENING GOOGLE…' : 'SIGN IN WITH GOOGLE'}
+                <GoogleMark /> {busy ? 'OPENING GOOGLE…' : 'SIGN IN WITH GOOGLE'}
               </button>
               <label className="flex items-center justify-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
                 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="w-4 h-4 accent-amber-400" />
@@ -5995,10 +6699,10 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
           <button
             type="button"
             disabled
-            className="w-full py-3.5 rounded-xl bg-white/90 text-slate-500 text-xs font-black tracking-widest flex items-center justify-center gap-2 cursor-not-allowed"
+            className="tfb tfb-gold w-full py-3.5 text-xs tracking-[0.18em] gap-3 opacity-60 cursor-not-allowed"
             title="Google sign-in arrives with the backend"
           >
-            <span className="text-base leading-none">G</span> SIGN IN WITH GOOGLE · COMING SOON
+            <GoogleMark /> SIGN IN WITH GOOGLE · COMING SOON
           </button>
           <div className="flex items-center gap-3 text-[10px] font-mono tracking-widest text-slate-500">
             <span className="h-px flex-1 bg-slate-800" /> FOR NOW, ENTER YOUR DETAILS <span className="h-px flex-1 bg-slate-800" />
@@ -6045,7 +6749,7 @@ function MyPassPage({ profile, onProfile, authUser, authReady }: {
 // so React never re-renders while scrolling.
 
 // Drifting energon shards: short diagonal streaks with a slight colour split (like a fast camera pass).
-function EnergonShards({ className }: { className?: string }) {
+function EnergonShards({ className, density = 1 }: { className?: string; density?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current;
@@ -6054,9 +6758,15 @@ function EnergonShards({ className }: { className?: string }) {
     if (!g) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const lowTier = document.documentElement.classList.contains('tier-low');
-    const COUNT = lowTier ? 26 : 60;
+    const COUNT = Math.max(6, Math.round((lowTier ? 26 : 60) * density));
     const COLORS = ['250,204,21', '251,191,36', '34,211,238', '148,197,255'];
     let w = 0, h = 0, raf = 0, visible = false, last = performance.now();
+    // The streaks fade in (instead of popping on at full brightness) whenever they start up again: when the
+    // section first shows, when it scrolls back into view, and when the EXPLORE glide that held them ends.
+    const FADE_IN = 0.9;                          // seconds
+    let fade = reduce ? 1 : 0, held = false;
+    // Also wipes the last frame, so streaks left over from an earlier visit don't flash up during the glide back in.
+    const restartFade = () => { if (reduce) return; fade = 0; if (w && h) g.clearRect(0, 0, w, h); };
     type Shard = { x: number; y: number; len: number; speed: number; alpha: number; c: string; thick: number };
     const shards: Shard[] = [];
     const spawn = (s: Partial<Shard> = {}): Shard => ({
@@ -6066,12 +6776,14 @@ function EnergonShards({ className }: { className?: string }) {
       thick: Math.random() < 0.2 ? 2.2 : 1.2, ...s
     });
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, lowTier ? 1 : 1.5);
       // Hidden (0 × 0: built behind the hero page, or the page switched back to the hero): keep the last
       // real size and leave the shards alone. Otherwise they would all (re)spawn in the same corner and fly
       // along one diagonal — a single long streak across the headline.
       const nw = cv.clientWidth, nh = cv.clientHeight;
       if (!nw || !nh) return;
+      if (!w || !h) restartFade();                // first real size: the section has just appeared
+      // thin streaks: no need for more than ~1.6 million pixels, however big or dense the screen is
+      const dpr = Math.min(window.devicePixelRatio || 1, lowTier ? 1 : 1.5, Math.sqrt(1.6e6 / (nw * nh)));
       w = nw; h = nh;
       cv.width = Math.max(1, Math.round(w * dpr));
       cv.height = Math.max(1, Math.round(h * dpr));
@@ -6083,6 +6795,10 @@ function EnergonShards({ className }: { className?: string }) {
     const draw = (dt: number) => {
       if (!w || !h) return;
       g.clearRect(0, 0, w, h);
+      fade = Math.min(1, fade + dt / FADE_IN);
+      const k = fade * fade * (3 - 2 * fade);     // ease in and out
+      if (k <= 0) return;
+      g.globalAlpha = k;
       g.globalCompositeOperation = 'lighter';
       g.lineCap = 'round';
       for (const s of shards) {
@@ -6100,19 +6816,25 @@ function EnergonShards({ className }: { className?: string }) {
         g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(x2, y2); g.stroke();
       }
       g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1;
     };
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min((t - last) / 1000, 0.05);
       last = t;
+      // the streaks hold still while EXPLORE / the way back glides: that second's frame time goes to the page
+      if (tfDrive.on || sceneGate.glide) { held = true; return; }
+      if (held) { held = false; restartFade(); }  // the glide just ended: bring the streaks in gently
       draw(dt);
     };
     resize();
     draw(0);
     // Only animate while on screen.
     const io = new IntersectionObserver(([e]) => {
+      const wasVisible = visible;
       visible = e.isIntersecting;
       cancelAnimationFrame(raf);
+      if (visible && !wasVisible) restartFade();
       if (visible && !reduce) { last = performance.now(); raf = requestAnimationFrame(loop); }
     });
     io.observe(cv);
@@ -6121,6 +6843,73 @@ function EnergonShards({ className }: { className?: string }) {
     return () => { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); };
   }, []);
   return <canvas ref={ref} className={className} aria-hidden="true" />;
+}
+
+/* One continuous scene behind everything from the passes down to the FAQ: Cybertron at night. A navy sky with an
+   energon glow on the horizon, a faint hex grid, a distant city skyline and a few drifting energon streaks. It is
+   sticky (it stays put while the sections scroll over it), so the whole lower half of the site reads as one place
+   instead of a stack of black boxes; the sections themselves are see-through and keep only their own soft accents. */
+const SKYLINE = (() => {
+  // Deterministic, so the skyline is the same on every visit and on every device.
+  let seed = 27;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const layer = (minH: number, maxH: number, minW: number, maxW: number, windows: number) => {
+    let x = -20, d = 'M-20 300';
+    const lights: { x: number; y: number; c: number }[] = [];
+    while (x < 1620) {
+      const w = minW + rnd() * (maxW - minW);
+      const h = minH + rnd() * (maxH - minH);
+      const top = 300 - h;
+      const kind = rnd();
+      // flat roof, a chamfered (Cybertron-cut) roof, or a spire
+      if (kind < 0.45) d += ` L${x.toFixed(1)} ${top.toFixed(1)} L${(x + w).toFixed(1)} ${top.toFixed(1)}`;
+      else if (kind < 0.8) {
+        const c = Math.min(w * 0.35, 14);
+        d += ` L${x.toFixed(1)} ${(top + c).toFixed(1)} L${(x + c).toFixed(1)} ${top.toFixed(1)} L${(x + w - c).toFixed(1)} ${top.toFixed(1)} L${(x + w).toFixed(1)} ${(top + c).toFixed(1)}`;
+      } else {
+        const mid = x + w / 2, sp = 18 + rnd() * 34;
+        d += ` L${x.toFixed(1)} ${top.toFixed(1)} L${(mid - 2).toFixed(1)} ${top.toFixed(1)} L${mid.toFixed(1)} ${(top - sp).toFixed(1)} L${(mid + 2).toFixed(1)} ${top.toFixed(1)} L${(x + w).toFixed(1)} ${top.toFixed(1)}`;
+      }
+      d += ` L${(x + w).toFixed(1)} 300`;
+      for (let i = 0; i < windows; i++) {
+        if (rnd() < 0.55) lights.push({ x: x + 3 + rnd() * Math.max(1, w - 6), y: top + 8 + rnd() * Math.max(1, h - 16), c: rnd() < 0.7 ? 0 : 1 });
+      }
+      x += w + rnd() * 6;
+    }
+    return { d: d + ' L1620 300 Z', lights };
+  };
+  return { far: layer(60, 190, 26, 70, 2), near: layer(30, 120, 40, 110, 3) };
+})();
+
+function CybertronWorld() {
+  const lowTier = typeof document !== 'undefined' && document.documentElement.classList.contains('tier-low');
+  return (
+    <div className="cyb-world-bg" aria-hidden="true">
+      <div className="cyb-sky absolute inset-0" />
+      <div className="cyb-hex absolute inset-0" />
+      {!lowTier && <EnergonShards className="cyb-shards absolute inset-0 w-full h-full" density={0.45} />}
+      <svg className="cyb-skyline absolute inset-x-0 bottom-0 w-full" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice">
+        <defs>
+          <linearGradient id="cybFar" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#14223f" /><stop offset="1" stopColor="#0b1428" />
+          </linearGradient>
+          <linearGradient id="cybNear" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#0b1324" /><stop offset="1" stopColor="#05080f" />
+          </linearGradient>
+        </defs>
+        <path d={SKYLINE.far.d} fill="url(#cybFar)" opacity=".85" />
+        {SKYLINE.far.lights.map((l, i) => (
+          <rect key={`f${i}`} x={l.x} y={l.y} width="2.2" height="3" fill={l.c ? '#67e8f9' : '#fbbf24'} opacity=".35" />
+        ))}
+        <path d={SKYLINE.near.d} fill="url(#cybNear)" />
+        {SKYLINE.near.lights.map((l, i) => (
+          <rect key={`n${i}`} x={l.x} y={l.y} width="2.6" height="3.4" fill={l.c ? '#67e8f9' : '#fde68a'} opacity=".55" />
+        ))}
+      </svg>
+      <div className="cyb-haze absolute inset-x-0 bottom-0" />
+      <div className="cyb-vignette absolute inset-0" />
+    </div>
+  );
 }
 
 function TechnoFestSection({ full = false }: { full?: boolean }) {
@@ -6349,12 +7138,8 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
       <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-20 sm:pb-24">
         <div className="text-center mb-12 sm:mb-14 space-y-3">
-          <div className="inline-flex items-center gap-3 sm:gap-4">
-            <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-            <span className="lead-label text-xs sm:text-sm">The command council</span>
-            <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-          </div>
-          <h2 id="guests-title" className="text-3xl sm:text-5xl font-black tracking-tight uppercase">Chief Guests</h2>
+          <SectionLabel n="05">Guests</SectionLabel>
+          <h2 id="guests-title" className="sec-title">Chief guests</h2>
         </div>
 
         <div className={`guest-rail ${edge.l ? 'g-more-l' : ''} ${edge.r ? 'g-more-r' : ''}`}>
@@ -6385,7 +7170,7 @@ function GuestsSection({ guests }: { guests: Guest[] }) {
 function SponsorPlate({ s }: { s: Sponsor }) {
   const body = (
     <>
-      <span className="sp-plate">
+      <span className={`sp-plate ${s.dark ? 'sp-plate-dark' : ''}`}>
         {s.logo ? <img src={s.logo} alt={s.name} loading="lazy" decoding="async" /> : <span className="sp-plate-name">{s.name}</span>}
       </span>
       <span className="sp-cap">{s.name}</span>
@@ -6397,51 +7182,53 @@ function SponsorPlate({ s }: { s: Sponsor }) {
 }
 function SponsorsSection({ sponsors }: { sponsors: Sponsor[] }) {
   const order = (t: string) => { const i = SPONSOR_TIERS.findIndex((x) => x.toLowerCase() === t.toLowerCase()); return i < 0 ? 99 : i; };
+  // The fest's presenters are always listed first; the sponsors an admin adds in the panel follow.
+  const presenters: Sponsor[] = [
+    { id: 'p-acmw', name: 'ACM-W', tier: 'Presented By', logo: BASE + 'assets/acmw.png', url: '' },
+    { id: 'p-nexora', name: 'NEXORA', tier: 'Co-Presented By', logo: BASE + 'assets/nexora.png', url: '', dark: true }   // its logo is made for dark navy
+  ];
+  const all = [...presenters, ...sponsors.filter((x) => !presenters.some((p) => p.name.toLowerCase() === x.name.trim().toLowerCase()))];
   const tiers: { tier: string; items: Sponsor[] }[] = [];
-  sponsors.forEach((s) => {
+  all.forEach((s) => {
     const g = tiers.find((x) => x.tier.toLowerCase() === s.tier.toLowerCase());
     if (g) g.items.push(s); else tiers.push({ tier: s.tier, items: [s] });
   });
   tiers.sort((a, b) => order(a.tier) - order(b.tier));
-  const convoy = sponsors.filter((s) => s.logo);
+  const convoy = all.filter((s) => s.logo);
   return (
     <section id="sponsors" aria-labelledby="sponsors-title" className="sponsors-sec relative scroll-mt-20 overflow-hidden">
       <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
-        <div className="pv-glyphs absolute inset-0 opacity-[0.05]" />
+        {/* the same honeycomb as the chief guests above it */}
+        <div className="tf-hex absolute inset-0 opacity-[0.05]" />
         <div className="sponsors-glow absolute inset-0" />
       </div>
       <div className="pv-conduit absolute left-1/2 top-0 h-16 sm:h-20" aria-hidden="true"><i /><i /></div>
       <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-16">
         <div className="text-center mb-12 sm:mb-14 space-y-3">
-          <div className="inline-flex items-center gap-3 sm:gap-4">
-            <span className="pass-hatch" style={{ ['--c' as string]: '#22d3ee' }} aria-hidden="true" />
-            <span className="lead-label faq-label text-xs sm:text-sm">The alliance</span>
-            <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#22d3ee' }} aria-hidden="true" />
-          </div>
-          <h2 id="sponsors-title" className="text-3xl sm:text-5xl font-black tracking-tight uppercase">Sponsors &amp; Partners</h2>
+          <SectionLabel n="06">Partners</SectionLabel>
+          <h2 id="sponsors-title" className="sec-title">Sponsors &amp; partners</h2>
         </div>
 
-        {tiers.length ? (
-          <div className="sp-tiers">
-            {tiers.map((t, i) => (
-              <div key={t.tier} className="sp-tier">
-                <div className="sp-tier-head">
-                  <span className="sp-tier-num">/{String(i + 1).padStart(2, '0')}</span>
-                  <h3 className="sp-tier-name">{t.tier}</h3>
-                </div>
-                <div className={`sp-grid ${i === 0 ? 'sp-grid-lead' : ''}`}>
-                  {t.items.map((s) => <SponsorPlate key={s.id} s={s} />)}
-                </div>
+        {/* one compact card per tier: its name and number on top, its logos inside; centred and wrapping */}
+        <div className="sp-cards">
+          {tiers.map((t, i) => (
+            <div key={t.tier} className={`sp-card ${t.items.length > 1 ? 'sp-card-multi' : ''}`}>
+              <span className="sp-card-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <h3 className="sp-card-tier">{t.tier}</h3>
+              <div className="sp-card-logos">
+                {t.items.map((s) => <SponsorPlate key={s.id} s={s} />)}
               </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid sm:grid-cols-3 gap-4">
+            </div>
+          ))}
+        </div>
+        {/* until an admin adds sponsors, small open slots invite them */}
+        {!sponsors.length && (
+          <div className="sp-cards mt-5">
             {['Title Sponsor', 'Associate Sponsor', 'Technical Partner'].map((t) => (
-              <div key={t} className="sp-open">
-                <HudLabel>{t}</HudLabel>
-                <span className="hud-title text-3xl text-slate-300 mt-3 block">Slot open</span>
-                <span className="mt-2 block text-sm text-slate-400">Partner with OPTIMUS '27 and put your brand in front of the region's builders.</span>
+              <div key={t} className="sp-card sp-card-open">
+                <h3 className="sp-card-tier">{t}</h3>
+                <span className="sp-slot block mt-2 text-center font-black uppercase tracking-wide text-slate-300" style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '70%', fontSize: '1.25rem' }}>Slot open</span>
+                <span className="mt-1.5 block text-center text-[11px] text-slate-400">Partner with OPTIMUS '27</span>
               </div>
             ))}
           </div>
@@ -6526,6 +7313,242 @@ function SiteScrollbar({ hold }: { hold: boolean }) {
   );
 }
 
+/* ============================ FOOD & STAY ============================ */
+// One page for staying over and eating: first the accommodation survey for the night of Feb 5 (Optimus ID + name,
+// checked by the server like certificates; the answer can be changed), then the hackathon food token. One backdrop across
+// the page: a base-camp blueprint grid with energon cubes over it. On laptops everything fits on one screen.
+const STAY_ROOMS = [{ id: 'men', label: "Men's room" }, { id: 'women', label: "Women's room" }] as const;
+const HACK_MEALS = [
+  { meal: 'Lunch', when: 'Feb 5', time: '1:00 PM' },
+  { meal: 'Dinner', when: 'Feb 5', time: '8:00 PM' },
+  { meal: 'Breakfast', when: 'Feb 6', time: '7:00 AM' }
+];
+
+function FoodStayBackdrop() {
+  useEffect(() => {
+    sceneGate.page = true;
+    return () => { sceneGate.page = false; };
+  }, []);
+  return (
+    <div className="fs-bg fixed inset-0 -z-10 pointer-events-none overflow-hidden" aria-hidden="true">
+      <div className="fs-blueprint absolute inset-0" />
+      <div className="fs-cubes absolute inset-0" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_85%_75%_at_50%_45%,transparent_45%,rgba(3,5,11,.8)_100%)]" />
+    </div>
+  );
+}
+
+function FoodStayPage({ profile }: { profile: Profile | null }) {
+  const [oid, setOid] = useState(profile?.id ?? '');
+  const [name, setName] = useState(profile?.name ?? '');
+  const [need, setNeed] = useState<boolean | null>(null);
+  const [room, setRoom] = useState<'men' | 'women' | null>(null);
+  const [busy, setBusy] = useState<'' | 'check' | 'send'>('');
+  const [err, setErr] = useState('');
+  const [info, setInfo] = useState('');
+  const [saved, setSaved] = useState<StayStatus | null>(null);
+  const [editing, setEditing] = useState(true);
+  // food survey (counting only): uses the same Optimus ID and name as the accommodation survey
+  const [foodNeed, setFoodNeed] = useState<boolean | null>(null);
+  const [foodSaved, setFoodSaved] = useState<FoodStatus | null>(null);
+  const [foodEditing, setFoodEditing] = useState(true);
+  const [foodBusy, setFoodBusy] = useState(false);
+  const [foodErr, setFoodErr] = useState('');
+  const showFood = (r: FoodStatus) => {
+    setFoodSaved(r);
+    if (r.answer) { setFoodNeed(r.answer.need); setFoodEditing(false); }
+  };
+  const sendFood = async () => {
+    const bad = (checkWho() ? 'Enter your Optimus ID and name in the accommodation survey first.' : '')
+      || (foodNeed === null ? 'Say whether you need food.' : '');
+    setFoodErr(bad);
+    if (bad) return;
+    setFoodBusy(true);
+    try { showFood(await submitFoodSurvey(who().id, who().nm, !!foodNeed)); }
+    catch (e) { setFoodErr(backendError(e)); } finally { setFoodBusy(false); }
+  };
+
+  const who = () => ({ id: oid.trim().toUpperCase(), nm: name.trim().replace(/\s+/g, ' ').toUpperCase() });
+  const checkWho = () => {
+    const { id, nm } = who();
+    if (!/^OPT27-\d{4,5}$/.test(id)) return 'Enter your Optimus ID (for example OPT27-4821).';
+    if (!nm) return 'Enter your full name in capital letters, exactly as registered.';
+    return '';
+  };
+  const show = (r: StayStatus) => {
+    setSaved(r);
+    if (r.answer) { setNeed(r.answer.need); setRoom(r.answer.room); setEditing(false); }
+  };
+  const lookUp = async () => {
+    const bad = checkWho();
+    setErr(bad); setInfo('');
+    if (bad) return;
+    setBusy('check');
+    try {
+      const [r, f] = await Promise.all([stayAnswer(who().id, who().nm), foodAnswer(who().id, who().nm)]);
+      if (f.answer) showFood(f);
+      if (r.answer) show(r); else setInfo('No accommodation answer saved for this Optimus ID yet. Answer the question below.');
+    } catch (e) { setErr(backendError(e)); } finally { setBusy(''); }
+  };
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setInfo('');
+    const bad = checkWho()
+      || (need === null ? 'Say whether you need accommodation.' : '')
+      || (need && !room ? "Pick a men's or women's room." : '');
+    setErr(bad);
+    if (bad) return;
+    setBusy('send');
+    try { show(await submitStaySurvey(who().id, who().nm, !!need, need ? ['feb5'] : [], need ? room : null)); }
+    catch (e2) { setErr(backendError(e2)); } finally { setBusy(''); }
+  };
+
+  return (
+    <section className="fs-page relative min-h-[calc(100vh-5rem)] lg:min-h-[calc(100dvh-5rem)] lg:justify-center px-4 sm:px-6 lg:px-8 pt-10 pb-28 sm:pt-12 lg:pt-3 lg:pb-3 flex flex-col">
+      <FoodStayBackdrop />
+      <div className="relative w-full max-w-6xl mx-auto flex flex-col">
+        <div className="text-center max-w-3xl mx-auto mb-8 lg:mb-4 space-y-2 lg:space-y-1.5">
+          <SectionLabel>Food &amp; stay</SectionLabel>
+          <h1 className="sec-title">Refuel &amp; recharge</h1>
+          <p className="fs-sub text-slate-300 text-sm">Base camp for the night and energon for the hackathon: tell us if you need a room, then see how food works.</p>
+        </div>
+
+        <div className="grid lg:grid-cols-2 gap-5 lg:gap-6 items-stretch">
+          {/* 01 · Accommodation survey (left) */}
+          <div className="fs-card fs-stay">
+            <div className="fs-card-in">
+              <div className="flex items-center gap-3">
+                <span className="fs-step">01</span>
+                <span className="fs-kicker"><BedDouble className="w-4 h-4" aria-hidden="true" /> Base camp</span>
+                <span className="flex-1 h-px bg-gradient-to-r from-cyan-400/50 to-transparent" />
+              </div>
+              <h2 className="fs-h">Accommodation survey</h2>
+              <p className="mt-2 lg:mt-1 text-[13px] text-slate-300 leading-relaxed lg:leading-snug">Coming from outside Coimbatore? Rooms are for one night only, Feb 5, between the fest days. The organisers contact everyone who needs one with the details.</p>
+
+              {!editing && saved?.answer ? (
+                <div className="mt-5 fs-done" role="status">
+                  <p className="text-[10px] font-mono font-bold tracking-[0.3em] text-emerald-400">ANSWER SAVED</p>
+                  <p className="mt-1 text-lg font-black tracking-wide text-white">{saved.name}</p>
+                  <p className="text-xs font-mono text-amber-300">{saved.optimus_id}</p>
+                  <p className="mt-3 text-sm text-slate-200">
+                    {saved.answer.need
+                      ? <>Needs a room for the night of <b className="text-white">Feb 5</b> · <b className="text-white">{saved.answer.room === 'women' ? "Women's" : "Men's"} room</b></>
+                      : <>Does not need accommodation.</>}
+                  </p>
+                  <button type="button" onClick={() => setEditing(true)} className="tfb tfb-blue mt-4 px-5 py-3 text-xs tracking-[0.2em]">CHANGE ANSWER</button>
+                </div>
+              ) : (
+                <form onSubmit={send} noValidate className="mt-4 lg:mt-3 space-y-4 lg:space-y-3 flex-1 flex flex-col">
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="fs-id" className="fs-lbl">OPTIMUS ID</label>
+                      <input id="fs-id" value={oid} onChange={(e) => setOid(e.target.value.toUpperCase())} placeholder="OPT27-4821" autoComplete="off" maxLength={11} className="fs-input font-mono" />
+                    </div>
+                    <div>
+                      <label htmlFor="fs-name" className="fs-lbl">FULL NAME (CAPITALS)</label>
+                      <input id="fs-name" value={name} onChange={(e) => setName(e.target.value.toUpperCase())} placeholder="AS REGISTERED" autoComplete="name" maxLength={60} className="fs-input" />
+                    </div>
+                  </div>
+                  <fieldset>
+                    <legend className="fs-lbl">DO YOU NEED ACCOMMODATION ON THE NIGHT OF FEB 5?</legend>
+                    <div className="grid grid-cols-2 gap-3">
+                      {([true, false] as const).map((v) => (
+                        <button key={String(v)} type="button" aria-pressed={need === v} onClick={() => setNeed(v)} className={`fs-choice fs-choice-lg ${need === v ? 'is-on' : ''}`}>
+                          {v ? 'YES, I NEED A ROOM' : 'NO, NOT NEEDED'}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  {need && (
+                    <>
+                      <fieldset>
+                        <legend className="fs-lbl">ROOM</legend>
+                        <div className="grid grid-cols-2 gap-3">
+                          {STAY_ROOMS.map((r) => (
+                            <button key={r.id} type="button" aria-pressed={room === r.id} onClick={() => setRoom(r.id)} className={`fs-choice ${room === r.id ? 'is-on' : ''}`}>{r.label.toUpperCase()}</button>
+                          ))}
+                        </div>
+                      </fieldset>
+                    </>
+                  )}
+                  {err && <p role="alert" className="text-sm text-rose-300">{err}</p>}
+                  {info && <p role="status" className="text-sm text-cyan-200">{info}</p>}
+                  <div className="!mt-auto flex flex-wrap items-center gap-x-5 gap-y-3 pt-4">
+                    <button type="submit" disabled={!!busy} className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em] disabled:opacity-60">
+                      {busy === 'send' ? 'SAVING…' : saved?.answer ? 'SAVE CHANGES' : 'SEND ANSWER'}
+                    </button>
+                    <button type="button" onClick={lookUp} disabled={!!busy} className="text-xs font-mono font-bold tracking-widest text-cyan-300 hover:text-white underline-offset-4 hover:underline disabled:opacity-60">
+                      {busy === 'check' ? 'CHECKING…' : 'ANSWERED ALREADY? SEE MY ANSWER'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+
+          {/* 02 · Food for the hackathon (right, the same size) */}
+          <div className="fs-card fs-food">
+            <div className="fs-card-in">
+              <div className="flex items-center gap-3">
+                <span className="fs-step">02</span>
+                <span className="fs-kicker"><UtensilsCrossed className="w-4 h-4" aria-hidden="true" /> Energon depot</span>
+                <span className="flex-1 h-px bg-gradient-to-r from-amber-400/50 to-transparent" />
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="fs-h">Food</h2>
+                <span className="fs-only">HACKATHON ONLY</span>
+              </div>
+              <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
+                <div className="flex flex-col">
+                  <span className="fs-price">₹100</span>
+                  <span className="mt-1 text-[11px] font-mono tracking-widest text-amber-200/80">FOOD TOKENS · PAID AT THE HACKATHON VENUE</span>
+                </div>
+              </div>
+              {/* the three meals in one row */}
+              <ul className="fs-meal-row mt-4">
+                {HACK_MEALS.map((m) => (
+                  <li key={m.meal}>
+                    <span className="fs-meal">{m.meal}</span>
+                    <span className="text-[11px] font-mono text-slate-400">{m.when} · <b className="text-amber-300">{m.time}</b></span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-[13px] text-slate-300 leading-snug"><b className="text-white">How it works:</b> pay ₹100 at the hackathon venue, collect your food tokens, show one at each meal.</p>
+
+              {/* Food survey: only to count how many members need food */}
+              <div className="fs-poll mt-auto">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="fs-lbl !mb-0">FOOD SURVEY</p>
+                  <span className="fs-count-tag">FOR COUNTING MEMBERS</span>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-400 leading-snug">This only counts how many members need food, so enough is arranged. You still pay ₹100 at the hackathon venue.</p>
+                {!foodEditing && foodSaved?.answer ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" role="status">
+                    <p className="text-sm text-slate-200"><span className="text-emerald-400 font-bold">✓ Counted:</span> {foodSaved.answer.need ? 'you need food (lunch, dinner, breakfast).' : 'you do not need food.'}</p>
+                    <button type="button" onClick={() => setFoodEditing(true)} className="tfb tfb-blue px-4 py-2 text-[11px] tracking-[0.2em]">CHANGE</button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2">
+                      {([true, false] as const).map((v) => (
+                        <button key={String(v)} type="button" aria-pressed={foodNeed === v} onClick={() => setFoodNeed(v)} className={`fs-choice fs-choice-gold ${foodNeed === v ? 'is-on' : ''}`}>
+                          {v ? 'YES, I NEED FOOD' : 'NO'}
+                        </button>
+                      ))}
+                      <button type="button" onClick={sendFood} disabled={foodBusy} className="tfb tfb-gold px-4 text-[11px] tracking-[0.2em] disabled:opacity-60">{foodBusy ? 'SAVING…' : 'SEND'}</button>
+                    </div>
+                    {foodErr && <p role="alert" className="mt-2 text-xs text-rose-300">{foodErr}</p>}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ============================ TIMELINE ============================ */
 // Two timelines: the key dates (registration, then what runs on each day) and the hour-by-hour schedule, with
 // the event days and the 24-hour hackathon on two tabs. Each has a big sticky title on the left and a rail on the
@@ -6572,6 +7595,18 @@ const HACKATHON_SCHEDULE: TlItem[] = [
   { when: '11:00 AM', title: 'Closing ceremony' }
 ];
 
+// Every section opens the same way: its number and name in gold between hazard stripes, then the title in the
+// fest's condensed gold type (.sec-title). One heading system across the page, like a printed programme.
+function SectionLabel({ n, children }: { n?: string; children: React.ReactNode }) {
+  return (
+    <div className="inline-flex items-center gap-3 sm:gap-4">
+      <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
+      <span className="lead-label text-xs sm:text-sm">{n && <span className="sec-n">{n}</span>}{children}</span>
+      <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
+    </div>
+  );
+}
+
 // One rail. The fill and the lit nodes follow the scroll position directly (no React state per frame).
 function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }) {
   const railRef = useRef<HTMLOListElement>(null);
@@ -6581,6 +7616,7 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
     let raf = 0;
     const update = () => {
       raf = 0;
+      if (page2.restHidden) return;   // hidden (hero page, or a switch gliding): measuring it would lay it all out
       const line = window.innerHeight * 0.62;   // a node lights once it passes this line
       const r = rail.getBoundingClientRect();
       const nodes = rail.querySelectorAll<HTMLElement>('.tl-node');
@@ -6620,6 +7656,7 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
             )}
             {it.groups && (
               <HudBox className="mt-4" inner="px-4 sm:px-5 py-1">
+                <div className="tl-groups" style={{ ['--n' as string]: it.groups.length } as React.CSSProperties}>
                 {it.groups.map((g) => (
                   <div key={g.label} className="tl-row">
                     <HudLabel>{g.label}</HudLabel>
@@ -6631,6 +7668,7 @@ function TimelineRail({ items, compact }: { items: TlItem[]; compact?: boolean }
                     </div>
                   </div>
                 ))}
+                </div>
               </HudBox>
             )}
           </div>
@@ -6645,11 +7683,7 @@ function TimelineSection() {
   const head = (n: string, label: string, title: React.ReactNode, sub: React.ReactNode) => (
     <div className="tl-head">
       {/* same label as FEST PASSES / CHOOSE YOUR LEADER: gold hazard hatches either side */}
-      <div className="inline-flex items-center gap-3 sm:gap-4" data-step={n}>
-        <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-        <span className="lead-label text-xs sm:text-sm">{label}</span>
-        <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-      </div>
+      <SectionLabel n={n}>{label}</SectionLabel>
       <h2 className="tl-big">{title}</h2>
       <div className="tl-sub">{sub}</div>
     </div>
@@ -6658,11 +7692,11 @@ function TimelineSection() {
     <section id="timeline" aria-label="Timeline" className="tl-sec relative scroll-mt-24">
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pt-16 sm:pt-24">
         <div className="tl-block">
-          {head('01', 'Timeline', <>KEY<br />DATES</>, <p>From registration to the two fest days, Feb 5 – 6, 2027. All times are in Indian Standard Time.</p>)}
+          {head('03', 'Timeline', <>KEY<br />DATES</>, <p>From registration to the two fest days, Feb 5 – 6, 2027. All times are in Indian Standard Time.</p>)}
           <TimelineRail items={KEY_DATES} />
         </div>
         <div className="tl-block pb-20 sm:pb-28">
-          {head('02', 'Schedule', <>{tab === 'events' ? 'EVENT' : 'HACKATHON'}<br />SCHEDULE</>, (
+          {head('04', 'Schedule', <>{tab === 'events' ? 'EVENT' : 'HACKATHON'}<br />SCHEDULE</>, (
             <>
               <div className="tl-tabs" role="tablist" aria-label="Schedule">
                 {([['events', 'Event days'], ['hackathon', 'Hackathon']] as const).map(([k, label]) => (
@@ -6675,6 +7709,238 @@ function TimelineSection() {
             </>
           ))}
           <TimelineRail key={tab} items={tab === 'events' ? EVENT_DAY_SCHEDULE : HACKATHON_SCHEDULE} compact />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// The tape's facts, read from the site's own data so they stay in step with the rest of the page.
+function FactTape({ latest }: { latest?: string }) {
+  const events = HEROES.reduce((n, h) => n + h.events.length, 0);
+  const facts = [
+    ...(latest ? [latest] : []),
+    'Feb 5 – 6, 2027',
+    '₹1,00,000+ prize pool',
+    '24-hour hackathon',
+    'Internships for hackathon winners',
+    `${HEROES.length} arenas`,
+    `${events} events`,
+    'KPRIET, Coimbatore',
+    'Get your Optimus ID on My Pass'
+  ];
+  // two copies side by side: the run slides by exactly one copy and loops without a seam
+  const run = [...facts, ...facts];
+  return (
+    <div className="tape-wrap">
+      <div className="tape" role="marquee" aria-label={facts.join('. ')}>
+        <div className="tape-run" aria-hidden="true">
+          {run.map((f, i) => <span key={i}>{f}</span>)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// How to join, in four steps, with the two ways in beside them.
+function JoinSteps({ onRegister, onMyPass }: { onRegister: () => void; onMyPass: () => void }) {
+  const steps = [
+    { t: 'Get your Optimus ID', d: 'Open My Pass, sign in with Google and fill in your name, college and mobile number.' },
+    { t: 'Pick your pass', d: 'One-Day, Two-Day, Exclusive or Hackathon, then choose the events you will attend.' },
+    { t: 'Hackathon? Add your team', d: 'Teams of 3 or 4. The leader registers and adds each teammate by Optimus ID and name.' },
+    { t: 'Show your QR', d: 'One QR on My Pass for the gate and every event you booked. A screenshot works too.' }
+  ];
+  return (
+    <section id="join" aria-labelledby="join-title" className="tl-sec relative scroll-mt-24">
+      <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-14 items-start">
+        <div className="sec-col">
+          <SectionLabel n="03">How to join</SectionLabel>
+          <h2 id="join-title" className="sec-title">Register in<br />four steps</h2>
+          <p className="mt-4 text-slate-300 text-sm sm:text-base max-w-md">
+            Registration happens on this site. Every participant needs their own Optimus ID first, including each hackathon teammate.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <button type="button" onClick={onRegister} className="tfb tfb-gold px-6 py-3.5 text-xs tracking-[0.2em]">Register now</button>
+            <button type="button" onClick={onMyPass} className="tfb tfb-blue px-6 py-3.5 text-xs tracking-[0.2em]">My pass</button>
+          </div>
+        </div>
+        <ol>
+          {steps.map((st, i) => (
+            <li key={st.t} className="join-step">
+              <span className="join-n" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <div>
+                <h3 className="join-t">{st.t}</h3>
+                <p className="join-d">{st.d}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+// Gallery: the photos uploaded in the admin panel (Gallery tab), in its order, as chamfered frames with a gold edge.
+// The first photo is the feature. Opening one shows its large version in a viewer (arrows / Escape / swipe).
+// Nothing renders until the list has loaded and holds at least one photo.
+function GallerySection() {
+  const [items, setItems] = useState<GalleryItem[]>([]);
+  const [open, setOpen] = useState<number | null>(null);
+  useEffect(() => {
+    if (!BACKEND_ENABLED) return;
+    let stop = false;
+    // after the page has settled: the grid's previews never compete with the first paint
+    const go = () => fetchGallery().then((r) => { if (!stop) setItems(Array.isArray(r) ? r : []); }, () => {});
+    const id = window.setTimeout(go, 1200);
+    return () => { stop = true; clearTimeout(id); };
+  }, []);
+  if (!items.length) return null;
+  // A few photos sit in a centred row; from four on they run in a strip that scrolls rightward, round and round.
+  const moving = items.length >= 4;
+  const frame = (g: GalleryItem, i: number, copy = false) => (
+    <li key={(copy ? 'c-' : '') + g.id} className="gal-item" aria-hidden={copy || undefined}>
+      <button type="button" className="gal-frame group" tabIndex={copy ? -1 : undefined} onClick={() => setOpen(i)} aria-label={`Open photo ${i + 1}${g.caption ? `: ${g.caption}` : ''}`}>
+        <img src={g.thumb} alt={g.caption || `OPTIMUS photo ${i + 1}`} loading="lazy" decoding="async" />
+        {(g.caption || g.tag) && (
+          <span className="gal-cap">
+            {g.tag && <span className="gal-tag">{g.tag}</span>}
+            {g.caption && <span className="gal-text">{g.caption}</span>}
+          </span>
+        )}
+      </button>
+    </li>
+  );
+  return (
+    <section id="gallery" aria-labelledby="gallery-title" className="gal-sec relative scroll-mt-24 pb-16 sm:pb-24">
+      <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-16 sm:pt-24">
+        <div className="text-center mb-10 sm:mb-12 space-y-3">
+          <SectionLabel>Gallery</SectionLabel>
+          <h2 id="gallery-title" className="sec-title">Moments from the arena</h2>
+          <p className="text-slate-300 text-sm sm:text-base">Frames from OPTIMUS, straight from the floor. Open a photo to see it full size.</p>
+        </div>
+      </div>
+      {moving ? (
+        <div className="gal-strip">
+          {/* two copies side by side: the track slides one copy's width and loops without a seam */}
+          <ul className="gal-track" style={{ ['--dur' as string]: `${Math.max(24, items.length * 6)}s` } as React.CSSProperties}>
+            {items.map((g, i) => frame(g, i))}
+            {items.map((g, i) => frame(g, i, true))}
+          </ul>
+        </div>
+      ) : (
+        <ul className="gal-row px-4">{items.map((g, i) => frame(g, i))}</ul>
+      )}
+      {open !== null && <GalleryViewer items={items} start={open} onClose={() => setOpen(null)} />}
+    </section>
+  );
+}
+
+// Full-size viewer: the preview at once, the large version as soon as it arrives (cached for the visit).
+const galleryCache = new Map<string, string>();
+function GalleryViewer({ items, start, onClose }: { items: GalleryItem[]; start: number; onClose: () => void }) {
+  const [i, setI] = useState(start);
+  const [, bump] = useState(0);
+  const it = items[i];
+  const go = (d: number) => setI((n) => (n + d + items.length) % items.length);
+  useEffect(() => {
+    lockUserScroll('viewer', true);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowRight') go(1);
+      else if (e.key === 'ArrowLeft') go(-1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => { lockUserScroll('viewer', false); window.removeEventListener('keydown', onKey); };
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (galleryCache.has(it.id)) return;
+    let stop = false;
+    fetchGalleryPhoto(it.id).then((src) => { if (src) { galleryCache.set(it.id, src); if (!stop) bump((n) => n + 1); } }, () => {});
+    return () => { stop = true; };
+  }, [it.id]);
+  const touch = useRef<number | null>(null);
+  return (
+    createPortal(<div className="gal-view" role="dialog" aria-modal="true" aria-label="Photo viewer" onClick={onClose}
+      onTouchStart={(e) => { touch.current = e.touches[0]?.clientX ?? null; }}
+      onTouchEnd={(e) => { const x0 = touch.current; touch.current = null; const x1 = e.changedTouches[0]?.clientX; if (x0 != null && x1 != null && Math.abs(x1 - x0) > 50) go(x1 < x0 ? 1 : -1); }}>
+      <figure className="gal-view-frame" onClick={(e) => e.stopPropagation()}>
+        <img src={galleryCache.get(it.id) ?? it.thumb} alt={it.caption || `OPTIMUS photo ${i + 1}`} />
+        <figcaption className="gal-view-cap">
+          <span className="min-w-0">
+            {it.tag && <span className="gal-tag">{it.tag}</span>}
+            {it.caption && <span className="gal-text">{it.caption}</span>}
+          </span>
+          <span className="gal-count">{String(i + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}</span>
+        </figcaption>
+      </figure>
+      {items.length > 1 && <>
+        <button type="button" className="gal-nav gal-prev" aria-label="Previous photo" onClick={(e) => { e.stopPropagation(); go(-1); }}><ChevronLeft className="w-6 h-6" /></button>
+        <button type="button" className="gal-nav gal-next" aria-label="Next photo" onClick={(e) => { e.stopPropagation(); go(1); }}><ChevronRight className="w-6 h-6" /></button>
+      </>}
+      <button type="button" className="gal-close" aria-label="Close" onClick={onClose}><X className="w-5 h-5" /></button>
+    </div>, document.body)
+  );
+}
+
+// Contact the organisers, as an Autobot command dossier: the overall coordinators (set by the super admin in the admin
+// panel, Events tab) as cards with a call key, then the venue. Home page only.
+function ContactPerson({ c, fallbackRole, accent }: { c: Contact | null; fallbackRole: string; accent: 'gold' | 'cyan' }) {
+  return (
+    <div className={`dos-card dos-${accent}`}>
+      <div className="min-w-0">
+        <p className="dos-name">{c ? c.name : 'To be announced'}</p>
+        <p className="dos-role">{c ? (c.role || fallbackRole) : fallbackRole}</p>
+      </div>
+      {c?.phone && (
+        <a href={telHref(c.phone)} className="dos-call" aria-label={`Call ${c.name}, ${c.phone}`}>
+          <Phone className="w-3.5 h-3.5" /> {c.phone}
+        </a>
+      )}
+    </div>
+  );
+}
+
+function ContactSection() {
+  const groups = [
+    { title: 'Faculty coordinators', people: OVERALL.faculty, size: OVERALL_FACULTY, role: 'Faculty coordinator', accent: 'cyan' as const },
+    { title: 'Student coordinators', people: OVERALL.students, size: OVERALL_STUDENTS, role: 'Student coordinator', accent: 'gold' as const }
+  ];
+  return (
+    <section id="contact" aria-labelledby="contact-title" className="tl-sec relative scroll-mt-24">
+      <div className="relative px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-16 sm:py-24">
+        {/* the section label sits above the dossier, like every other section's */}
+        <div className="text-center mb-6 sm:mb-8"><SectionLabel n="07">Contact</SectionLabel></div>
+        <div className="dossier">
+          {/* Header: title and the department */}
+          <div>
+            <div className="sec-col min-w-0">
+              <h2 id="contact-title" className="sec-title !mt-0">Contact the organisers</h2>
+              <p className="dos-sub">Department of Computer Science and Engineering · KPR Institute of Engineering and Technology</p>
+            </div>
+          </div>
+          <div className="dos-rule" aria-hidden="true" />
+          {groups.map((g) => {
+            // Until the super admin fills them in, the cards say so (one per slot).
+            const cards: (Contact | null)[] = g.people.length ? g.people : Array.from({ length: g.size }, () => null);
+            return (
+              <div key={g.title} className="mt-7 first-of-type:mt-0">
+                <p className={`dos-group dos-${g.accent}`}><i aria-hidden="true" />{g.title}</p>
+                <div className="dos-grid">
+                  {cards.map((c, i) => <ContactPerson key={c ? c.name + i : i} c={c} fallbackRole={g.role} accent={g.accent} />)}
+                </div>
+              </div>
+            );
+          })}
+          <div className="dos-rule mt-8" aria-hidden="true" />
+          {/* Venue strip */}
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 text-xs font-mono font-bold tracking-[0.18em] uppercase">
+            <span className="inline-flex items-center gap-2 text-slate-200"><MapPin className="w-4 h-4 text-amber-400 shrink-0" /> KPR Institute of Engineering and Technology</span>
+            <span className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <span className="text-slate-500">Coimbatore, Tamil Nadu</span>
+              <a href={VENUE_MAP} target="_blank" rel="noopener noreferrer" className="text-amber-300 hover:underline">Get directions</a>
+              <a href={FEST_ICS} download="optimus27.ics" className="inline-flex items-center gap-1.5 text-cyan-300 hover:underline"><CalendarPlus className="w-3.5 h-3.5" /> Add to calendar</a>
+            </span>
+          </div>
         </div>
       </div>
     </section>
@@ -6713,7 +7979,7 @@ function FaqSection() {
     },
     {
       q: 'How do we register a hackathon team?',
-      a: <>Teams have 3 or 4 members and a mentor. Every teammate first gets their own Optimus ID; then the team leader registers the team and adds each teammate by Optimus ID and name (they must match). The pass is priced per member.</>
+      a: <>Teams have 3 or 4 members and a mentor (optional). Every teammate first gets their own Optimus ID; then the team leader registers the team and adds each teammate by Optimus ID and name (they must match). The pass is priced per member.</>
     },
     {
       q: 'How do I get in on the day?',
@@ -6728,12 +7994,8 @@ function FaqSection() {
       a: <>Your phone with My Pass, and a laptop for the hackathon and the workshops. Hackathon teams bring their own laptops and dev kits; poster presenters bring a printed copy of their poster.</>
     },
     {
-      q: 'Is food provided during the hackathon?',
-      a: <>Yes: lunch, dinner and breakfast are part of the 24-hour hackathon schedule. The full hour-by-hour plan is in the Timeline section.</>
-    },
-    {
-      q: 'When and where is it, and how do I get there?',
-      a: <>{FEST_DAYS.join(' and ')} 2027 at KPR Institute of Engineering and Technology, Coimbatore. The inauguration is at 9:30 AM each day. Use <span className="text-slate-100 font-semibold">Get directions</span> in the footer for the map, and <span className="text-slate-100 font-semibold">Add to calendar</span> to save the dates.</>
+      q: 'Are food and Wi-Fi provided during the hackathon?',
+      a: <>Lunch, dinner and breakfast are served during the 24-hour hackathon for ₹100: pay at the hackathon venue and collect your food tokens. Refreshments through the day and night and Wi-Fi are provided. Food tokens and the accommodation survey are on the Food &amp; Stay page; the hour-by-hour plan is in the Timeline section.</>
     },
     {
       q: 'How do certificates work?',
@@ -6745,12 +8007,8 @@ function FaqSection() {
       <div className="faq-bg absolute inset-0 pointer-events-none" aria-hidden="true" />
       <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto pt-16 pb-24 sm:pt-20 sm:pb-28">
         <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12 space-y-3">
-          <div className="inline-flex items-center gap-3 sm:gap-4">
-            <span className="pass-hatch" style={{ ['--c' as string]: '#22d3ee' }} aria-hidden="true" />
-            <span className="lead-label faq-label text-xs sm:text-sm">Intel briefing</span>
-            <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#22d3ee' }} aria-hidden="true" />
-          </div>
-          <h2 className="text-3xl sm:text-5xl font-black tracking-tight uppercase">QUESTIONS</h2>
+          <SectionLabel n="08">FAQ</SectionLabel>
+          <h2 className="sec-title">Questions</h2>
           <p className="text-slate-300 text-sm sm:text-base">Doubts about registering, the website or the fest, answered.</p>
         </div>
         <div className="space-y-3">
@@ -6786,28 +8044,25 @@ function FaqSection() {
 function PrizePoolSection() {
   const ref = useRef<HTMLElement>(null);
   const [shown, setShown] = useState(false);
-  const [count, setCount] = useState(0);
   const TARGET = 100000;
+  // counts up once per browser session; after that the final figure just shows
+  const [count, setCount] = useState(() => (countedUp.has('pool:overall') ? TARGET : 0));
 
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let raf = 0, started = false;
-    const inView = () => {
-      if (page2.hidden) return false;
-      const r = node.getBoundingClientRect();
-      return r.top < window.innerHeight * 0.8 && r.bottom > 0;
-    };
-    // Idempotent: whichever trigger (observer / scroll / initial check) fires first wins.
-    const start = () => {
-      if (started) return;
-      started = true;
-      io.disconnect();
-      window.removeEventListener('scroll', onScroll);
+    // The count runs the first time the section is on screen (from ₹0 up to ₹1,00,000), once per visit; after
+    // that the section shows the final figure.
+    let raf = 0, safety = 0, running = false, inView = false;
+    const run = () => {
+      if (running || page2.hidden || page2.restHidden) return;
+      running = true;
       setShown(true);
-      if (reduce) { setCount(TARGET); return; }
-      const DUR = 1800, t0 = performance.now();
+      cancelAnimationFrame(raf);
+      if (reduce || countedUp.has('pool:overall')) { setCount(TARGET); return; }
+      markCounted('pool:overall');
+      const DUR = 900, t0 = performance.now();
       const tick = (now: number) => {
         const p = Math.min((now - t0) / DUR, 1);
         setCount(Math.round(TARGET * (1 - Math.pow(1 - p, 3))));   // easeOutCubic
@@ -6815,14 +8070,20 @@ function PrizePoolSection() {
       };
       raf = requestAnimationFrame(tick);
       // Safety net: if rAF is throttled (e.g. backgrounded), land on the final value.
-      setTimeout(() => { if (count < TARGET) setCount(TARGET); }, DUR + 400);
+      clearTimeout(safety);
+      safety = window.setTimeout(() => setCount(TARGET), DUR + 400);
     };
-    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) start(); }, { threshold: 0.3 });
+    // in view: 30% of the section showing (it runs once; scrolling away and back does not replay it). The section
+    // can come into view while the techno-fest page is still sliding in (run() waits then), so until it has run it
+    // checks again a few times a second instead of waiting for the next crossing.
+    const io = new IntersectionObserver((entries) => {
+      const e = entries[entries.length - 1];
+      inView = e.intersectionRatio >= 0.3;
+      if (inView) run();
+    }, { threshold: [0, 0.3] });
     io.observe(node);
-    const onScroll = () => { if (inView()) start(); };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    if (inView()) start();             // already visible on mount
-    return () => { io.disconnect(); window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); };
+    const retry = window.setInterval(() => { if (running) clearInterval(retry); else if (inView) run(); }, 250);
+    return () => { io.disconnect(); clearInterval(retry); cancelAnimationFrame(raf); clearTimeout(safety); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -6832,8 +8093,9 @@ function PrizePoolSection() {
   return (
     <section
       ref={ref}
+      id="prize-pool"
       aria-label="Overall prize pool: one lakh rupees and above"
-      className={`prize-sec relative z-10 overflow-hidden pt-16 pb-10 sm:pt-24 sm:pb-12 px-4 ${shown ? 'prize-in' : 'prize-pre'}`}
+      className={`prize-sec relative z-10 overflow-hidden scroll-mt-20 pt-16 pb-10 sm:pt-24 sm:pb-12 px-4 ${shown ? 'prize-in' : 'prize-pre'}`}
     >
       {/* Backdrop — "the AllSpark vault": dark Cybertron steel lit gold from the centre, a giant
           vault-door mechanism turning slowly behind the trophy, energon light pillars, a faint
@@ -6878,6 +8140,10 @@ function PrizePoolSection() {
       ))}
 
       <div className="relative max-w-4xl mx-auto flex flex-col items-center text-center">
+        <div className="mt-8 sm:mt-6 mb-6 sm:mb-8 space-y-3">
+          <SectionLabel>Rewards</SectionLabel>
+          <h2 className="sec-title">Prize pool</h2>
+        </div>
         {/* Trophy — assembles transformer-style on reveal, then a mechanical 3D idle */}
         <div className="prize-trophy" aria-hidden="true">
           <div className="tr-3d">
@@ -6894,18 +8160,26 @@ function PrizePoolSection() {
                   <stop offset="0" stopColor="#2a2f3a" /><stop offset="1" stopColor="#0a0d14" />
                 </radialGradient>
               </defs>
-              {/* handles swing in from the sides */}
+              {/* handles swing out from the cup */}
               <path className="tr-hL" d="M44 54 C14 54 14 104 54 108" fill="none" stroke="url(#goldRim)" strokeWidth="9" strokeLinecap="round" />
               <path className="tr-hR" d="M156 54 C186 54 186 104 146 108" fill="none" stroke="url(#goldRim)" strokeWidth="9" strokeLinecap="round" />
-              {/* cup drops in */}
+              {/* the cup turns up from upside down onto the stem */}
               <g className="tr-cup">
                 <path d="M48 46 H152 V72 C152 112 128 134 100 134 C72 134 48 112 48 72 Z" fill="url(#goldCup)" stroke="#8a5c08" strokeWidth="1.5" />
                 <rect x="44" y="40" width="112" height="10" rx="5" fill="url(#goldRim)" />
                 <path d="M70 58 Q72 96 100 112" fill="none" stroke="#fff6cf" strokeWidth="4" strokeLinecap="round" opacity="0.65" />
               </g>
-              {/* stem + base rise up */}
+              {/* lock flash: sparks when the last part clicks in */}
+              <g className="tr-sparks" stroke="#fde68a" strokeWidth="3" strokeLinecap="round">
+                {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
+                  const r = (a * Math.PI) / 180;
+                  return <line key={a} x1={100 + Math.cos(r) * 86} y1={96 + Math.sin(r) * 86} x2={100 + Math.cos(r) * 100} y2={96 + Math.sin(r) * 100} />;
+                })}
+              </g>
+              {/* the stem extends up out of the base */}
+              <rect className="tr-stem" x="92" y="134" width="16" height="22" fill="url(#goldCup)" />
+              {/* the base unfolds first */}
               <g className="tr-base">
-                <rect x="92" y="134" width="16" height="22" fill="url(#goldCup)" />
                 <path d="M74 156 H126 L120 170 H80 Z" fill="url(#goldCup)" stroke="#8a5c08" strokeWidth="1" />
                 <ellipse cx="100" cy="188" rx="66" ry="16" fill="url(#base)" />
                 <rect x="64" y="172" width="72" height="12" rx="4" fill="url(#goldRim)" />
@@ -6947,10 +8221,17 @@ function PrizePoolSection() {
                 <span className={`font-plex text-[10px] sm:text-xs font-bold tracking-[0.35em] ${pz.rank === 'WINNER' ? 'text-amber-300' : 'text-slate-300'}`}>{pz.rank}</span>
                 <span className="mt-1 mb-2 h-px w-10 sm:w-16 bg-gradient-to-r from-transparent via-amber-400/70 to-transparent" aria-hidden="true" />
                 <span className={`${pz.cls} font-black leading-none tabular-nums`} style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', fontSize: pz.size }}>
-                  <CountUp id={`pz:${pz.rank}`} value={pz.amt} delay={pz.rank === 'WINNER' ? 0 : 150} dur={1800} />
+                  <CountUp id={`pz:${pz.rank}`} value={pz.amt} delay={pz.rank === 'WINNER' ? 0 : 80} dur={900} />
                 </span>
               </div>
             ))}
+          </div>
+          {/* Career opportunity for the hackathon's prize winners, on top of the cash */}
+          <div className="mt-10 sm:mt-12 flex justify-center">
+            <HudBox label="Career opportunity" inner="px-5 sm:px-7 py-4 sm:py-5" className="w-full max-w-2xl text-left">
+              <p className="intern-title mt-2">Internship opportunities</p>
+              <p className="intern-sub">for the hackathon prize winners</p>
+            </HudBox>
           </div>
         </div>
 
@@ -6979,7 +8260,7 @@ function PrizePoolSection() {
                         className={`font-black leading-none tabular-nums ${['pz-gold', 'pz-silver', 'pz-bronze'][i]}`}
                         style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', fontSize: ['clamp(2.4rem, 5vw, 3.1rem)', 'clamp(1.7rem, 3.4vw, 2.1rem)', 'clamp(1.35rem, 2.6vw, 1.6rem)'][i] }}
                       >
-                        <CountUp id={`pz:${ev.title}:${i}`} value={amt} delay={i * 120} />
+                        <CountUp id={`pz:${ev.title}:${i}`} value={amt} delay={i * 70} />
                       </span>
                     </div>
                   ))}
@@ -7051,6 +8332,7 @@ export default function App() {
   // site starting at the techno-fest headline. 'opening' is the first-time timed transition between them.
   const [homePhase, setHomePhase] = useState<'hero' | 'opening' | 'explored' | 'closing'>('hero');
   page2.hidden = homePhase === 'hero';
+  page2.restHidden = homePhase !== 'explored';
   // Lay the hidden second page out once while the loading / entry screen covers everything, then hide it
   // with its layout kept: the first EXPLORE then has nothing to build.
   const [page2Primed, setPage2Primed] = useState(false);
@@ -7090,9 +8372,13 @@ export default function App() {
     const id = setTimeout(() => setIntro(null), 4600);
     return () => clearTimeout(id);
   }, [intro]);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  // Opened from "← SITE" in the admin panel or the scanner: straight onto the home page, no ENTER screen.
+  // The music stays off then (it needs the ENTER click to start); the AUDIO pill turns it on.
+  const [skipGate] = useState(peekSkipGate);
+  useEffect(() => { clearSkipGate(); }, []);
+  const [soundEnabled, setSoundEnabled] = useState(!skipGate);
   // Entry screen: its click is the user gesture browsers require before any audio can play.
-  const [gate, setGate] = useState<'show' | 'leaving' | 'gone'>('show');
+  const [gate, setGate] = useState<'show' | 'leaving' | 'gone'>(skipGate ? 'gone' : 'show');
   // Build the heavy 3D scene just after the entry screen has painted, so the logo
   // appears instantly instead of waiting behind the scene construction. A timer (not
   // requestAnimationFrame) is used so it also fires on a hidden/background tab.
@@ -7113,6 +8399,22 @@ export default function App() {
   const [sceneReady, setSceneReady] = useState(false);
   const [assetsReady, setAssetsReady] = useState(false);
   const gateReady = logoReady && sceneReady && assetsReady;
+  // Opened from "← SITE" or Back from the scanner / admin panel: no loading screen, but the 3D arena takes a moment to
+  // build, so a short cover (insignia and a light bar) hides the bare page until it is ready. At least 0.5 s so it
+  // never flashes, at most 3 s.
+  const [coverUp, setCoverUp] = useState(skipGate);
+  const coverFrom = useRef(performance.now());
+  useEffect(() => {
+    if (!coverUp) return;
+    if (sceneReady) {
+      const id = window.setTimeout(() => setCoverUp(false), Math.max(150, 500 - (performance.now() - coverFrom.current)));
+      return () => clearTimeout(id);
+    }
+    const cap = window.setTimeout(() => setCoverUp(false), 3000);
+    return () => clearTimeout(cap);
+  }, [coverUp, sceneReady]);
+  const [coverGone, setCoverGone] = useState(!skipGate);
+  useEffect(() => { if (!coverUp && !coverGone) { const id = window.setTimeout(() => setCoverGone(true), 700); return () => clearTimeout(id); } }, [coverUp, coverGone]);
   useEffect(() => {
     const im = new Image();
     im.src = BASE + 'assets/logo-hd.webp';
@@ -7127,7 +8429,7 @@ export default function App() {
     const assetsOk = () => { if (!assetsDone) { assetsDone = true; setAssetsReady(true); } };
     Promise.all([
       document.fonts?.ready.catch(() => undefined),
-      ...['assets/kpr-hd.png', 'assets/armour-tile.webp', 'assets/insignia-glow.webp',
+      ...['assets/kpr-hd.png',
         ...['bumblebee', 'megatron', 'ratchet', 'shockwave'].map((k) => `assets/bots/${k}.webp`)].map(decode)
     ]).then(assetsOk, assetsOk);
     const assetsCap = window.setTimeout(assetsOk, 4000);
@@ -7154,12 +8456,47 @@ export default function App() {
     return () => { clearTimeout(outId); clearTimeout(removeId); };
   }, [gateReady]);
   // Becomes true as the entry screen starts to open: resumes the 3D scene and eases the site in.
-  const [entered, setEntered] = useState(false);
+  const [entered, setEntered] = useState(skipGate);
   useEffect(() => installSmoothWheel(), []);
+  // ?fps in the address: a small frame-rate readout (bottom left) to check smoothness on a real device.
+  // FPS over the last half second, and the slowest frame of the last switch between home and the techno-fest page.
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has('fps')) return;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;padding:6px 9px;font:700 12px/1.35 ui-monospace,monospace;' +
+      'color:#fde68a;background:rgba(0,0,0,.78);border:1px solid #facc15;pointer-events:none;white-space:pre';
+    document.body.appendChild(box);
+    let raf = 0, last = performance.now(), n = 0, acc = 0, worst = 0, sw: { n: number; t: number; worst: number } | null = null;
+    let lastSwitch = '–';
+    const tick = (t: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = t - last;
+      last = t;
+      n++; acc += dt; worst = Math.max(worst, dt);
+      const gliding = tfDrive.on || sceneGate.glide;
+      if (gliding) { sw ??= { n: 0, t: 0, worst: 0 }; sw.n++; sw.t += dt; sw.worst = Math.max(sw.worst, dt); }
+      else if (sw) { lastSwitch = `${Math.round((1000 * sw.n) / sw.t)} fps, slowest ${Math.round(sw.worst)} ms`; sw = null; }
+      if (acc >= 500) {
+        box.textContent = `${Math.round((1000 * n) / acc)} fps (slowest ${Math.round(worst)} ms)\nlast switch: ${lastSwitch}\n${innerWidth}×${innerHeight} @${devicePixelRatio}x ${document.documentElement.className.match(/tier-\w+/)?.[0] ?? ''}`;
+        n = 0; acc = 0; worst = 0;
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); box.remove(); };
+  }, []);
   // Which event's briefing a leader page shows (its tabs); back to the first on every leader.
   const [evTab, setEvTab] = useState(0);
   useEffect(() => { setEvTab(0); }, [activeHero]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // The phone menu: the page behind it stays put while it is open (a swipe on the menu used to scroll the site
+  // underneath), and Escape or a tap outside it closes it.
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    lockUserScroll('menu', true);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => { lockUserScroll('menu', false); window.removeEventListener('keydown', onKey); };
+  }, [mobileMenuOpen]);
   // Header is see-through at the very top and gains a dark background once the page scrolls.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -7172,7 +8509,7 @@ export default function App() {
   const [registerSuccess, setRegisterSuccess] = useState(false);
 
   /* ---- content from the admin panel ---- */
-  const [, setContentRev] = useState(0);   // bumped after admin event edits are applied, to re-render
+  const [contentRev, setContentRev] = useState(0);   // bumped after admin event edits are applied, to re-render (memoised sections get it as a prop)
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   // the arena's announcement board shows the same list
   useEffect(() => {
@@ -7193,6 +8530,7 @@ export default function App() {
   /* ---- Google sign-in and shared data (only when the Supabase backend is configured) ---- */
   // Starts once the entry screen is gone, so the backend never competes with the first load.
   const backendOn = BACKEND_ENABLED && gate === 'gone';
+  useEffect(() => { if (gate === 'gone') markEntered(); }, [gate]);   // past ENTER: later loads get the short cover
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authReady, setAuthReady] = useState(!BACKEND_ENABLED);
   useEffect(() => {
@@ -7259,17 +8597,26 @@ export default function App() {
   const passValid = pass.pickDay ? `${FEST_DAYS[formData.day]} ONLY` : pass.valid;
 
   const active = heroByKey(activeHero);
+  // closed from the admin panel (site switches); an admin in this tab can still register people
+  const regClosed = !siteStatus.registrationsOpen && !siteStatus.staff;
   // Theme of the register popup's frame: the leader page's colours on the "get your ID first" screen.
-  const idT = !profile && !registerSuccess && active ? THEME[active.theme] : pt;
   // Content waits for the armour to lock in on a first visit; otherwise it just eases in.
   const introPlaying = !!intro && !!active && intro.key === active.key;
+  // While a leader's transformation sequence plays, the page stays put (no scrolling ahead) and the event details
+  // below wait; they come in once the leader is assembled.
+  useEffect(() => {
+    if (!introPlaying) return;
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    lockUserScroll('intro', true);
+    return () => lockUserScroll('intro', false);
+  }, [introPlaying]);
   const introDelay = (extra: number) => `${(introPlaying ? 3.6 : 0.05) + extra}s`;
   const t = THEME[active ? active.theme : 'amber'];
 
   /* ---- which home section is on screen (drives the phone bar's lit tab) ---- */
-  const [navSection, setNavSection] = useState<'home' | 'leaders' | 'passes'>('home');
+  const [navSection, setNavSection] = useState<'home' | 'leaders' | 'passes' | 'contact'>('home');
   const navLockUntil = useRef(0);   // after a tap, the tapped tab stays lit while the page glides there
-  const markNav = useCallback((s: 'home' | 'leaders' | 'passes') => {
+  const markNav = useCallback((s: 'home' | 'leaders' | 'passes' | 'contact') => {
     navLockUntil.current = performance.now() + 1600;
     setNavSection(s);
   }, []);
@@ -7278,10 +8625,13 @@ export default function App() {
     // Two rect reads and a no-op setState when nothing changed, so it is cheap to run on every scroll event.
     const update = () => {
       if (performance.now() < navLockUntil.current) return;
-      if (page2.hidden) { setNavSection('home'); return; }
+      if (page2.hidden || page2.restHidden) { setNavSection('home'); return; }
       const mid = window.innerHeight * 0.5;
-      const top = (id: string) => document.getElementById(id)?.getBoundingClientRect().top ?? Infinity;
-      setNavSection(top('passes') <= mid ? 'passes' : top('roster') <= mid ? 'leaders' : 'home');
+      const rect = (id: string) => document.getElementById(id)?.getBoundingClientRect();
+      const ps = rect('passes'), rs = rect('roster'), cs = rect('contact');
+      // the passes / contact while they fill the middle of the screen; elsewhere past the passes it is the home page
+      setNavSection(cs && cs.top <= mid && cs.bottom > mid ? 'contact'
+        : ps && ps.top <= mid && ps.bottom > mid ? 'passes' : ps && ps.bottom <= mid ? 'home' : rs && rs.top <= mid ? 'leaders' : 'home');
     };
     // at most once per frame (a transition scrolls every frame; several scroll events would each force a layout)
     let navRaf = 0;
@@ -7329,7 +8679,7 @@ export default function App() {
   // arena dims, the headline assembles). Only reduced-motion users jump straight there.
   const explore = useCallback(() => {
     if (homePhaseRef.current !== 'hero') return;   // never while a switch is already running
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = !exploreGlides();
     if (reduce) {
       snapTop.current = true;
       setHomePhase('explored');
@@ -7363,7 +8713,7 @@ export default function App() {
     pendingJump.current = null;
     fn();
   });
-  const goSubPage = useCallback((page: 'certificate' | 'mypass') => {
+  const goSubPage = useCallback((page: 'certificate' | 'mypass' | 'food') => {
     stopSwitch();
     setActiveHero(null);
     setMobileMenuOpen(false);
@@ -7374,6 +8724,7 @@ export default function App() {
   }, []);
   const goCertificate = useCallback(() => goSubPage('certificate'), [goSubPage]);
   const goMyPass = useCallback(() => goSubPage('mypass'), [goSubPage]);
+  const goFood = useCallback(() => goSubPage('food'), [goSubPage]);
   // The passes section lives on the home page, so leave any hero page first.
   const goPasses = useCallback(() => {
     markNav('passes');
@@ -7383,6 +8734,16 @@ export default function App() {
     toExplored();
     queueJump(() => jumpTo(document.getElementById('passes')));
   }, [toExplored, queueJump]);
+
+  // Contact sits on the home page (techno-fest part), so leave any hero / sub page first.
+  const goContact = useCallback(() => {
+    markNav('contact');
+    setActiveHero(null);
+    leaveSubPage();
+    setMobileMenuOpen(false);
+    toExplored();
+    queueJump(() => jumpTo(document.getElementById('contact')));
+  }, [toExplored, queueJump]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Leaders list sits on the home page too, so leave any hero page first (phone action bar).
   const goRoster = useCallback(() => {
@@ -7405,14 +8766,18 @@ export default function App() {
     const target = tf.getBoundingClientRect().top + window.scrollY;   // lands exactly where the explored page has it
     // 1 s: the section moves at once and settles softly (ease-out); the headline's words fly in from left
     // and right once the section is mostly in view (about 0.2 s – 0.7 s), then the fact boxes follow.
-    const D = 1000;
+    const D = touchSmall() ? 800 : 1000;   // phones: a little shorter
     const ease = (x: number) => 1 - Math.pow(1 - x, 3);
-    const block = (e: Event) => { if (e.cancelable) e.preventDefault(); };
+    // the scroll that started EXPLORE counts as input too: its momentum may still be coming
+    let lastInput = performance.now();
+    const block = (e: Event) => { lastInput = performance.now(); if (e.cancelable) e.preventDefault(); };
     window.addEventListener('wheel', block, { passive: false });
     window.addEventListener('touchmove', block, { passive: false });
+    lockUserScroll('switch', true);   // a touchpad swipe can't be cancelled event by event: lock scrolling itself
     let raf = 0;
-    const t0 = performance.now();
+    let t0 = 0;
     const step = (now: number) => {
+      if (!t0) t0 = now;
       const k = Math.min(1, (now - t0) / D);
       const e = ease(k);
       window.scrollTo({ top: target * e, behavior: 'instant' as ScrollBehavior });
@@ -7425,16 +8790,23 @@ export default function App() {
       tfDrive.on = false;
       sceneGate.glide = false;
       snapTop.current = true;
+      // A hard scroll is still sending momentum: keep the techno-fest page at its top until it dies down.
+      holdScrollMomentum(lastInput);
+      lockUserScroll('switch', false);
       setHomePhase('explored');
     };
     // The arena is covered by the rising section anyway, so the 3D holds its frame for this second and all
     // the frame time goes to the page moving.
     sceneGate.glide = true;
-    raf = requestAnimationFrame(step);
+    // The techno-fest page was skipped while the hero was up; its first frame draws the whole full-screen section,
+    // which on a big monitor (twice a laptop's pixels) took long enough to make the start of the glide jump. So
+    // that frame is drawn first, with nothing moving yet, and the glide's clock starts on the frame after it.
+    raf = requestAnimationFrame(() => { raf = requestAnimationFrame(step); });
     return () => {
       cancelAnimationFrame(raf);
       tfDrive.on = false;
       sceneGate.glide = false;
+      lockUserScroll('switch', false);
       window.removeEventListener('wheel', block);
       window.removeEventListener('touchmove', block);
     };
@@ -7499,8 +8871,8 @@ export default function App() {
     const atTop = () => window.scrollY <= 2;
     const back = () => {
       if (modalOpenRef.current || sceneGate.gliding || performance.now() - exploredSince.current < 900) return;
-      // The reverse of EXPLORE (see the 'closing' effect), unless the user prefers less motion.
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { goHomeRef.current(); return; }
+      // The reverse of EXPLORE (see the 'closing' effect); phones / tablets and reduced motion switch at once.
+      if (!backGlides()) { goHomeRef.current(); return; }
       tfDrive.on = true;
       setHomePhase('closing');
     };
@@ -7555,18 +8927,21 @@ export default function App() {
     const start = window.scrollY;
     const D = 900;
     const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-    const block = (e: Event) => { if (e.cancelable) e.preventDefault(); };
+    let lastInput = performance.now();
+    const block = (e: Event) => { lastInput = performance.now(); if (e.cancelable) e.preventDefault(); };
     window.addEventListener('wheel', block, { passive: false });
     window.addEventListener('touchmove', block, { passive: false });
+    lockUserScroll('switch', true);
     let raf = 0;
     const t0 = performance.now();
     const step = (now: number) => {
       const k = Math.min(1, (now - t0) / D);
       const e = ease(k);
       window.scrollTo({ top: start * (1 - e), behavior: 'instant' as ScrollBehavior });
-      // the 3D holds its frame while the hero is still mostly faded, then resumes so the robots are moving
-      // as the main page settles in (all the frame time goes to the scroll first)
-      sceneGate.glide = k < 0.6;
+      // The 3D holds its frame for the whole glide, like EXPLORE, and resumes the moment it lands (the hero page's
+      // layout effect). Resuming it part-way meant a full 3D frame with bloom on top of the moving page every frame,
+      // which is what made this direction judder on high-resolution screens.
+      sceneGate.glide = true;
       tf.style.setProperty('--p', Math.max(0, 1 - k / 0.55).toFixed(3));
       pageVar('--hero-out', (1 - e).toFixed(3));
       pageVar('--scene-dim', (1 - e).toFixed(3));
@@ -7574,6 +8949,8 @@ export default function App() {
       // (tfDrive stays on until the hero page is in: otherwise the section's own scroll handler could
       // re-apply its explored-page fade for a frame — the hero page's layout effect switches it off)
       heroSince.current = performance.now();
+      holdScrollMomentum(lastInput);
+      lockUserScroll('switch', false);
       setHomePhase('hero');
     };
     raf = requestAnimationFrame(step);
@@ -7581,6 +8958,7 @@ export default function App() {
       cancelAnimationFrame(raf);
       tfDrive.on = false;
       sceneGate.glide = false;
+      lockUserScroll('switch', false);
       window.removeEventListener('wheel', block);
       window.removeEventListener('touchmove', block);
     };
@@ -7809,6 +9187,12 @@ export default function App() {
 
       {/* Entry screen — midnight stage with the Autobot insignia, OPTIMUS '27 and ENTER.
           The ENTER click is also the gesture that unlocks audio. */}
+      {!coverGone && (
+        <div className={`site-cover ${coverUp ? '' : 'is-off'}`} aria-hidden="true">
+          <img src={BASE + 'assets/logo-hd.webp'} alt="" className="w-16 h-16 object-contain opacity-90" />
+          <span className="site-cover-bar"><i /></span>
+        </div>
+      )}
       {gate !== 'gone' && (
         <div
           className={`fixed inset-0 z-[70] overflow-hidden ${gate === 'leaving' ? 'gate-leave' : ''}`}
@@ -7839,7 +9223,7 @@ export default function App() {
           {/* OPTIMUS '27 that zooms in and settles into the home hero's place on ENTER */}
           <div className="gate-title-burst absolute inset-0 flex items-center justify-center pointer-events-none px-4" aria-hidden="true">
             <div ref={burstRef} className="opt-word font-black uppercase leading-none tracking-tight text-center whitespace-nowrap" style={{ fontSize: 'clamp(2.2rem, min(11vw, 15vh), 10.5rem)', opacity: 0 }}>
-              <span className="metal-text">OPTIMUS</span> <span className="gold-text">'27</span>
+              <span className="metal-text">OPTIMUS</span> <span className="yr-text">'27</span>
             </div>
           </div>
 
@@ -7851,7 +9235,7 @@ export default function App() {
               className="gate-rise gate-fade font-black uppercase leading-[0.9] tracking-tight whitespace-nowrap"
               style={{ fontSize: 'clamp(2rem, min(9vw, 12vh), 8rem)', animationDelay: '.1s' }}
             >
-              <span className="metal-text">OPTIMUS</span> <span className="gold-text">'27</span>
+              <span className="metal-text">OPTIMUS</span> <span className="yr-text">'27</span>
             </h1>
 
             <div className="gate-rise gate-fade flex flex-col items-center gap-3" style={{ animationDelay: '.28s' }}>
@@ -7910,9 +9294,12 @@ export default function App() {
         }}
       />
 
-      <SiteScrollbar hold={!active && !subPage && homePhase !== 'explored'} />
+      {/* the gold progress line: on the techno-fest page only (not on leader pages, My Pass, Food & Stay, Certificate) */}
+      <SiteScrollbar hold={!!active || !!subPage || homePhase !== 'explored'} />
 
       {/* ===================== HEADER ===================== */}
+      {/* phone menu open: a see-through layer behind the header catches a tap outside the menu and closes it */}
+      {mobileMenuOpen && <div className="fixed inset-0 z-40 xl:hidden" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />}
       <header className={`site-header fixed top-0 left-0 right-0 z-50 ${mobileMenuOpen || (!activeHero && !subPage ? homePhase === 'explored' && scrolled : scrolled) ? 'hdr-solid' : ''} ${entered ? 'fade-in' : ''}`}>
         <div className="relative px-5 sm:px-10 lg:px-6 2xl:px-10 h-20 flex items-center justify-between gap-3">
 
@@ -7951,7 +9338,7 @@ export default function App() {
                 OPTIMUS
               </span>
               <span
-                className={`font-black uppercase leading-none text-2xl sm:text-[1.9rem] ${t.text}`}
+                className={`font-black uppercase leading-none text-2xl sm:text-[1.9rem] ${active ? t.text : 'yr-text'}`}
                 style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '62%', letterSpacing: '0.14em' }}
               >
                 '27
@@ -7959,8 +9346,8 @@ export default function App() {
             </div>
           </button>
 
-          <nav className="hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center gap-[18px] 2xl:gap-9 font-plex font-bold text-[12px] 2xl:text-[13px] uppercase tracking-[0.12em] 2xl:tracking-[0.16em]">
-            <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage ? t.text : 'text-white'}`}>HOME</button>
+          <nav className="nav-type hidden xl:flex absolute left-1/2 -translate-x-1/2 items-center whitespace-nowrap ml-[58px] 2xl:ml-[54px] min-[1700px]:ml-1.5 gap-[22px] 2xl:gap-[24px] min-[1700px]:gap-[30px] text-[11px] 2xl:text-[13px] uppercase tracking-[0.08em] 2xl:tracking-[0.12em]">
+            <button onClick={goHome} className={`transition-colors hover:text-white ${!activeHero && !subPage && homePhase !== 'explored' ? t.text : 'text-white'}`}>HOME</button>
             {HEROES.map((h) => (
               <button
                 key={h.key}
@@ -7970,7 +9357,9 @@ export default function App() {
                 {h.name}
               </button>
             ))}
-            <button onClick={goPasses} className="transition-colors hover:text-white text-white">PASSES</button>
+            <button onClick={goPasses} className={`transition-colors hover:text-white ${!activeHero && !subPage && homePhase === 'explored' && navSection === 'passes' ? t.text : 'text-white'}`}>PASSES</button>
+            <button onClick={goFood} className={`transition-colors hover:text-white ${subPage === 'food' ? t.text : 'text-white'}`}>FOOD &amp; STAY</button>
+            <button onClick={goContact} className={`transition-colors hover:text-white ${!activeHero && !subPage && homePhase === 'explored' && navSection === 'contact' ? t.text : 'text-white'}`}>CONTACT</button>
             <button onClick={goCertificate} className={`transition-colors hover:text-white ${subPage === 'certificate' ? t.text : 'text-white'}`}>CERTIFICATE</button>
           </nav>
 
@@ -7978,13 +9367,13 @@ export default function App() {
             <button
               onClick={goMyPass}
               title={profile ? `My pass · ${profile.id}` : 'Get your Optimus ID'}
-              className={`tfb ${profile ? 'tfb-steel tfb-id' : `tfb-id-get ${t.btn}`} group hidden md:inline-flex text-xs tracking-widest ${subPage === 'mypass' ? 'is-on' : ''}`}
+              className={`tfb tfb-id-get ${t.btn} group hidden md:inline-flex text-xs tracking-widest ${subPage === 'mypass' ? 'is-on' : ''}`}
               style={{ ['--c' as string]: CURSOR_HEX[active ? active.theme : 'amber'] }}
             >
               <span className="tfb-in gap-2 px-3 2xl:px-4 py-2.5">
                 <span className="tfb-sweep" aria-hidden="true" />
-                <QrCode className="relative w-4 h-4" /> <span className="relative hidden lg:inline">{profile ? `MY PASS · ${profile.id}` : 'GET OPTIMUS ID'}</span>
-                {profile && <span className="relative w-2 h-2 rounded-full bg-emerald-400" aria-label="Signed in" />}
+                <QrCode className="relative w-4 h-4" /> <span className="relative hidden lg:inline">{profile ? <>MY PASS<span className="hidden min-[1700px]:inline"> · {profile.id}</span></> : 'GET OPTIMUS ID'}</span>
+                {profile && <span className="relative w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-black/30" aria-label="Signed in" />}
               </span>
             </button>
           </div>
@@ -8010,7 +9399,7 @@ export default function App() {
         </div>
 
         {mobileMenuOpen && (
-          <div className="xl:hidden border-b border-slate-800 bg-slate-950/95 p-4 space-y-1 font-mono text-xs">
+          <div className="xl:hidden border-b border-slate-800 bg-slate-950/95 p-4 space-y-1 font-mono text-xs max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain">
             <button onClick={goHome} className="block w-full text-left py-3 text-slate-300 font-bold">HOME</button>
             {HEROES.map((h) => (
               <button key={h.key} onClick={() => goHero(h.key)} className={`block w-full text-left py-3 font-bold ${THEME[h.theme].text}`}>
@@ -8018,6 +9407,8 @@ export default function App() {
               </button>
             ))}
             <button onClick={goPasses} className="block w-full text-left py-2 text-slate-300 font-bold">PASSES <span className="text-slate-500">· Pricing &amp; access</span></button>
+            <button onClick={goFood} className="block w-full text-left py-2 text-slate-300 font-bold">FOOD &amp; STAY <span className="text-slate-500">· Accommodation &amp; meals</span></button>
+            <button onClick={goContact} className="block w-full text-left py-2 text-slate-300 font-bold">CONTACT <span className="text-slate-500">· Call the coordinators</span></button>
             <button onClick={goCertificate} className="block w-full text-left py-2 text-slate-300 font-bold">CERTIFICATE <span className="text-slate-500">· Download yours</span></button>
             <button onClick={goMyPass} className="block w-full text-left py-2 text-amber-300 font-bold">MY PASS <span className="text-slate-500">· {profile ? profile.id : 'Get your Optimus ID'}</span></button>
             <button onClick={() => openRegister()} className={`mt-3 w-full px-4 py-2.5 text-xs rounded-lg ${t.btn} font-black`}>REGISTER</button>
@@ -8030,6 +9421,8 @@ export default function App() {
 
         {subPage === 'certificate' ? (
           <CertificatePage profile={profile} onMyPass={goMyPass} />
+        ) : subPage === 'food' ? (
+          <FoodStayPage profile={profile} />
         ) : subPage === 'mypass' ? (
           <MyPassPage profile={profile} onProfile={setProfile} authUser={authUser} authReady={authReady} />
         ) : !active ? (
@@ -8063,7 +9456,7 @@ export default function App() {
                 {/* Dateline: fine gold rules either side of the fest dates */}
                 <div className="sm:absolute sm:inset-x-0 sm:top-[calc(37.6vh-5rem)] sm:-translate-y-1/2 flex items-center justify-center gap-3 sm:gap-4">
                   <span className="h-px w-10 sm:w-20 bg-gradient-to-r from-transparent to-amber-400/80" aria-hidden="true" />
-                  <span className="font-plex font-semibold text-amber-300 text-[12.5px] sm:text-[15px] tracking-[0.33em] whitespace-nowrap">
+                  <span className="font-black text-amber-300 text-[12.5px] sm:text-[15px] tracking-[0.24em] whitespace-nowrap" style={{ fontFamily: "'Archivo', sans-serif", fontStretch: '125%' }}>
                     <span className="text-amber-400/80" aria-hidden="true">◆ </span>FEB 5 – 6 · 2027<span className="text-amber-400/80" aria-hidden="true"> ◆</span>
                   </span>
                   <span className="h-px w-10 sm:w-20 bg-gradient-to-l from-transparent to-amber-400/80" aria-hidden="true" />
@@ -8072,14 +9465,14 @@ export default function App() {
                 {/* Title centred on the ring; sized against the viewport height so it stays inside it. */}
                 <div className="sm:absolute sm:inset-x-0 sm:top-[calc(46.2vh-5rem-var(--tf)/2)]">
                   <h1 ref={heroTitleRef} className="opt-word font-black leading-none uppercase whitespace-nowrap" style={{ fontSize: 'var(--tf)', letterSpacing: '-0.035em' }}>
-                    <span className="metal-text">OPTIMUS</span> <span className="gold-text">'27</span>
+                    <span className="metal-text">OPTIMUS</span> <span className="yr-text">'27</span>
                   </h1>
                 </div>
 
                 <div className="sm:absolute sm:inset-x-0 sm:top-[calc(54.3vh-5rem)] sm:-translate-y-1/2">
                   {/* Organising department */}
                   {/* Two lines at the old tagline's size, so it reads clearly and stays inside the ring */}
-                  <p className="font-extrabold tracking-widest text-white max-w-3xl mx-auto uppercase leading-snug" style={{ fontSize: 'clamp(0.72rem, min(1.6vh, 3.2vw), 0.98rem)', textShadow: '0 2px 14px rgba(0,0,0,.7)' }}>
+                  <p className="font-extrabold tracking-widest text-white max-w-3xl mx-auto uppercase leading-snug" style={{ fontSize: 'clamp(0.78rem, min(1.95vh, 3.3vw), 1.18rem)', textShadow: '0 2px 14px rgba(0,0,0,.7)' }}>
                     <span className="block text-[0.82em] tracking-[0.3em] text-slate-200">Department of</span>
                     <span className="block">Computer Science and Engineering</span>
                   </p>
@@ -8108,12 +9501,11 @@ export default function App() {
                         toExplored();
                         queueJump(() => jumpTo(document.getElementById('roster')));   // the roster's heading, then Bumblebee first
                       }}
-                      className="tfb tfb-steel group flex-1 min-w-0 sm:flex-none text-[11px] sm:text-xs tracking-wide sm:tracking-widest whitespace-nowrap"
+                      className="tfb tfb-blue group flex-1 min-w-0 sm:flex-none px-2 sm:px-10 py-3 sm:py-4 text-[11px] sm:text-xs tracking-wide sm:tracking-widest whitespace-nowrap"
                     >
-                      <span className="tfb-in px-2 sm:px-10 py-3 sm:py-4">
-                        <span className="tfb-sweep" aria-hidden="true" />
-                        <span className="relative">MEET THE LEADERS</span>
-                      </span>
+                      <span className="tfb-sweep" aria-hidden="true" />
+                      <span className="relative">MEET THE LEADERS</span>
+                      <ChevronRight className="relative w-4 h-4 sm:w-5 sm:h-5 group-hover:translate-x-1 transition-transform" />
                     </a>
                   </div>
                   {/* Countdown stays where it was: below a 52px button row that started at 68.2vh */}
@@ -8142,39 +9534,49 @@ export default function App() {
             {/* the headline on its own Transformers backdrop */}
             {/* As its own page the section runs up under the header (its backdrop, not the 3D arena, shows there) */}
             <div className="relative -mt-20">
-              <TechnoFestSection full />
+              <TechnoFestSectionMemo rev={contentRev} full />
             </div>
+
+            {/* Hazard-tape ticker: the key facts at a glance */}
+            <FactTapeMemo latest={announcements[0]?.message} rev={contentRev} />
+
+            {/* The rest of the second page stays skipped while EXPLORE (or its reverse) glides: only the headline is
+                on screen then, and revealing everything below it in the first frame was a ~100 ms freeze that made
+                the switch stutter. It comes in once the glide has landed and the screen is still. */}
+            <div className={homePhase !== 'explored' && page2Primed ? 'page2-off' : undefined}>
 
             {/* Announcements posted from /admin, in their own section (hidden when there are none) */}
             {announcements.length > 0 && (
               /* Opaque dark steel like the sections around it (the 3D scene idles under this page), with the
                  same label style as "Choose your leader"; each update is a small armour plate. */
               <section id="announcements" aria-labelledby="announcements-title" className="ann-sec relative scroll-mt-24">
-                <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto py-16 sm:py-20">
+                <div className="ann-bg absolute inset-0 pointer-events-none" aria-hidden="true" />
+                <div className="relative px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto pt-16 pb-20 sm:pt-20 sm:pb-28">
                   <div className="text-center mb-8 space-y-3">
-                    <div className="inline-flex items-center gap-3 sm:gap-4">
-                      <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                      <span className="lead-label text-xs sm:text-sm">Latest updates</span>
-                      <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                    </div>
-                    <h2 id="announcements-title" className="text-3xl sm:text-5xl font-black tracking-tight uppercase">ANNOUNCEMENTS</h2>
+                    <SectionLabel>Latest updates</SectionLabel>
+                    <h2 id="announcements-title" className="sec-title">Announcements</h2>
                   </div>
                   <ul className="space-y-3">
                     {announcements.map((a, i) => (
                       <li key={a.id}>
-                        <HudBox inner="ann-in flex items-start gap-4 px-5 py-4 sm:px-6">
-                          <span className="hud-num ann-icon mt-0.5 shrink-0 w-9 h-9 flex items-center justify-center">
-                            <Megaphone className="w-4 h-4" />
-                          </span>
-                          <div className="min-w-0 flex-1 space-y-2">
+                        <HudBox inner="ann-in flex items-start gap-4 sm:gap-5 px-5 py-4 sm:px-6">
+                          {(() => {
+                            // the date as a small calendar tile: day, month, year
+                            const d = new Date(a.created_at);
+                            return (
+                              <time dateTime={a.created_at} className="ann-date">
+                                <span className="ann-day">{String(d.getDate()).padStart(2, '0')}</span>
+                                <span className="ann-mon">{d.toLocaleDateString('en-IN', { month: 'short' }).toUpperCase()}</span>
+                                <span className="ann-yr">{d.getFullYear()}</span>
+                              </time>
+                            );
+                          })()}
+                          <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
                             <div className="hud-lbl">
                               <span className="hud-dia" aria-hidden="true" />
-                              {i === 0 ? 'New transmission' : 'Transmission'}
+                              {i === 0 ? 'Latest update' : 'Update'}
                             </div>
                             <p className="text-sm sm:text-base font-semibold text-white leading-relaxed break-words">{a.message}</p>
-                            <p className="hud-sub">
-                              {new Date(a.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()}
-                            </p>
                           </div>
                         </HudBox>
                       </li>
@@ -8185,35 +9587,27 @@ export default function App() {
             )}
 
             {/* Overall prize-pool cinematic reveal */}
-            <PrizePoolSection />
+            <PrizePoolSectionMemo rev={contentRev} />
+
+            {/* From the leaders down to the FAQ, one continuous Cybertron-at-night scene sits behind every section
+                (CybertronWorld): the leaders stand in front of the city, and every section after them is a see-through
+                panel on the same scene, so the site keeps one theme to the end. */}
+            <div className="cyb-world">
+            <CybertronWorld />
+            <div className="cyb-world-in" aria-hidden="true" />
 
             {/* Events / roster: one row per leader. Boards alternate right / left; on laptops and desktops each
                 leader's picture stands in the open half beside its board (plain images: they scroll with the page). */}
             <section id="roster" className="roster-sec relative scroll-mt-24">
-              {/* Backdrop — an Autobot armour wall (plating, rivets, a few lit energon seams) with a giant insignia
-                  outlined in light that stays centred on screen while the boards scroll past. Both fade into plain
-                  dark steel at the top and bottom, the same colour the prize section ends on and the passes start
-                  on, so there is no seam either way. */}
-              <div className="roster-bg absolute inset-0 pointer-events-none" aria-hidden="true">
-                <div className="roster-wall absolute inset-0" style={{ backgroundImage: `url(${BASE}assets/armour-tile.webp)` }} />
-                {/* the insignia's sticky frame starts below the heading, so the two never touch */}
-                <div className="roster-ins-track absolute inset-0">
-                  <div className="sticky top-0 h-screen flex items-center justify-center">
-                    <img src={BASE + 'assets/insignia-glow.webp'} alt="" width={768} height={768} decoding="async" className="roster-insignia w-[min(76vh,84vw)] h-auto" />
-                  </div>
-                </div>
-              </div>
+              {/* Backdrop: the shared Cybertron night scene (CybertronWorld) — the leaders stand in front of the city.
+                  Only a soft glow of the section's own sits on it, faded out at the edges so nothing draws a line. */}
+              <div className="roster-glow absolute inset-0 pointer-events-none" aria-hidden="true" />
               {/* energon conduit from the prize section down to the label */}
               <div className="pv-conduit absolute left-1/2 z-20 -top-5 h-[6.25rem] sm:-top-7 sm:h-[6.75rem]" aria-hidden="true"><i /><i /></div>
               <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-20 pb-16">
                 <div className="text-center max-w-3xl mx-auto mb-10 lg:mb-12 space-y-3">
-                  {/* Label: wide display type between energon hazard stripes */}
-                  <div className="inline-flex items-center gap-3 sm:gap-4">
-                    <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                    <span className="lead-label text-xs sm:text-sm">Choose your leader</span>
-                    <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                  </div>
-                  <h2 className="text-3xl sm:text-5xl font-black tracking-tight uppercase">THE ALLSPARK ROSTER</h2>
+                  <SectionLabel n="01">The leaders</SectionLabel>
+                  <h2 className="sec-title">The AllSpark roster</h2>
                   <p className="text-slate-300 text-sm sm:text-base">
                     Every event of OPTIMUS '27 is commanded by a Transformer. Scroll to meet them, or enter a leader's arena to see their events.
                   </p>
@@ -8281,39 +9675,15 @@ export default function App() {
                 Cybertronian access keys: overlapping cut-corner cards, the one you point at slides
                 up out of the deck. Phones and tablets get a plain grid. */}
             <section id="passes" className="relative scroll-mt-20 overflow-hidden">
-              {/* Access vault: the passes' own backdrop (the 3D arena belongs to the home page only) — dark
-                  steel, a blueprint grid, a vault-door dial behind the heading, a security scan line sweeping
-                  down and hazard markings along the top edge */}
+              {/* The pass rack: the passes' own backdrop (the 3D arena belongs to the home page only) is dark steel
+                  with a blueprint grid; the four passes hang from a steel bar on lanyards */}
               <div className="pv2-bg absolute inset-0 pointer-events-none" aria-hidden="true">
-                <div className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-[#03050b] to-transparent" />
                 <div className="pv2-grid absolute inset-0" />
-                <svg className="pv2-dial absolute left-1/2 top-[3%] -translate-x-1/2 w-[min(92vw,760px)] h-auto" viewBox="0 0 400 400">
-                  <g className="pv2-dial-outer">
-                    <circle cx="200" cy="200" r="190" fill="none" stroke="rgba(250,204,21,.22)" strokeWidth="1.5" strokeDasharray="2 10" />
-                    {Array.from({ length: 24 }, (_, k) => (
-                      <rect key={k} x="197" y="6" width="6" height="18" rx="1" fill="rgba(250,204,21,.16)" transform={`rotate(${k * 15} 200 200)`} />
-                    ))}
-                  </g>
-                  <circle cx="200" cy="200" r="160" fill="none" stroke="rgba(34,211,238,.16)" strokeWidth="1" />
-                  <circle cx="200" cy="200" r="124" fill="none" stroke="rgba(148,163,184,.12)" strokeWidth="10" />
-                  <circle cx="200" cy="200" r="124" fill="none" stroke="rgba(250,204,21,.18)" strokeWidth="1" strokeDasharray="40 14" />
-                  <polygon points="200,128 262,164 262,236 200,272 138,236 138,164" fill="none" stroke="rgba(34,211,238,.18)" strokeWidth="1.2" />
-                  {[0, 60, 120, 180, 240, 300].map((a) => (
-                    <line key={a} x1="200" y1="88" x2="200" y2="122" stroke="rgba(250,204,21,.2)" strokeWidth="2" transform={`rotate(${a} 200 200)`} />
-                  ))}
-                </svg>
-                <div className="pv2-scan absolute inset-0"><i /></div>
-                <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-[#03050b]" />
               </div>
               <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-20 sm:py-24" data-jump-in>
                 <div className="text-center max-w-3xl mx-auto mb-12 lg:mb-14 space-y-3">
-                  {/* Label: wide display type between energon hazard stripes (same as "Choose your leader") */}
-                  <div className="inline-flex items-center gap-3 sm:gap-4">
-                    <span className="pass-hatch" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                    <span className="lead-label text-xs sm:text-sm">Fest passes</span>
-                    <span className="pass-hatch lead-hatch-r" style={{ ['--c' as string]: '#facc15' }} aria-hidden="true" />
-                  </div>
-                  <h2 className="text-3xl sm:text-5xl font-black tracking-tight uppercase">CHOOSE YOUR PASS</h2>
+                  <SectionLabel n="02">Fest passes</SectionLabel>
+                  <h2 className="sec-title">Choose your pass</h2>
                   <p className="text-slate-300 text-sm sm:text-base">
                     One pass, many arenas. Pick the access that fits your mission for Feb 5 – 6, 2027.
                   </p>
@@ -8321,11 +9691,13 @@ export default function App() {
                 </div>
 
                 <div className={`pass-deck ${deckPass === null ? 'is-rest' : ''}`} onMouseLeave={() => setDeckPass(null)}>
+                  {/* the steel bar the passes hang from (laptops; phones and tablets give each pass its own short bar) */}
+                  <div className="pass-rail" aria-hidden="true"><i /><i /></div>
                   {(['hackathon', 'exclusive', 'twoday', 'oneday'] as PassId[]).map((id, i, all) => {   // ₹499 · ₹499 · ₹399 · ₹299
                     const p = passById(id);
                     const hex = CURSOR_HEX[p.theme];
                     const meta: Record<PassId, { term: string }> = {
-                      hackathon: { term: '24-HOUR · TEAMS OF 3 – 4 + MENTOR' },
+                      hackathon: { term: '24-HOUR · TEAMS OF 3 – 4 + MENTOR (OPTIONAL)' },
                       exclusive: { term: '2-DAY · ALL ACCESS' },
                       oneday: { term: '1-DAY · FEB 5 OR 6' },
                       twoday: { term: '2-DAY · FEB 5 & 6' }
@@ -8334,12 +9706,13 @@ export default function App() {
                     return (
                       <div
                         key={p.id}
-                        className={`pass-card ${on ? 'pass-on' : ''}`}
+                        className={`pass-slot ${on ? 'pass-on' : ''}`}
                         style={{ ['--c' as string]: hex, zIndex: on ? 20 : deckPass === null ? all.length - i : all.length - Math.abs(i - deckPass) }}
                         onMouseEnter={() => setDeckPass(i)}
                         onFocus={() => setDeckPass(i)}
-                        onClick={() => openRegister(p.id)}
                       >
+                      <span className="pass-strap" aria-hidden="true"><b /></span>
+                      <div className="pass-card" onClick={() => openRegister(p.id)}>
                         <div className="pass-in">
                           {/* Header strip: index, name, energon hazard stripes, access tag */}
                           <div className="pass-head">
@@ -8377,19 +9750,28 @@ export default function App() {
                           </div>
                         </div>
                       </div>
+                      </div>
                     );
                   })}
                 </div>
               </div>
             </section>
 
-            <TimelineSection />
 
-            <GuestsSection guests={GUESTS} />
+            <TimelineSectionMemo rev={contentRev} />
 
-            <SponsorsSection sponsors={SPONSORS} />
+            <GuestsSectionMemo guests={GUESTS} rev={contentRev} />
 
-            <FaqSection />
+            <SponsorsSectionMemo sponsors={SPONSORS} rev={contentRev} />
+
+            {/* Photos uploaded in the admin panel; the section is not there at all until there is at least one */}
+            <GallerySectionMemo rev={contentRev} />
+
+            <ContactSectionMemo rev={contentRev} />
+
+            <FaqSectionMemo rev={contentRev} />
+            </div>
+            </div>
             </div>
 
           </>
@@ -8458,7 +9840,7 @@ export default function App() {
 
             {/* The briefing: every detail of the event, right on the page. With several events, the choices run
                 down the left of the briefing (day order), so switching never needs a scroll back up. */}
-            <div id="briefing" className="brief-sec relative scroll-mt-20">
+            <div id="briefing" className={`brief-sec relative scroll-mt-20 ${introPlaying ? 'intro-wait' : 'intro-show'}`}>
               <div className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-10 lg:pt-16 pb-28 lg:pb-6">
                 <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-5" style={{ ['--c' as string]: CURSOR_HEX[active.theme] } as React.CSSProperties}>
                   <span className="pass-hatch shrink-0 hidden sm:block" style={{ ['--c' as string]: CURSOR_HEX[active.theme] }} aria-hidden="true" />
@@ -8525,41 +9907,48 @@ export default function App() {
             aria-modal="true"
             aria-label="Registration"
             onClick={(e) => e.stopPropagation()}
-            className={`max-w-lg w-full rounded-3xl tf-plate bg-slate-900 border ${idT.ring} ${idT.glow} p-6 sm:p-8 space-y-6 relative max-h-[90vh] overflow-y-auto`}
+            className={`reg-hud hud-box hud-box-xl w-full ${profile && !registerSuccess && !regClosed ? 'max-w-lg lg:max-w-5xl' : 'max-w-lg'}`}
           >
-            <button onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }} className="absolute top-6 right-6 p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+          <div className="hud-box-in reg-scroll p-6 sm:p-8 lg:px-9 lg:py-6 space-y-6 lg:space-y-4 relative max-h-[92vh] overflow-y-auto">
+            <button onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }} aria-label="Close" className="reg-close absolute top-5 right-5 p-2 text-slate-300 hover:text-white">
               <X className="w-5 h-5" />
             </button>
 
-            {!profile && !registerSuccess ? (
+            {regClosed && !registerSuccess ? (
               <div className="text-center space-y-5 py-4">
-                <div className={`mx-auto w-14 h-14 rounded-2xl border flex items-center justify-center ${idT.chip}`}>
-                  <QrCode className="w-7 h-7" />
-                </div>
+                <HudLabel>Fest pass registration</HudLabel>
+                <h3 className="hud-title text-4xl sm:text-5xl">Registrations are closed</h3>
+                <p className="text-sm text-slate-300">Thank you for the response. Registration for OPTIMUS '27 has closed. If you already registered, your pass and QR are on My Pass.</p>
+                <button onClick={() => { setIsRegisterOpen(false); goMyPass(); }} className="tfb tfb-gold w-full py-4 text-xs tracking-[0.2em]">OPEN MY PASS</button>
+              </div>
+            ) : !profile && !registerSuccess ? (
+              <div className="text-center space-y-5 py-4">
+                <div className="reg-badge" aria-hidden="true"><span><img src={BASE + 'assets/logo-hd.webp'} alt="" /></span></div>
                 <div className="space-y-2">
-                  <h3 className="text-2xl font-black uppercase">Get your Optimus ID first</h3>
+                  <h3 className="hud-title text-3xl sm:text-4xl">Get your Optimus ID first</h3>
                   <p className="text-sm text-slate-400">
                     Registration, team entry and certificates all use your Optimus ID. Get yours in a minute, then come back to register.
                   </p>
                 </div>
-                <button onClick={goMyPass} className={`w-full py-4 rounded-xl ${idT.btn} text-xs font-black tracking-widest`}>
+                <button onClick={goMyPass} className="tfb tfb-gold w-full py-4 text-xs tracking-[0.2em]">
                   GET OPTIMUS ID
                 </button>
               </div>
             ) : !registerSuccess ? (
               <form onSubmit={handleRegisterSubmit} className="space-y-4">
-                <div className="space-y-1">
-                  <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded text-[10px] font-mono border ${pt.chip}`}>
-                    <Ticket className="w-3 h-3" /> FEST PASS REGISTRATION
+                <div className="space-y-1 lg:pr-14">
+                  <HudLabel>Fest pass registration</HudLabel>
+                  <div className="lg:flex lg:items-end lg:justify-between lg:gap-6">
+                    <h3 className="hud-title text-4xl sm:text-5xl pt-1">Get your fest pass</h3>
+                    <p className="text-xs text-slate-400 lg:pb-1.5 lg:text-right">OPTIMUS '27 · KPR Institute of Engineering and Technology · Feb 5 – 6, 2027</p>
                   </div>
-                  <h3 className="text-2xl font-black uppercase">GET YOUR FEST PASS</h3>
-                  <p className="text-xs text-slate-400">OPTIMUS '27 · KPR Institute of Engineering and Technology · Feb 5 – 6, 2027</p>
                 </div>
 
-                <div className="space-y-3 pt-2">
+                <div className="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-x-7 gap-y-3 pt-1 items-start">
+                  <div className="space-y-3 lg:space-y-2.5 min-w-0">
                   <div>
-                    <label className="text-xs font-mono text-slate-400 block mb-1">SELECT PASS</label>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <label className="reg-lbl">SELECT PASS</label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {PASSES.map((p) => {
                         const on = p.id === formData.pass;
                         const ptk = THEME[p.theme];
@@ -8569,22 +9958,22 @@ export default function App() {
                             type="button"
                             aria-pressed={on}
                             onClick={() => setFormData((f) => ({ ...f, pass: p.id, events: [] }))}
-                            className={`text-left px-3 py-2.5 rounded-xl border transition-colors ${on ? `${ptk.ring} bg-slate-950` : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'}`}
+                            className={`reg-tile text-left px-3 py-2.5 rounded-xl border transition-colors ${on ? `${ptk.ring} bg-slate-950` : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'}`}
                           >
                             <span className={`block text-[10px] font-mono font-bold tracking-widest ${on ? ptk.text : 'text-slate-400'}`}>{p.name}</span>
-                            <span className="block text-sm font-black text-slate-100">
-                              {inr(p.price)}<span className="text-[10px] font-mono font-normal text-slate-500"> / {p.team ? 'member' : 'person'}</span>
+                            <span className="block mt-1 hud-val text-2xl">
+                              {inr(p.price)}<span className="text-[10px] font-mono font-normal normal-case tracking-normal text-slate-500"> / {p.team ? 'member' : 'person'}</span>
                             </span>
                           </button>
                         );
                       })}
                     </div>
-                    <p className="mt-2 text-[11px] text-slate-400">{pass.blurb} {pass.perks.join(' · ')}.</p>
+                    <p className="mt-2 text-[11px] text-slate-400 lg:line-clamp-2">{pass.blurb} {pass.perks.join(' · ')}.</p>
                   </div>
 
                   {pass.pickDay && (
                     <div>
-                      <label className="text-xs font-mono text-slate-400 block mb-1">CHOOSE YOUR DAY</label>
+                      <label className="reg-lbl">CHOOSE YOUR DAY</label>
                       <div className="grid grid-cols-2 gap-2">
                         {FEST_DAYS.map((d, i) => (
                           <button
@@ -8618,8 +10007,9 @@ export default function App() {
                   )}
 
                   {pass.team && (
+                    <div className="grid lg:grid-cols-2 gap-3">
                     <div>
-                      <label className="text-xs font-mono text-slate-400 block mb-1">TEAM NAME</label>
+                      <label className="reg-lbl">TEAM NAME</label>
                       <input
                         type="text" required placeholder="e.g., Cyber Knights"
                         value={formData.teamName}
@@ -8627,12 +10017,9 @@ export default function App() {
                         className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm focus:outline-none focus:border-slate-500"
                       />
                     </div>
-                  )}
-
-                  {pass.team && (
                     <div>
-                      <label className="text-xs font-mono text-slate-400 block mb-1">TEAM SIZE</label>
-                      <div className="grid grid-cols-3 gap-2">
+                      <label className="reg-lbl">TEAM SIZE</label>
+                      <div className="grid grid-cols-2 gap-2">
                         {Array.from({ length: pass.team.max - pass.team.min + 1 }, (_, i) => pass.team!.min + i).map((n) => (
                           <button
                             key={n}
@@ -8646,17 +10033,22 @@ export default function App() {
                         ))}
                       </div>
                     </div>
+                    <p className="hidden lg:block lg:col-span-2 text-[11px] text-slate-500">Every teammate needs their own Optimus ID. Ask them to get one from MY PASS first.</p>
+                    </div>
                   )}
 
-                  {/* The signed-in participant: team leader on a team pass, the pass holder otherwise. */}
-                  <div className="p-4 rounded-2xl tf-plate tf-plate-sm bg-slate-950 border border-slate-800 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-mono tracking-widest text-slate-500">{pass.team ? 'TEAM LEADER' : 'PASS HOLDER'}</p>
-                      <p className="text-sm font-black tracking-wide text-white truncate">{profile?.name}</p>
-                      <p className="text-[11px] text-slate-400 truncate">{profile?.college}</p>
-                    </div>
-                    <span className={`shrink-0 text-xs font-mono font-bold tracking-widest ${pt.text}`}>{profile?.id}</span>
                   </div>
+                  <div className="space-y-3 lg:space-y-2.5 min-w-0">
+                  {/* The signed-in participant: team leader on a team pass, the pass holder otherwise. */}
+                  <HudBox label={pass.team ? 'Team leader' : 'Pass holder'} inner="px-4 py-3.5">
+                    <div className="mt-2 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="hud-val text-2xl truncate">{profile?.name}</p>
+                        <p className="mt-1 text-[11px] text-slate-400 truncate">{profile?.college}</p>
+                      </div>
+                      <span className="shrink-0 hud-sub text-xs">{profile?.id}</span>
+                    </div>
+                  </HudBox>
 
                   {pass.team && teamMembers.map((m, i) => {
                     const check = memberChecks[i];
@@ -8675,12 +10067,13 @@ export default function App() {
                       return { ...f, members };
                     });
                     return (
-                      <div key={i} className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-3">
-                          <label className="text-xs font-mono text-slate-400">MEMBER {i + 2}</label>
-                          {check && <span className={`text-[10px] font-mono font-bold tracking-widest ${status[check][0]}`}>{status[check][1]}</span>}
+                      <div key={i} className="space-y-1.5 lg:space-y-1">
+                        <div className="lg:grid lg:grid-cols-[6.3rem_minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-2 lg:items-center">
+                        <div className="flex items-center justify-between gap-3 mb-1.5 lg:mb-0">
+                          <label className="reg-lbl !mb-0 whitespace-nowrap lg:!tracking-[0.1em]">MEMBER {i + 2}</label>
+                          {check && <span className={`lg:hidden text-[10px] font-mono font-bold tracking-widest ${status[check][0]}`}>{status[check][1]}</span>}
                         </div>
-                        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
+                        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2 lg:contents">
                           <input
                             type="text" required placeholder="OPT27-0000" spellCheck={false} autoCapitalize="characters"
                             aria-label={`Member ${i + 2} Optimus ID`}
@@ -8696,15 +10089,17 @@ export default function App() {
                             className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm focus:outline-none focus:border-slate-500"
                           />
                         </div>
+                        </div>
+                        {check && <p className={`hidden lg:block text-right text-[10px] font-mono font-bold tracking-widest ${status[check][0]}`}>{status[check][1]}</p>}
                       </div>
                     );
                   })}
                   {pass.team && (
-                    <p className="text-[11px] text-slate-500">Every teammate needs their own Optimus ID. Ask them to get one from MY PASS first.</p>
+                    <p className="lg:hidden text-[11px] text-slate-500">Every teammate needs their own Optimus ID. Ask them to get one from MY PASS first.</p>
                   )}
 
                   {/* Order summary */}
-                  <div className="p-4 rounded-2xl tf-plate tf-plate-sm bg-slate-950 border border-slate-800 font-mono text-xs space-y-1.5">
+                  <HudBox label="Summary" inner="px-4 py-3.5"><div className="mt-2.5 font-mono text-xs space-y-1.5">
                     <div className="flex justify-between gap-3 text-slate-400">
                       <span>{pass.name}</span>
                       <span>{inr(pass.price)} × {passQty} {pass.team ? 'members' : 'person'}</span>
@@ -8716,16 +10111,17 @@ export default function App() {
                     <div className="flex justify-between gap-3 pt-2 mt-1 border-t border-slate-800 text-sm">
                       <span className="font-bold text-slate-200">TOTAL</span>
                       <span className="text-right leading-tight">
-                        <span className={`block font-black ${pt.text}`}>{inr(passTotal)}</span>
+                        <span className="block hud-val text-3xl text-amber-300">{inr(passTotal)}</span>
                         <span className="block text-[9px] font-normal tracking-wide text-slate-500">Excludes GST</span>
                       </span>
                     </div>
-                  </div>
-                </div>
+                  </div></HudBox>
 
-                <button type="submit" className={`w-full py-4 rounded-xl ${pt.btn} text-xs font-black tracking-widest uppercase shadow-lg mt-2`}>
+                <button type="submit" className="tfb tfb-gold w-full py-4 text-xs tracking-[0.2em] mt-2">
                   GENERATE PASS · {inr(passTotal)}
                 </button>
+                  </div>
+                </div>
               </form>
             ) : (
               <div className="text-center space-y-6 py-2">
@@ -8767,12 +10163,13 @@ export default function App() {
                 </p>
                 <button
                   onClick={() => { setIsRegisterOpen(false); setRegisterSuccess(false); }}
-                  className={`w-full py-3 rounded-xl ${pt.btn} text-xs font-black tracking-widest uppercase`}
+                  className="tfb tfb-gold w-full py-3.5 text-xs tracking-[0.2em]"
                 >
                   DONE
                 </button>
               </div>
             )}
+          </div>
           </div>
         </div>
       )}
@@ -8780,10 +10177,10 @@ export default function App() {
       {/* ===================== FOOTER ===================== */}
       {/* Home page only, below the hero (not on a leader page, My Pass or the certificate page) */}
       {!active && !subPage && homePhase !== 'hero' && (
-      <footer className="border-t border-slate-800/80 bg-[#03050b] relative z-10 pt-14 pb-28 lg:pb-10 text-slate-400 overflow-hidden">
+      <footer className="cyb-footer relative z-10 pt-14 pb-28 lg:pb-10 text-slate-400 overflow-hidden">
         <div className="max-w-7xl mx-auto px-5 sm:px-8">
           {/* Link columns */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-10">
             {([
               {
                 title: 'EXPLORE',
@@ -8798,14 +10195,8 @@ export default function App() {
                   { label: 'PASSES & TICKETS', on: goPasses },
                   { label: 'REGISTER', on: () => openRegister() },
                   { label: 'MY PASS', on: goMyPass },
+                  { label: 'FOOD & STAY', on: goFood },
                   { label: 'CERTIFICATE', on: goCertificate }
-                ]
-              },
-              {
-                title: 'VENUE',
-                links: [
-                  { label: 'GET DIRECTIONS', href: VENUE_MAP },
-                  { label: 'ADD TO CALENDAR', href: FEST_ICS, download: 'optimus27.ics' }
                 ]
               }
             ] as { title: string; links: { label: string; on?: () => void; href?: string; download?: string }[] }[]).map((col) => (
@@ -8856,51 +10247,19 @@ export default function App() {
 
           {/* The name, as big as the page is wide: brushed silver fading into the dark, '27 in gold */}
           <div className="ft-mark mt-14 sm:mt-16 select-none" aria-hidden="true">
-            <span className="ft-mark-a">OP</span>
-            {/* The T: three armour pieces (two crossbar wings and the stem). Every few seconds they unlock and
-                shift apart like a Transformer mid-change, energon glows through the seams, then they slam back
-                together with a flash along the outline and a spark at the joint. */}
-            <svg className="ft-t" viewBox="0 0 95 138" aria-hidden="true">
-              <defs>
-                <linearGradient id="ftTSilver" gradientUnits="userSpaceOnUse" x1="0" y1="-38" x2="0" y2="180">
-                  <stop offset="0" stopColor="#f8fafc" />
-                  <stop offset=".40" stopColor="#cbd5e1" />
-                  <stop offset=".78" stopColor="#64748b" />
-                  <stop offset="1" stopColor="#334155" />
-                </linearGradient>
-                <linearGradient id="ftTFadeG" gradientUnits="userSpaceOnUse" x1="0" y1="-38" x2="0" y2="180">
-                  <stop offset="0" stopColor="#fff" />
-                  <stop offset=".40" stopColor="#fff" />
-                  <stop offset=".78" stopColor="#fff" stopOpacity=".35" />
-                  <stop offset="1" stopColor="#fff" stopOpacity="0" />
-                </linearGradient>
-                <mask id="ftTFade" maskUnits="userSpaceOnUse" x="-30" y="-40" width="155" height="225">
-                  <rect x="-30" y="-40" width="155" height="225" fill="url(#ftTFadeG)" />
-                </mask>
-              </defs>
-              <g mask="url(#ftTFade)">
-                {/* energon core: only seen through the seams while the pieces are apart */}
-                <g className="ft-t-core">
-                  <rect x="42" y="2" width="11" height="130" fill="#22d3ee" />
-                  <rect x="24" y="26" width="47" height="12" fill="#facc15" />
-                </g>
-                <g className="ft-t-wl">
-                  <polygon points="2,0 47.5,0 47.5,32 2,32" fill="url(#ftTSilver)" />
-                  <rect x="8" y="12" width="30" height="3" fill="#0f172a" opacity=".35" />
-                </g>
-                <g className="ft-t-wr">
-                  <polygon points="47.5,0 93,0 93,32 47.5,32" fill="url(#ftTSilver)" />
-                  <rect x="57" y="12" width="30" height="3" fill="#0f172a" opacity=".35" />
-                </g>
-                <g className="ft-t-st">
-                  <polygon points="29.5,32 65.5,32 65.5,138 29.5,138" fill="url(#ftTSilver)" />
-                  <rect x="44.5" y="44" width="6" height="70" fill="#0f172a" opacity=".3" />
-                </g>
+            <span className="ft-mark-a">OPTIMUS</span> <span className="ft-bulb"><svg viewBox="-12 -12 64 76" className="ft-bulb-svg">
+              <g className="fb-rays" strokeLinecap="round">
+                {[-160, -125, -90, -55, -20].map((a) => {
+                  const r = (a * Math.PI) / 180;
+                  return <line key={a} x1={20 + Math.cos(r) * 20} y1={18 + Math.sin(r) * 20} x2={20 + Math.cos(r) * 29} y2={18 + Math.sin(r) * 29} />;
+                })}
               </g>
-              <polygon className="ft-t-edge" points="2,0 93,0 93,32 65.5,32 65.5,138 29.5,138 29.5,32 2,32" fill="none" stroke="#fde68a" strokeWidth="2" />
-              <circle className="ft-t-spark" cx="47.5" cy="32" r="7" fill="#fef3c7" />
-            </svg>
-            <span className="ft-mark-a">IMUS</span> <span className="ft-mark-b">'27</span>
+              <path className="fb-glass" d="M20 3a15 15 0 0 1 15 15c0 6-3.5 9.5-6 12.5-1.6 1.9-2.5 4-2.5 6.5v2h-13v-2c0-2.5-.9-4.6-2.5-6.5C8.5 27.5 5 24 5 18A15 15 0 0 1 20 3z" />
+              <path className="fb-fil" d="M14.5 31l2.8-8 2.7 5.5 2.7-5.5 2.8 8" />
+              <rect className="fb-base" x="13" y="41" width="14" height="4" rx="1.5" />
+              <rect className="fb-base" x="13" y="46.5" width="14" height="4" rx="1.5" />
+              <path className="fb-base" d="M15 52h10l-2.5 5h-5z" />
+            </svg></span><span className="ft-mark-b">27</span>
           </div>
 
           <div className="h-px bg-slate-800/80" />
@@ -8952,7 +10311,7 @@ export default function App() {
           style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
         >
           {([
-            { label: 'HOME', icon: <Home className="w-5 h-5" />, on: goHome, current: !active && !subPage && navSection === 'home', tone: 'text-amber-400' },
+            { label: 'HOME', icon: <Home className="w-5 h-5" />, on: goHome, current: !active && !subPage && (navSection === 'home' || navSection === 'contact'), tone: 'text-amber-400' },
             { label: 'LEADERS', icon: <Users className="w-5 h-5" />, on: goRoster, current: !!active || (!subPage && navSection === 'leaders'), tone: active ? t.text : 'text-cyan-400' },
             { label: 'PASSES', icon: <Ticket className="w-5 h-5" />, on: goPasses, current: !active && !subPage && navSection === 'passes', tone: 'text-fuchsia-400' }
           ] as const).map((b) => (
@@ -9003,19 +10362,19 @@ export default function App() {
             </div>
             <div className="mt-0.5 text-[8px] font-mono tracking-[0.22em] text-slate-500 uppercase">KPRIET · Coimbatore</div>
           </div>
-          {/* TEMPORAL EVENT WINDOW (5.2.2027 / 6.2.2027) */}
+          {/* EVENT DATES (Feb 5 – 6, 2027) */}
           <div className="hud-panel-in relative overflow-hidden rounded-lg border border-amber-400/30 bg-slate-950/80 px-3.5 py-2 sm:px-4 sm:py-2.5" style={{ animationDelay: '.12s' }}>
             <HudCorners accent="amber" />
             <div className="hud-scan pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-amber-300/20 to-transparent" />
             <div className="flex items-center gap-1.5 text-[9px] font-mono tracking-[0.28em] text-amber-300/80 uppercase">
-              <Calendar className="w-3 h-3" /> Temporal Event Window
+              <Calendar className="w-3 h-3" /> Event Dates
             </div>
             <div className="mt-1 flex items-center gap-2.5 font-mono font-bold text-amber-100">
-              <span className="text-lg sm:text-xl">5.2.2027</span>
+              <span className="text-lg sm:text-xl">FEB 5</span>
               <span className="text-slate-600">—</span>
-              <span className="text-lg sm:text-xl">6.2.2027</span>
+              <span className="text-lg sm:text-xl">FEB 6, 2027</span>
             </div>
-            <div className="mt-0.5 text-[8px] font-mono tracking-[0.22em] text-slate-500 uppercase">Two-Day Deployment</div>
+            <div className="mt-0.5 text-[8px] font-mono tracking-[0.22em] text-slate-500 uppercase">Friday &amp; Saturday</div>
           </div>
         </div>
       )}

@@ -46,6 +46,18 @@ insert into public.events (id, title, kind, day, code) values
   ('quiz-fun',         'IPL Auction',           'nontech',      0, 'IP'),
   ('gaming',           'Gaming Arena',          'nontech',      1, 'GM')
 on conflict (id) do update set title = excluded.title, kind = excluded.kind, day = excluded.day, code = excluded.code;
+-- Workshop Track 3 was dropped (one workshop per day). Remove it with its bookings, scans and coordinator rights.
+do $$ begin
+  if exists (select 1 from public.events where id = 'workshop-track-3') then
+    delete from public.attendance where event_id = 'workshop-track-3';
+    delete from public.bookings where event_id = 'workshop-track-3';
+    update public.staff set event_ids = array_remove(event_ids, 'workshop-track-3') where 'workshop-track-3' = any (event_ids);
+    if to_regclass('public.feedback') is not null then
+      update public.feedback set best_event = null where best_event = 'workshop-track-3';
+    end if;
+    delete from public.events where id = 'workshop-track-3';
+  end if;
+end $$;
 
 /* ---------------------------- participants ------------------------- */
 create table if not exists public.profiles (
@@ -123,6 +135,8 @@ create table if not exists public.event_overrides (
 -- Never readable from the website (RLS on, no policy).
 create table if not exists public.settings (key text primary key, value text not null);
 insert into public.settings values ('require_gate', 'false') on conflict (key) do nothing;
+-- When participants can claim certificates: after the fest, Feb 7, 2027, 12:00 AM India time.
+insert into public.settings values ('certificates_open_at', '2027-02-07 00:00:00+05:30') on conflict (key) do nothing;
 -- The super admin: always an admin with every permission, and nobody can remove or downgrade them.
 -- To hand it to someone else, change this value in the Supabase table editor (settings, key 'super_admin').
 insert into public.settings values ('super_admin', 'work.sanjai26@gmail.com') on conflict (key) do nothing;
@@ -225,7 +239,10 @@ create policy attendance_read    on public.attendance           for select to au
 create policy announcements_read  on public.announcements   for select to anon, authenticated using (true);
 create policy announcements_admin on public.announcements   for all    to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy overrides_read      on public.event_overrides for select to anon, authenticated using (true);
-create policy overrides_admin     on public.event_overrides for all    to authenticated using (public.is_admin()) with check (public.is_admin());
+-- Admins edit the site's content; the overall coordinators (row 'site:coordinators') only the super admin.
+create policy overrides_admin     on public.event_overrides for all    to authenticated
+  using (public.is_admin() and (id <> 'site:coordinators' or public.is_super_admin()))
+  with check (public.is_admin() and (id <> 'site:coordinators' or public.is_super_admin()));
 
 -- The website can never write these directly; only the functions below (which run as the owner) can.
 revoke insert, update, delete, truncate on
@@ -332,6 +349,9 @@ declare
   m jsonb; v_id text; v_nm text; v_p public.profiles;
 begin
   if v_uid is null then raise exception 'Please sign in with Google first.'; end if;
+  if coalesce((select value = 'on' from public.settings where key = 'registrations_closed'), false) and not public.is_admin() then
+    raise exception 'Registrations are closed.';
+  end if;
   select * into v_me from public.profiles where user_id = v_uid;
   if not found then raise exception 'Get your Optimus ID first.'; end if;
 
@@ -394,6 +414,14 @@ begin
       select kind into v_bad from public.events where id = any (v_events) group by kind having count(*) > v_limit limit 1;
       if found then
         raise exception 'This pass allows at most % % event(s).', v_limit, case v_bad when 'nontech' then 'non-technical' else v_bad end;
+      end if;
+      -- Two-day pass: its two of each kind are one on each day (one presentation and one non-technical event on Feb 5,
+      -- one of each on Feb 6), so no two events of the same kind on the same day.
+      if p_pass = 'twoday' then
+        select kind into v_bad from public.events where id = any (v_events) group by kind, day having count(*) > 1 limit 1;
+        if found then
+          raise exception 'The two-day pass allows one % event on each day.', case v_bad when 'nontech' then 'non-technical' else v_bad end;
+        end if;
       end if;
     end if;
   end if;
@@ -534,33 +562,251 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+/* ---------------------------- certificates -------------------------- */
+-- One certificate design per event, uploaded in the admin panel (Certificates tab): an image, plus where the
+-- name, event and Optimus ID are printed on it. Read through certificate_template(event), changed only by admins
+-- through the functions below. An event with no design uses the built-in OPTIMUS '27 certificate.
+create table if not exists public.certificate_templates (
+  event_id   text primary key references public.events (id) on delete cascade,
+  image      text not null,
+  layout     jsonb not null default '{}'::jsonb,
+  updated_by text,
+  updated_at timestamptz not null default now()
+);
+alter table public.certificate_templates enable row level security;
+revoke all on public.certificate_templates from anon, authenticated;
+
+-- Earlier versions kept a single template for every event. Copy it to each event that has none, then retire it.
+drop function if exists public.certificate_template();
+drop function if exists public.admin_save_certificate_template(text, jsonb);
+drop function if exists public.admin_delete_certificate_template();
+do $$ begin
+  if to_regclass('public.certificate_template') is not null then
+    insert into public.certificate_templates (event_id, image, layout, updated_by, updated_at)
+    select e.id, t.image, t.layout, t.updated_by, t.updated_at from public.certificate_template t cross join public.events e
+    on conflict (event_id) do nothing;
+    drop table public.certificate_template;
+  end if;
+end $$;
+
+create or replace function public.certificate_template(p_event_id text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('event_id', event_id, 'image', image, 'layout', layout, 'updated_at', updated_at)
+  from public.certificate_templates where event_id = p_event_id
+$$;
+
+-- Which events have a design (no images, so the admin panel's overview loads quickly).
+create or replace function public.admin_certificate_templates() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('event_id', event_id, 'updated_at', updated_at, 'updated_by', updated_by) order by event_id)
+                   from public.certificate_templates), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_save_certificate_template(p_event_id text, p_image text, p_layout jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  if not exists (select 1 from public.events where id = p_event_id) then raise exception 'Unknown event.'; end if;
+  if coalesce(p_image, '') !~ '^data:image/(png|jpeg|webp);base64,' then raise exception 'Upload a PNG, JPG or WebP image.'; end if;
+  if length(p_image) > 6000000 then raise exception 'The template image is too large. Use a smaller image (under about 4 MB).'; end if;
+  if p_layout is null or jsonb_typeof(p_layout) <> 'object' then raise exception 'Missing text positions.'; end if;
+  insert into public.certificate_templates (event_id, image, layout, updated_by, updated_at)
+  values (p_event_id, p_image, p_layout, public.jwt_email(), now())
+  on conflict (event_id) do update set image = excluded.image, layout = excluded.layout,
+                                       updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_delete_certificate_template(p_event_id text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  delete from public.certificate_templates where event_id = p_event_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- A valid Optimus ID and a capital-letter name that belong to the same participant. Returns that participant.
+-- Used by certificates / feedback (cert_participant, below) and the accommodation survey.
+create or replace function public.match_participant(p_optimus_id text, p_name text) returns public.profiles
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_id text := upper(btrim(coalesce(p_optimus_id, '')));
+  v_nm text := public.norm_name(p_name);
+  v_p public.profiles;
+begin
+  if v_id !~ '^OPT27-[0-9]{4,5}$' then raise exception 'Enter a valid Optimus ID (for example OPT27-4821).'; end if;
+  if v_nm = '' then raise exception 'Enter your full name in capital letters.'; end if;
+  if v_nm !~ '^[A-Z][A-Z .''-]*$' then raise exception 'Name must be in CAPITAL LETTERS only (for example: JOSEPH VIJAY).'; end if;
+  select * into v_p from public.profiles where optimus_id = v_id and name = v_nm;
+  if not found then
+    raise exception 'This Optimus ID and name do not belong to the same participant. Check both (name exactly as registered) and try again.';
+  end if;
+  return v_p;
+end $$;
+
+-- Checks a certificate / feedback request: open yet, then the ID and name (match_participant).
+create or replace function public.cert_participant(p_optimus_id text, p_name text) returns public.profiles
+language plpgsql stable security definer set search_path = public as $$
+begin
+  -- Closed until the fest is over (settings 'certificates_open_at'); admins may try it any time.
+  if now() < coalesce((select value::timestamptz from public.settings where key = 'certificates_open_at'), '2027-02-07 00:00:00+05:30')
+     and not public.is_admin() then
+    raise exception 'Certificates open after the fest, on Feb 7, 2027.';
+  end if;
+  return public.match_participant(p_optimus_id, p_name);
+end $$;
+
+-- The passes a participant holds, and the events those passes give a certificate for:
+--   exclusive         every event except the hackathon
+--   hackathon         the hackathon only
+--   one-day, two-day  exactly the events they chose
+-- (A person can hold a hackathon pass and a fest pass; they get both sets.)
+create or replace function public.cert_passes(p_user uuid) returns text[]
+language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(distinct r.pass order by r.pass), '{}')
+  from public.registration_members m join public.registrations r on r.id = m.registration_id
+  where m.user_id = p_user
+$$;
+create or replace function public.cert_events(p_user uuid) returns setof public.events
+language sql stable security definer set search_path = public as $$
+  select e.* from public.events e
+  where (e.kind = 'hackathon' and 'hackathon' = any (public.cert_passes(p_user)))
+     or (e.kind <> 'hackathon' and 'exclusive' = any (public.cert_passes(p_user)))
+     or e.id in (select b.event_id from public.bookings b join public.registrations r on r.id = b.registration_id
+                 where b.user_id = p_user and r.pass in ('oneday', 'twoday'))
+$$;
+
+/* ------------------------------ feedback ---------------------------- */
+-- Participants fill in the feedback form before they get their certificates. One answer per participant,
+-- with a copy of the details checked at the time (ID, name, passes, events). Admins read it in the panel.
+create table if not exists public.feedback (
+  user_id     uuid primary key references public.profiles (user_id) on delete cascade,
+  optimus_id  text not null,
+  name        text not null,
+  passes      text[] not null default '{}',
+  events      text[] not null default '{}',
+  rating      int not null check (rating between 1 and 5),
+  best_event  text references public.events (id),
+  liked       text not null default '',
+  improve     text not null default '',
+  recommend   text not null check (recommend in ('yes', 'maybe', 'no')),
+  created_at  timestamptz not null default now()
+);
+alter table public.feedback enable row level security;
+revoke all on public.feedback from anon, authenticated;
+
+-- Claiming certificates: the Optimus ID and full name are checked (cert_participant), then the events of the
+-- passes they hold are listed, but only once they have sent the feedback form (feedback_done).
+create or replace function public.claim_certificates(p_optimus_id text, p_name text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_p public.profiles := public.cert_participant(p_optimus_id, p_name);
+  v_done boolean := exists (select 1 from public.feedback where user_id = v_p.user_id);
+  v_events jsonb := '[]'::jsonb;
+begin
+  if v_done then
+    select coalesce(jsonb_agg(jsonb_build_object('event_id', e.id, 'title', e.title, 'day', e.day) order by e.day, e.id), '[]'::jsonb)
+      into v_events from public.cert_events(v_p.user_id) e;
+  end if;
+  return jsonb_build_object('optimus_id', v_p.optimus_id, 'name', v_p.name, 'passes', to_jsonb(public.cert_passes(v_p.user_id)),
+                            'feedback_done', v_done, 'events', v_events);
+end $$;
+
+-- The feedback form. Checks the same details as claim_certificates and that the participant holds a pass,
+-- requires every answer, saves the answers (the first answer stands) and returns the certificate claim.
+create or replace function public.submit_feedback(
+  p_optimus_id text, p_name text, p_rating int, p_best_event text, p_liked text, p_improve text, p_recommend text
+) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_p public.profiles := public.cert_participant(p_optimus_id, p_name);
+  v_passes text[] := public.cert_passes(v_p.user_id);
+  v_events text[];
+begin
+  if cardinality(v_passes) = 0 then raise exception 'This Optimus ID has no registered pass, so there is no certificate.'; end if;
+  if p_rating is null or p_rating not between 1 and 5 then raise exception 'Rate the fest from 1 to 5 stars.'; end if;
+  if coalesce(p_recommend, '') not in ('yes', 'maybe', 'no') then raise exception 'Say whether you would recommend OPTIMUS to a friend.'; end if;
+  -- Every question is required.
+  if btrim(coalesce(p_best_event, '')) = '' then raise exception 'Pick your favourite event.'; end if;
+  if btrim(coalesce(p_liked, '')) = '' then raise exception 'Tell us what you liked most.'; end if;
+  if btrim(coalesce(p_improve, '')) = '' then raise exception 'Tell us what we can do better.'; end if;
+  if length(coalesce(p_liked, '')) > 1000 or length(coalesce(p_improve, '')) > 1000 then raise exception 'Keep each answer under 1000 characters.'; end if;
+  select coalesce(array_agg(e.id order by e.day, e.id), '{}') into v_events from public.cert_events(v_p.user_id) e;
+  if not exists (select 1 from public.events where id = p_best_event) then
+    raise exception 'Pick your favourite event from the list.';
+  end if;
+  insert into public.feedback (user_id, optimus_id, name, passes, events, rating, best_event, liked, improve, recommend)
+  values (v_p.user_id, v_p.optimus_id, v_p.name, v_passes, v_events, p_rating, nullif(p_best_event, ''),
+          btrim(coalesce(p_liked, '')), btrim(coalesce(p_improve, '')), p_recommend)
+  on conflict (user_id) do nothing;
+  return public.claim_certificates(p_optimus_id, p_name);
+end $$;
+
+create or replace function public.admin_list_feedback() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'optimus_id', f.optimus_id, 'name', f.name, 'email', p.email, 'college', p.college,
+      'passes', to_jsonb(f.passes), 'events', to_jsonb(f.events), 'rating', f.rating, 'best_event', f.best_event,
+      'liked', f.liked, 'improve', f.improve, 'recommend', f.recommend, 'created_at', f.created_at
+    ) order by f.created_at desc)
+    from public.feedback f join public.profiles p on p.user_id = f.user_id), '[]'::jsonb);
+end $$;
+
 /* --------------------------------- QR ------------------------------- */
--- One QR per person for the whole fest: gate entry on both days and every event they booked. It holds the
--- Optimus ID, the codes of the booked events, an expiry field and a signature. The signature covers all of
--- it, so nothing in it can be edited or forged. The expiry is 0, meaning it never expires: the QR does not
--- change, works offline and from a screenshot. (Older QRs with a real expiry time are still checked against
--- it.) The scanner always reads the person's current bookings from the database, so an older copy of the QR
--- still works after a booking changes. No phone number or e-mail is inside.
+-- One QR per person for the whole fest: gate entry on both days and every event of their pass. It never expires,
+-- so it does not change (only if their registration changes), works offline and from a screenshot. It is plain
+-- text a phone camera can read: the pass, Optimus ID, name, college, passes and events, then a signature over all
+-- of it, so nothing in it can be edited or forged. No phone number or e-mail is inside. The scanner always reads
+-- the person's current registration from the database. Older QRs ('OPTIMUS27|id|expiry|codes|signature') still
+-- scan; those with a real expiry time still expire.
 create or replace function public.qr_token() returns text
 language plpgsql security definer set search_path = public, extensions as $$
-declare v_id text; v_key text; v_codes text; v_exp bigint := 0;
+declare
+  v_p public.profiles;
+  v_key text;
+  v_passes text;
+  v_events text;
+  v_body text;
 begin
-  select optimus_id into v_id from public.profiles where user_id = auth.uid();
-  if v_id is null then raise exception 'Get your Optimus ID first.'; end if;
-  select coalesce(string_agg(e.code, ',' order by e.day, e.id), '') into v_codes
-    from public.bookings b join public.events e on e.id = b.event_id where b.user_id = auth.uid();
+  select * into v_p from public.profiles where user_id = auth.uid();
+  if v_p.user_id is null then raise exception 'Get your Optimus ID first.'; end if;
+  select string_agg(case r.pass when 'hackathon' then 'HACKATHON PASS' when 'exclusive' then 'EXCLUSIVE PASS'
+                                when 'twoday' then 'TWO-DAY PASS' else 'ONE-DAY PASS (' || case r.day when 1 then 'FEB 6' else 'FEB 5' end || ')' end,
+                    ', ' order by r.pass)
+    into v_passes
+    from public.registration_members m join public.registrations r on r.id = m.registration_id where m.user_id = v_p.user_id;
+  select string_agg(e.title, ', ' order by e.day, e.id) into v_events from public.cert_events(v_p.user_id) e;
   select value into v_key from public.app_secrets where name = 'qr_key';
-  return 'OPTIMUS27|' || v_id || '|' || v_exp || '|' || v_codes || '|' ||
-         substr(encode(extensions.hmac(v_id || '|' || v_exp || '|' || v_codes, v_key, 'sha256'), 'hex'), 1, 20);
+  v_body := 'OPTIMUS ''27 PASS' || chr(10) || 'ID: ' || v_p.optimus_id || chr(10) || 'NAME: ' || v_p.name || chr(10) ||
+            'COLLEGE: ' || v_p.college || chr(10) || 'PASS: ' || coalesce(v_passes, 'NOT REGISTERED YET') || chr(10) ||
+            'EVENTS: ' || coalesce(v_events, '-');
+  return v_body || chr(10) || 'SIG: ' || substr(encode(extensions.hmac(v_body, v_key, 'sha256'), 'hex'), 1, 20);
 end $$;
 
 -- Internal: turns a scanned QR (or a typed ID, the manual fallback) into a profile.
 create or replace function public._resolve(p_code text, out o_profile public.profiles, out o_manual boolean)
 language plpgsql security definer set search_path = public, extensions as $$
-declare v_parts text[]; v_key text; v_exp bigint; v_id text;
+declare v_parts text[]; v_key text; v_exp bigint; v_id text; v_at int; v_body text;
 begin
-  p_code := btrim(coalesce(p_code, ''));
-  if p_code like 'OPTIMUS27|%' then
+  p_code := btrim(replace(coalesce(p_code, ''), chr(13), ''));
+  if p_code like 'OPTIMUS ''27 PASS%' then
+    -- the readable pass: everything before the SIG line is signed
+    v_at := position(chr(10) || 'SIG: ' in p_code);
+    if v_at = 0 then raise exception 'Unreadable QR code.'; end if;
+    v_body := substr(p_code, 1, v_at - 1);
+    select value into v_key from public.app_secrets where name = 'qr_key';
+    if substr(encode(extensions.hmac(v_body, v_key, 'sha256'), 'hex'), 1, 20) <> btrim(substr(p_code, v_at + 6)) then
+      raise exception 'This QR code is not valid.';
+    end if;
+    v_id := substring(v_body from chr(10) || 'ID: (OPT27-[0-9]{4,5})');
+    if v_id is null then raise exception 'Unreadable QR code.'; end if;
+    o_manual := false;
+  elsif p_code like 'OPTIMUS27|%' then
     v_parts := string_to_array(p_code, '|');
     if array_length(v_parts, 1) <> 5 then raise exception 'Unreadable QR code.'; end if;
     select value into v_key from public.app_secrets where name = 'qr_key';
@@ -740,6 +986,204 @@ begin
   );
 end $$;
 
+/* ------------------------------ gallery ----------------------------- */
+-- Photos for the site's gallery, uploaded from the admin panel (Gallery tab). Each photo is kept twice: a small
+-- preview (thumb, shown in the grid) and a large version (image, loaded only when a visitor opens it), both
+-- shrunk in the browser before upload. The site shows the gallery only when there is at least one photo.
+create table if not exists public.gallery_photos (
+  id         uuid primary key default gen_random_uuid(),
+  thumb      text not null,
+  image      text not null,
+  caption    text not null default '',
+  tag        text not null default '',
+  sort       int  not null default 0,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+alter table public.gallery_photos enable row level security;
+revoke all on public.gallery_photos from anon, authenticated;
+
+-- The grid: previews and captions, in the admin's order. No large images here.
+create or replace function public.gallery_list() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'thumb', thumb, 'caption', caption, 'tag', tag) order by sort, created_at), '[]'::jsonb)
+  from public.gallery_photos
+$$;
+
+-- One photo at full size, when a visitor opens it.
+create or replace function public.gallery_photo(p_id uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select image from public.gallery_photos where id = p_id
+$$;
+
+create or replace function public.admin_gallery_add(p_thumb text, p_image text, p_caption text, p_tag text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  if coalesce(p_thumb, '') !~ '^data:image/(webp|jpeg|png);base64,' or coalesce(p_image, '') !~ '^data:image/(webp|jpeg|png);base64,' then
+    raise exception 'Upload a JPG, PNG or WebP photo.';
+  end if;
+  if length(p_thumb) > 300000 or length(p_image) > 2500000 then raise exception 'That photo is too large. Try a smaller one.'; end if;
+  if (select count(*) from public.gallery_photos) >= 80 then raise exception 'The gallery is full (80 photos). Remove some first.'; end if;
+  insert into public.gallery_photos (thumb, image, caption, tag, sort, created_by)
+  values (p_thumb, p_image, left(btrim(coalesce(p_caption, '')), 80), left(btrim(coalesce(p_tag, '')), 30),
+          coalesce((select max(sort) + 1 from public.gallery_photos), 0), public.jwt_email())
+  returning id into v_id;
+  return jsonb_build_object('id', v_id);
+end $$;
+
+create or replace function public.admin_gallery_update(p_id uuid, p_caption text, p_tag text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  update public.gallery_photos set caption = left(btrim(coalesce(p_caption, '')), 80), tag = left(btrim(coalesce(p_tag, '')), 30) where id = p_id;
+  if not found then raise exception 'That photo is no longer in the gallery.'; end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- New order: the ids in the order they should appear.
+create or replace function public.admin_gallery_reorder(p_ids uuid[]) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  update public.gallery_photos g set sort = o.n - 1
+  from unnest(p_ids) with ordinality as o(id, n) where g.id = o.id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_gallery_delete(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  delete from public.gallery_photos where id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+/* ------------------------- accommodation survey ------------------------ */
+-- The Food & Stay page asks every participant whether they need accommodation, with their Optimus ID and name
+-- (no sign-in). One answer per participant; sending it again changes it. Rooms are for one night only, Feb 5
+-- (between the fest days); if yes, a men's or women's room. Admins see the answers and the totals in the panel.
+create table if not exists public.stay_survey (
+  user_id    uuid primary key references public.profiles (user_id) on delete cascade,
+  need       boolean not null,
+  nights     text[] not null default '{}',
+  room       text check (room in ('men', 'women')),
+  updated_at timestamptz not null default now()
+);
+alter table public.stay_survey enable row level security;
+revoke all on public.stay_survey from anon, authenticated;
+
+create or replace function public.submit_stay_survey(p_optimus_id text, p_name text, p_need boolean, p_nights text[], p_room text)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_p public.profiles := public.match_participant(p_optimus_id, p_name);
+  v_nights text[];
+begin
+  if p_need is null then raise exception 'Say whether you need accommodation.'; end if;
+  if p_need then
+    v_nights := array['feb5'];   -- the only night with rooms (p_nights is no longer used)
+    if coalesce(p_room, '') not in ('men', 'women') then raise exception 'Pick a men''s or women''s room.'; end if;
+  end if;
+  insert into public.stay_survey (user_id, need, nights, room, updated_at)
+  values (v_p.user_id, p_need, case when p_need then v_nights else '{}' end, case when p_need then p_room end, now())
+  on conflict (user_id) do update set need = excluded.need, nights = excluded.nights, room = excluded.room, updated_at = now();
+  return public.stay_answer(p_optimus_id, p_name);
+end $$;
+
+-- A participant's saved answer (null when they have not answered yet), to show it again on the page.
+create or replace function public.stay_answer(p_optimus_id text, p_name text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_p public.profiles := public.match_participant(p_optimus_id, p_name);
+  v_s public.stay_survey;
+begin
+  select * into v_s from public.stay_survey where user_id = v_p.user_id;
+  return jsonb_build_object('optimus_id', v_p.optimus_id, 'name', v_p.name,
+    'answer', case when v_s.user_id is null then null
+                   else jsonb_build_object('need', v_s.need, 'nights', to_jsonb(v_s.nights), 'room', v_s.room, 'updated_at', v_s.updated_at) end);
+end $$;
+
+create or replace function public.admin_list_stay() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'optimus_id', p.optimus_id, 'name', p.name, 'phone', p.phone, 'email', p.email, 'college', p.college,
+      'need', s.need, 'nights', to_jsonb(s.nights), 'room', s.room, 'passes', to_jsonb(public.cert_passes(p.user_id)),
+      'updated_at', s.updated_at
+    ) order by s.need desc, s.updated_at desc)
+    from public.stay_survey s join public.profiles p on p.user_id = s.user_id), '[]'::jsonb);
+end $$;
+
+/* ---------------------------- food survey ----------------------------- */
+-- Counts who will take the hackathon food token (₹100, paid at the hackathon venue): the Food & Stay page asks
+-- with the participant's Optimus ID and name (no sign-in). Only for counting; one answer per participant, sending
+-- it again changes it. Admins see the answers and the totals.
+create table if not exists public.food_survey (
+  user_id    uuid primary key references public.profiles (user_id) on delete cascade,
+  need       boolean not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.food_survey enable row level security;
+revoke all on public.food_survey from anon, authenticated;
+
+create or replace function public.food_answer(p_optimus_id text, p_name text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_p public.profiles := public.match_participant(p_optimus_id, p_name);
+  v_f public.food_survey;
+begin
+  select * into v_f from public.food_survey where user_id = v_p.user_id;
+  return jsonb_build_object('optimus_id', v_p.optimus_id, 'name', v_p.name,
+    'answer', case when v_f.user_id is null then null else jsonb_build_object('need', v_f.need, 'updated_at', v_f.updated_at) end);
+end $$;
+
+create or replace function public.submit_food_survey(p_optimus_id text, p_name text, p_need boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_p public.profiles := public.match_participant(p_optimus_id, p_name);
+begin
+  if p_need is null then raise exception 'Say whether you will take the food token.'; end if;
+  insert into public.food_survey (user_id, need, updated_at) values (v_p.user_id, p_need, now())
+  on conflict (user_id) do update set need = excluded.need, updated_at = now();
+  return public.food_answer(p_optimus_id, p_name);
+end $$;
+
+create or replace function public.admin_list_food() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'optimus_id', p.optimus_id, 'name', p.name, 'phone', p.phone, 'email', p.email, 'college', p.college,
+      'need', f.need, 'passes', to_jsonb(public.cert_passes(p.user_id)), 'updated_at', f.updated_at
+    ) order by f.need desc, f.updated_at desc)
+    from public.food_survey f join public.profiles p on p.user_id = f.user_id), '[]'::jsonb);
+end $$;
+
+/* --------------------------- site switches ---------------------------- */
+-- Two switches in the admin panel: maintenance mode (visitors see a "come back tomorrow" screen while the team works
+-- on the site at night; the admin panel and the scanner keep working) and closing registrations (the site says so
+-- and submit_registration refuses new ones). Stored in settings as 'on' / 'off'; everyone can read them.
+create or replace function public.site_status() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'maintenance', coalesce((select value = 'on' from public.settings where key = 'maintenance'), false),
+    'registrations_open', not coalesce((select value = 'on' from public.settings where key = 'registrations_closed'), false))
+$$;
+
+create or replace function public.admin_set_site_flag(p_flag text, p_on boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Not allowed.'; end if;
+  if coalesce(p_flag, '') not in ('maintenance', 'registrations_closed') then raise exception 'Unknown setting.'; end if;
+  insert into public.settings (key, value) values (p_flag, case when p_on then 'on' else 'off' end)
+  on conflict (key) do update set value = excluded.value;
+  return public.site_status();
+end $$;
+
 /* ------------------------------ permissions ------------------------- */
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function
@@ -764,5 +1208,39 @@ grant execute on function
   public.is_admin(),
   public.is_scanner(),
   public.is_super_admin(),
-  public.norm_name(text)
+  public.norm_name(text),
+  public.certificate_template(text),
+  public.claim_certificates(text, text),
+  public.submit_feedback(text, text, int, text, text, text, text),
+  public.admin_certificate_templates(),
+  public.admin_save_certificate_template(text, text, jsonb),
+  public.admin_delete_certificate_template(text),
+  public.admin_list_feedback(),
+  public.gallery_list(),
+  public.gallery_photo(uuid),
+  public.admin_gallery_add(text, text, text, text),
+  public.admin_gallery_update(uuid, text, text),
+  public.admin_gallery_reorder(uuid[]),
+  public.admin_gallery_delete(uuid),
+  public.submit_stay_survey(text, text, boolean, text[], text),
+  public.stay_answer(text, text),
+  public.admin_list_stay(),
+  public.submit_food_survey(text, text, boolean),
+  public.food_answer(text, text),
+  public.admin_list_food(),
+  public.site_status(),
+  public.admin_set_site_flag(text, boolean)
 to authenticated;
+-- The gallery is public.
+grant execute on function public.gallery_list(), public.gallery_photo(uuid) to anon;
+-- Feedback and certificates use an Optimus ID and name, without signing in.
+grant execute on function
+  public.certificate_template(text),
+  public.claim_certificates(text, text),
+  public.submit_feedback(text, text, int, text, text, text, text),
+  public.submit_stay_survey(text, text, boolean, text[], text),
+  public.stay_answer(text, text),
+  public.submit_food_survey(text, text, boolean),
+  public.food_answer(text, text),
+  public.site_status()
+to anon;

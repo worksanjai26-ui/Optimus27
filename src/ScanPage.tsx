@@ -4,6 +4,7 @@ import {
   BACKEND_ENABLED, AuthUser, StaffInfo, Lookup, watchUser, signInWithGoogle, signOutUser, backendError,
   fetchMyStaff, lookupParticipant, markPresent, markAbsent
 } from './backend';
+import { openSite, markEntered, markStaffView } from './siteSwitch';
 import { EVENT_SCHEDULE } from './schedule';
 import { HEROES, FEST_DAYS } from './App';
 
@@ -21,10 +22,11 @@ const panel = 'rounded-2xl bg-slate-900 border border-slate-800';
 const lbl = 'text-[10px] font-mono tracking-widest text-slate-400 block mb-1.5';
 const eventTitle = (id: string) => HEROES.flatMap((h) => h.events).find((e) => e.id === id)?.title ?? id;
 
-// Which fest day it is right now (Feb 5 = day 1), so the scanner starts on the right one.
-const todayIndex = () => {
-  const d = new Date();
-  return d.getFullYear() === 2027 && d.getMonth() === 1 && d.getDate() === 6 ? 1 : 0;
+// Which fest day the scanner marks, set by the date in India time (no choice): day 1 (Feb 5) up to and including
+// Feb 5, 2027, day 2 (Feb 6) from Feb 6 on.
+const festDayNow = (): number => {
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return ymd >= '2027-02-06' ? 1 : 0;
 };
 
 type Mode = 'entry' | 'event';
@@ -54,10 +56,16 @@ function SignIn({ message }: { message?: string }) {
 }
 
 function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
+  useEffect(() => { markStaffView(); }, []);   // staff in this tab see the real site even during maintenance
   const eventOptions = staff.role === 'admin' || staff.role === 'scanner' ? Object.keys(EVENT_SCHEDULE) : staff.eventIds;
   const [mode, setMode] = useState<Mode>('entry');
   const [eventId, setEventId] = useState(eventOptions[0] ?? '');
-  const [day, setDay] = useState(todayIndex);
+  const [day, setFestDay] = useState(festDayNow);
+  // past midnight the scanner moves on to the next day by itself
+  useEffect(() => {
+    const t = window.setInterval(() => setFestDay(festDayNow()), 30000);
+    return () => clearInterval(t);
+  }, []);
   const [camOn, setCamOn] = useState(false);
   const [camError, setCamError] = useState('');
   const [manual, setManual] = useState('');
@@ -185,7 +193,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   }, [camOn, lookup]);
 
   const seg = (on: boolean) =>
-    `px-3 py-3 rounded-xl border text-xs font-mono font-bold tracking-widest transition-colors ${on ? 'border-amber-500/60 text-amber-300 bg-slate-950' : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-600'}`;
+    `scan-seg ${on ? 'scan-seg-on' : 'scan-seg-off'}`;   // the chosen one is the gold plate (like START SCANNING)
   const canEvents = eventOptions.length > 0;
 
   // What the coordinator needs to know before pressing YES.
@@ -201,7 +209,7 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
   const flashTone = { ok: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300', warn: 'border-amber-500/50 bg-amber-500/10 text-amber-200', bad: 'border-rose-500/50 bg-rose-500/10 text-rose-300' };
 
   return (
-    <div className="max-w-xl mx-auto space-y-5">
+    <div className="max-w-6xl mx-auto space-y-5">
       <div className={`${panel} p-4 flex items-center justify-between gap-3`}>
         <div className="min-w-0">
           <p className="text-[10px] font-mono tracking-widest text-slate-500">{staff.role === 'scanner' ? 'ATTENDANCE ACCESS' : staff.role.toUpperCase()}</p>
@@ -231,11 +239,9 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
             </select>
           </div>
         )}
-        <div>
-          <span className={lbl}>DAY</span>
-          <div className="grid grid-cols-2 gap-2">
-            {FEST_DAYS.map((d, i) => <button key={d} onClick={() => setDay(i)} aria-pressed={day === i} className={seg(day === i)}>DAY {i + 1} · {d}</button>)}
-          </div>
+        <div className="scan-today" role="status">
+          <span className="scan-today-label">MARKING FOR</span>
+          <span className="scan-today-day">DAY {day + 1} · {FEST_DAYS[day]}</span>
         </div>
       </div>
 
@@ -307,8 +313,9 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
 
       {flash && <p role="status" className={`rounded-xl border px-4 py-3 text-sm ${flashTone[flash.tone]}`}>{flash.text}</p>}
 
-      <div className={`${panel} p-4 space-y-3`}>
-        <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
+      <div className={`${panel} p-4 grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch`}>
+        <div className="space-y-3 min-w-0">
+        <div className="relative aspect-[4/3] sm:aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
           <video ref={videoRef} playsInline muted className={`absolute inset-0 w-full h-full object-cover ${camOn ? '' : 'hidden'}`} />
           <canvas ref={canvasRef} className="hidden" />
           {camOn ? (
@@ -327,24 +334,29 @@ function Scanner({ user, staff }: { user: AuthUser; staff: StaffInfo }) {
           {camOn ? <><CameraOff className="w-4 h-4" /> STOP CAMERA</> : <><Camera className="w-4 h-4" /> START SCANNING</>}
         </button>
         {camError && <p role="alert" className="text-xs text-rose-400 font-mono">{camError}</p>}
+        </div>
 
         <form
           onSubmit={(e) => { e.preventDefault(); const id = manual.trim().toUpperCase(); if (id) { lookup(id); setManual(''); } }}
-          className="flex gap-2 pt-1"
+          className="scan-type flex flex-col gap-3 min-w-0"
         >
-          <div className="relative flex-1">
+          <div>
+            <p className="text-[10px] font-mono font-bold tracking-[0.3em] text-amber-300">NO QR?</p>
+            <p className="mt-1 text-xs text-slate-400 leading-relaxed">Type the participant's Optimus ID and find them.</p>
+          </div>
+          <div className="relative">
             <Keyboard className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={manual}
               onChange={(e) => setManual(e.target.value.toUpperCase())}
-              placeholder="No QR? Type OPT27-0000"
+              placeholder="OPT27-0000"
               autoCapitalize="characters"
               spellCheck={false}
               aria-label="Optimus ID, if the QR cannot be scanned"
               className="w-full pl-9 pr-3 py-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-sm font-mono focus:outline-none focus:border-slate-500"
             />
           </div>
-          <button type="submit" disabled={busy || !!review} className="px-4 rounded-xl border border-slate-700 text-slate-200 text-xs font-mono font-bold tracking-widest hover:text-white disabled:opacity-50">FIND</button>
+          <button type="submit" disabled={busy || !!review} className="py-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-xs font-mono font-bold tracking-widest hover:text-white disabled:opacity-50 sm:mt-auto">FIND PARTICIPANT</button>
         </form>
       </div>
 
@@ -376,6 +388,7 @@ export default function ScanPage() {
   useEffect(() => {
     document.title = "Scanner · OPTIMUS '27";
     document.getElementById('splash')?.remove();
+    markEntered();   // later loads in this tab show the short loading cover
   }, []);
   useEffect(() => watchUser((u) => { setUser(u); setReady(true); }), []);
   // Keyed on the account: a token refresh (about hourly, or on reopening the tab) sends a fresh user object,
@@ -412,7 +425,7 @@ export default function ScanPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
       <header className="border-b border-slate-800 bg-slate-950/90 sticky top-0 z-10">
-        <div className="max-w-xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ScanLine className="w-5 h-5 text-amber-400" />
             <span className="font-black tracking-[0.2em] text-sm">OPTIMUS '27 <span className="text-amber-400">SCAN</span></span>
@@ -420,7 +433,7 @@ export default function ScanPage() {
           <div className="flex items-center gap-2">
             <a
               href={import.meta.env.BASE_URL}
-              onClick={(e) => { e.preventDefault(); history.replaceState(null, '', import.meta.env.BASE_URL); window.location.reload(); }}
+              onClick={(e) => { e.preventDefault(); openSite(); }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 text-slate-300 hover:text-white text-xs font-mono"
             >
               ← SITE
